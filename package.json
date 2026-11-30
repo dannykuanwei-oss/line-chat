@@ -1,0 +1,19 @@
+{
+  "name": "line-chat",
+  "version": "1.0.0",
+  "description": "LINE 風格聊天：文字訊息 + 語音/視訊通話",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "node server.js"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}

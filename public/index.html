@@ -1,0 +1,453 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#06c755">
+<title>小綠聊天</title>
+<style>
+  :root { --green:#06c755; --bg:#8cabd9; --me:#85e249; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  html, body { height:100%; }
+  body { margin:0; font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif; height:100dvh; display:flex; background:#fff; overflow:hidden; }
+  button { cursor:pointer; border:0; border-radius:20px; padding:10px 18px; font-size:15px; font-family:inherit; }
+  button:disabled { opacity:.4; cursor:default; }
+
+  #login { position:fixed; inset:0; background:var(--green); display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; color:#fff; z-index:10; padding:16px; }
+  #login h1 { margin:0 0 4px; font-size:34px; }
+  #login p { margin:0 0 8px; opacity:.9; text-align:center; font-size:14px; }
+  #login input { padding:13px 18px; border-radius:24px; border:0; font-size:16px; width:100%; max-width:280px; }
+  #login button { background:#fff; color:var(--green); font-weight:bold; width:100%; max-width:280px; padding:13px; }
+  #loginErr { min-height:20px; font-size:14px; }
+
+  #sidebar { width:300px; border-right:1px solid #ddd; display:flex; flex-direction:column; }
+  #sidebar header { background:var(--green); color:#fff; padding:14px 16px; padding-top:max(14px, env(safe-area-inset-top)); font-weight:bold; display:flex; align-items:center; gap:8px; }
+  #sidebar header .me { flex:1; }
+  #logoutBtn { background:rgba(255,255,255,.25); color:#fff; padding:6px 12px; font-size:13px; }
+  #userList { flex:1; overflow-y:auto; }
+  .user { padding:12px 16px; display:flex; align-items:center; gap:12px; border-bottom:1px solid #f0f0f0; cursor:pointer; }
+  .user:hover, .user.active { background:#eefaf2; }
+  .avatar { width:46px; height:46px; border-radius:50%; color:#fff; display:flex; align-items:center; justify-content:center; font-weight:bold; font-size:18px; flex-shrink:0; position:relative; }
+  .avatar .dot { position:absolute; right:0; bottom:0; width:12px; height:12px; border-radius:50%; border:2px solid #fff; background:#bbb; }
+  .avatar .dot.on { background:var(--green); }
+  .uinfo { flex:1; min-width:0; }
+  .uname { font-weight:600; }
+  .ulast { font-size:13px; color:#888; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .uside { display:flex; flex-direction:column; align-items:flex-end; gap:4px; font-size:11px; color:#999; }
+  .badge { background:#f33; color:#fff; border-radius:10px; font-size:12px; padding:1px 7px; }
+  .hint { padding:20px 16px; color:#888; line-height:1.6; }
+
+  #main { flex:1; display:flex; flex-direction:column; background:var(--bg); min-width:0; }
+  #chatHead { background:#fff; padding:8px 12px; padding-top:max(8px, env(safe-area-inset-top)); display:flex; align-items:center; gap:8px; border-bottom:1px solid #ddd; min-height:58px; }
+  #chatHead .name { font-weight:bold; flex:1; min-width:0; }
+  #chatHead .status { font-size:12px; color:#888; font-weight:normal; }
+  #chatHead button { background:#f2f2f2; font-size:20px; padding:8px 12px; }
+  #backBtn { display:none; }
+  #messages { flex:1; overflow-y:auto; padding:16px 12px; display:flex; flex-direction:column; gap:8px; }
+  .day { align-self:center; background:rgba(0,0,0,.18); color:#fff; font-size:12px; padding:3px 12px; border-radius:12px; margin:6px 0; }
+  .msg { max-width:78%; display:flex; align-items:flex-end; gap:6px; }
+  .msg .bubble { padding:9px 13px; border-radius:18px; background:#fff; word-break:break-word; white-space:pre-wrap; font-size:15px; line-height:1.4; }
+  .msg .time { font-size:11px; color:#2b3a55; flex-shrink:0; }
+  .msg.me { align-self:flex-end; flex-direction:row-reverse; }
+  .msg.me .bubble { background:var(--me); }
+  .msg.call .bubble { background:#fff; color:#333; }
+  .empty { margin:auto; color:#fff; font-size:17px; text-align:center; }
+  #inputBar { display:flex; gap:8px; padding:8px 10px; padding-bottom:max(8px, env(safe-area-inset-bottom)); background:#fff; }
+  #inputBar textarea { flex:1; padding:10px 14px; border:1px solid #ccc; border-radius:20px; font-size:16px; resize:none; height:42px; max-height:120px; font-family:inherit; }
+  #inputBar button { background:var(--green); color:#fff; }
+
+  #callScreen { position:fixed; inset:0; background:linear-gradient(#24323f,#11181f); color:#fff; display:none; flex-direction:column; align-items:center; justify-content:center; z-index:20; }
+  #remoteVideo { position:absolute; inset:0; width:100%; height:100%; object-fit:cover; background:#000; display:none; }
+  #localVideo { position:absolute; right:14px; top:max(14px, env(safe-area-inset-top)); width:28vw; max-width:160px; border-radius:12px; z-index:2; display:none; background:#000; transform:scaleX(-1); box-shadow:0 2px 10px rgba(0,0,0,.5); }
+  #localVideo.back { transform:none; }
+  #callInfo { z-index:2; text-align:center; margin-bottom:120px; text-shadow:0 1px 4px rgba(0,0,0,.6); }
+  #callScreen.video-on #callInfo { position:absolute; top:max(20px, env(safe-area-inset-top)); left:16px; margin:0; text-align:left; }
+  #callScreen.video-on #callAvatar { display:none; }
+  #callAvatar { width:110px; height:110px; font-size:44px; margin:0 auto 14px; }
+  #callName { font-size:26px; font-weight:bold; }
+  #callStatus { opacity:.85; margin-top:6px; }
+  #callBtns { z-index:2; display:flex; gap:18px; position:absolute; bottom:max(40px, calc(env(safe-area-inset-bottom) + 24px)); flex-wrap:wrap; justify-content:center; padding:0 16px; }
+  #callBtns button { width:62px; height:62px; border-radius:50%; font-size:24px; padding:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  #callBtns button small { font-size:10px; margin-top:2px; }
+  .red { background:#f33; color:#fff; } .grn { background:var(--green); color:#fff; } .gray { background:rgba(255,255,255,.22); color:#fff; } .gray.off { background:#fff; color:#222; }
+  #tapAudio { position:absolute; z-index:3; top:45%; background:#fff; color:#222; display:none; }
+  #toast { position:fixed; left:50%; top:20px; transform:translateX(-50%); background:rgba(0,0,0,.8); color:#fff; padding:10px 18px; border-radius:20px; z-index:30; display:none; font-size:14px; }
+
+  @media (max-width:700px) {
+    #sidebar { width:100%; border:0; } #main { display:none; }
+    body.chatting #sidebar { display:none; } body.chatting #main { display:flex; }
+    #backBtn { display:inline-block; }
+  }
+</style>
+</head>
+<body>
+<div id="login">
+  <h1>💬 小綠聊天</h1>
+  <p>第一次使用會自動註冊<br>之後用同樣的暱稱和密碼登入</p>
+  <input id="nameInput" placeholder="暱稱" maxlength="20" autocomplete="username">
+  <input id="pwInput" placeholder="密碼（至少 4 位）" type="password" autocomplete="current-password">
+  <button id="loginBtn">登入 / 註冊</button>
+  <div id="loginErr"></div>
+</div>
+
+<aside id="sidebar">
+  <header><span class="me">聊天 · <span id="myName"></span></span><button id="logoutBtn">登出</button></header>
+  <div id="userList"></div>
+</aside>
+
+<main id="main">
+  <div id="chatHead">
+    <button id="backBtn">‹</button>
+    <div class="name"><div id="chatName">選擇一位好友</div><div class="status" id="chatStatus"></div></div>
+    <button id="voiceBtn" title="語音通話" disabled>📞</button>
+    <button id="videoBtn" title="視訊通話" disabled>📹</button>
+  </div>
+  <div id="messages"><div class="empty">👈 選擇好友開始聊天</div></div>
+  <form id="inputBar">
+    <textarea id="msgInput" placeholder="輸入訊息" rows="1" disabled></textarea>
+    <button id="sendBtn" disabled>傳送</button>
+  </form>
+</main>
+
+<div id="callScreen">
+  <video id="remoteVideo" autoplay playsinline></video>
+  <video id="localVideo" autoplay playsinline muted></video>
+  <audio id="remoteAudio" autoplay></audio>
+  <div id="callInfo">
+    <div class="avatar" id="callAvatar"></div>
+    <div id="callName"></div>
+    <div id="callStatus"></div>
+  </div>
+  <button id="tapAudio">🔊 點這裡開啟聲音</button>
+  <div id="callBtns"></div>
+</div>
+<div id="toast"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const COLORS = ['#06c755', '#ff8a3d', '#4a90e2', '#e2574c', '#9b59b6', '#16a085', '#f5a623', '#d35400'];
+const colorOf = (n) => COLORS[[...n].reduce((a, c) => a + c.charCodeAt(0), 0) % COLORS.length];
+const initial = (n) => [...n][0].toUpperCase();
+const fmtTime = (t) => new Date(t).toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit' });
+const fmtDay = (t) => new Date(t).toLocaleDateString('zh-TW', { month: 'long', day: 'numeric', weekday: 'short' });
+const fmtDur = (s) => `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(s % 60).padStart(2, '0')}`;
+function toast(t) { $('toast').textContent = t; $('toast').style.display = 'block'; clearTimeout(toast.t); toast.t = setTimeout(() => ($('toast').style.display = 'none'), 2500); }
+function store(k, v) { try { v === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} }
+function load(k) { try { return localStorage.getItem(k); } catch { return null; } }
+
+let ws = null, me = null, current = null, friends = [], ICE = null;
+let lastDay = null;
+const unread = {};
+const send = (o) => ws && ws.readyState === 1 && ws.send(JSON.stringify(o));
+
+fetch('/config').then((r) => r.json()).then((c) => (ICE = c)).catch(() => {});
+
+// ---------- 連線（斷線自動重連） ----------
+function connect() {
+  ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
+  ws.onopen = () => {
+    const n = load('name'), p = load('pw');
+    if (n && p) send({ type: 'login', name: n, password: p });
+  };
+  ws.onmessage = (e) => handle(JSON.parse(e.data));
+  ws.onclose = () => { if (me) toast('連線中斷，重新連線中…'); setTimeout(connect, 2000); };
+}
+connect();
+
+// ---------- 登入 ----------
+function login() {
+  const name = $('nameInput').value.trim(), pw = $('pwInput').value;
+  if (!name || pw.length < 4) return ($('loginErr').textContent = '請輸入暱稱和至少 4 位數的密碼');
+  store('name', name); store('pw', pw);
+  send({ type: 'login', name, password: pw });
+  if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
+}
+$('loginBtn').onclick = login;
+$('pwInput').onkeydown = (e) => e.key === 'Enter' && login();
+$('nameInput').onkeydown = (e) => e.key === 'Enter' && $('pwInput').focus();
+$('logoutBtn').onclick = () => { store('name'); store('pw'); location.reload(); };
+
+function notify(title, body) {
+  if (document.visibilityState === 'visible') return;
+  try { if (Notification.permission === 'granted') new Notification(title, { body }); } catch {}
+}
+
+// ---------- 好友列表 ----------
+function avatarEl(name, isOnline) {
+  const a = document.createElement('div');
+  a.className = 'avatar'; a.style.background = colorOf(name); a.textContent = initial(name);
+  if (isOnline !== undefined) { const d = document.createElement('span'); d.className = 'dot' + (isOnline ? ' on' : ''); a.appendChild(d); }
+  return a;
+}
+function renderUsers() {
+  const box = $('userList'); box.innerHTML = '';
+  if (!friends.length) { box.innerHTML = '<div class="hint">還沒有其他人註冊 🙂<br>把這個網址傳給朋友，請他用自己的暱稱登入，就會出現在這裡。</div>'; return; }
+  const sorted = [...friends].sort((a, b) => (b.online - a.online) || ((b.last?.time || 0) - (a.last?.time || 0)));
+  for (const u of sorted) {
+    const d = document.createElement('div');
+    d.className = 'user' + (u.name === current ? ' active' : '');
+    d.appendChild(avatarEl(u.name, u.online));
+    const info = document.createElement('div'); info.className = 'uinfo';
+    const nm = document.createElement('div'); nm.className = 'uname'; nm.textContent = u.name;
+    const ls = document.createElement('div'); ls.className = 'ulast'; ls.textContent = u.last ? u.last.text : (u.online ? '在線上' : '離線');
+    info.append(nm, ls); d.appendChild(info);
+    const side = document.createElement('div'); side.className = 'uside';
+    if (u.last) side.append(fmtTime(u.last.time));
+    if (unread[u.name]) { const b = document.createElement('span'); b.className = 'badge'; b.textContent = unread[u.name]; side.appendChild(b); }
+    d.appendChild(side);
+    d.onclick = () => openChat(u.name);
+    box.appendChild(d);
+  }
+}
+function updateHead() {
+  const f = friends.find((x) => x.name === current);
+  $('chatStatus').textContent = f ? (f.online ? '🟢 在線上' : '離線（訊息會在對方上線後看到）') : '';
+  $('voiceBtn').disabled = $('videoBtn').disabled = !(f && f.online);
+}
+function openChat(u) {
+  current = u; unread[u] = 0;
+  document.body.classList.add('chatting');
+  $('chatName').textContent = u;
+  $('msgInput').disabled = $('sendBtn').disabled = false;
+  $('messages').innerHTML = ''; lastDay = null;
+  send({ type: 'history', with: u });
+  updateHead(); renderUsers();
+  if (matchMedia('(min-width:701px)').matches) $('msgInput').focus();
+}
+$('backBtn').onclick = () => { document.body.classList.remove('chatting'); current = null; renderUsers(); };
+
+// ---------- 訊息 ----------
+function addMessage(m) {
+  const day = new Date(m.time).toDateString();
+  if (day !== lastDay) { lastDay = day; const d = document.createElement('div'); d.className = 'day'; d.textContent = fmtDay(m.time); $('messages').appendChild(d); }
+  const d = document.createElement('div');
+  d.className = 'msg' + (m.from === me ? ' me' : '') + (m.kind === 'call' ? ' call' : '');
+  d.innerHTML = '<div class="bubble"></div><div class="time"></div>';
+  d.querySelector('.bubble').textContent = m.text;
+  d.querySelector('.time').textContent = fmtTime(m.time);
+  $('messages').appendChild(d);
+  $('messages').scrollTop = $('messages').scrollHeight;
+}
+function sendMsg() {
+  const text = $('msgInput').value.trim();
+  if (text && current) { send({ type: 'chat', to: current, text }); $('msgInput').value = ''; }
+}
+$('inputBar').onsubmit = (e) => { e.preventDefault(); sendMsg(); $('msgInput').focus(); };
+$('msgInput').onkeydown = (e) => { if (e.key === 'Enter' && !e.shiftKey && !e.isComposing && matchMedia('(min-width:701px)').matches) { e.preventDefault(); sendMsg(); } };
+
+// ---------- 鈴聲 ----------
+let ringCtx = null, ringInt = null;
+function ring(type) { // 'in' 來電 / 'out' 撥號
+  stopRing();
+  try {
+    ringCtx = new (window.AudioContext || window.webkitAudioContext)();
+    const beep = () => {
+      const pattern = type === 'in' ? [0, 0.25] : [0];
+      for (const off of pattern) {
+        const o = ringCtx.createOscillator(), g = ringCtx.createGain();
+        o.frequency.value = type === 'in' ? 880 : 440;
+        g.gain.setValueAtTime(0.15, ringCtx.currentTime + off);
+        g.gain.setValueAtTime(0, ringCtx.currentTime + off + 0.2);
+        o.connect(g).connect(ringCtx.destination);
+        o.start(ringCtx.currentTime + off); o.stop(ringCtx.currentTime + off + 0.22);
+      }
+    };
+    beep(); ringInt = setInterval(beep, type === 'in' ? 1500 : 3000);
+  } catch {}
+  if (type === 'in' && navigator.vibrate) navigator.vibrate([400, 200, 400]);
+}
+function stopRing() { clearInterval(ringInt); if (ringCtx) ringCtx.close().catch(() => {}); ringCtx = null; }
+
+// ---------- 通話 (WebRTC) ----------
+let pc = null, localStream = null, peer = null, isVideo = false, role = null;
+let pendingIce = [], ringTimer = null, connectedAt = 0, durTimer = null, facing = 'user';
+
+function showCall(name, status, buttons) {
+  $('callScreen').style.display = 'flex';
+  $('callAvatar').textContent = initial(name); $('callAvatar').style.background = colorOf(name || '?');
+  $('callName').textContent = name;
+  $('callStatus').textContent = status;
+  setButtons(buttons);
+}
+function setButtons(buttons) {
+  $('callBtns').innerHTML = '';
+  for (const [label, cap, cls, fn] of buttons) {
+    const b = document.createElement('button');
+    b.innerHTML = `<span></span><small></small>`;
+    b.firstChild.textContent = label; b.lastChild.textContent = cap;
+    b.className = cls; b.onclick = () => fn(b);
+    $('callBtns').appendChild(b);
+  }
+}
+
+async function getMedia(video) {
+  localStream = await navigator.mediaDevices.getUserMedia({
+    audio: { echoCancellation: true, noiseSuppression: true },
+    video: video ? { facingMode: facing, width: { ideal: 1280 }, height: { ideal: 720 } } : false,
+  });
+  if (video) { $('localVideo').srcObject = localStream; $('localVideo').style.display = 'block'; }
+}
+
+function playRemote(el) {
+  el.play().catch(() => { $('tapAudio').style.display = 'block'; $('tapAudio').onclick = () => { el.play(); $('tapAudio').style.display = 'none'; }; });
+}
+
+function createPC() {
+  pc = new RTCPeerConnection(ICE || { iceServers: [{ urls: 'stun:stun.l.google.com:19302' }] });
+  localStream.getTracks().forEach((t) => pc.addTrack(t, localStream));
+  pc.onicecandidate = (e) => e.candidate && send({ type: 'ice', to: peer, candidate: e.candidate });
+  pc.ontrack = (e) => {
+    const stream = e.streams[0];
+    const el = isVideo ? $('remoteVideo') : $('remoteAudio');
+    if (el.srcObject === stream) return; // 音訊和影像軌道各觸發一次，只設定一次
+    el.srcObject = stream;
+    if (isVideo) { el.style.display = 'block'; $('callScreen').classList.add('video-on'); }
+    playRemote(el);
+  };
+  pc.onconnectionstatechange = () => {
+    if (!pc) return;
+    const s = pc.connectionState;
+    if (s === 'connected' && !connectedAt) {
+      connectedAt = Date.now();
+      durTimer = setInterval(() => ($('callStatus').textContent = fmtDur(Math.floor((Date.now() - connectedAt) / 1000))), 1000);
+      $('callStatus').textContent = '00:00';
+    }
+    if (s === 'failed') { send({ type: 'hangup', to: peer }); endCall('連線失敗（網路無法直接連通）'); }
+  };
+}
+
+function inCallButtons() {
+  const b = [
+    ['🎤', '靜音', 'gray', (btn) => { const t = localStream.getAudioTracks()[0]; t.enabled = !t.enabled; btn.firstChild.textContent = t.enabled ? '🎤' : '🔇'; btn.classList.toggle('off', !t.enabled); }],
+  ];
+  if (isVideo) {
+    b.push(['📷', '鏡頭', 'gray', (btn) => { const t = localStream.getVideoTracks()[0]; t.enabled = !t.enabled; btn.classList.toggle('off', !t.enabled); $('localVideo').style.visibility = t.enabled ? 'visible' : 'hidden'; }]);
+    b.push(['🔄', '翻轉', 'gray', flipCamera]);
+  }
+  b.push(['✖', '掛斷', 'red', () => { send({ type: 'hangup', to: peer }); endCall(); }]);
+  return b;
+}
+
+async function flipCamera() {
+  facing = facing === 'user' ? 'environment' : 'user';
+  try {
+    const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: { exact: facing } } });
+    const newTrack = s.getVideoTracks()[0];
+    const old = localStream.getVideoTracks()[0];
+    const sender = pc.getSenders().find((x) => x.track && x.track.kind === 'video');
+    if (sender) await sender.replaceTrack(newTrack);
+    localStream.removeTrack(old); old.stop(); localStream.addTrack(newTrack);
+    $('localVideo').srcObject = localStream;
+    $('localVideo').classList.toggle('back', facing === 'environment');
+  } catch { facing = facing === 'user' ? 'environment' : 'user'; toast('這台裝置只有一個鏡頭'); }
+}
+
+async function startCall(video) {
+  if (!current || peer) return;
+  peer = current; isVideo = video; role = 'caller'; facing = 'user';
+  showCall(peer, '準備中…', []);
+  try { await getMedia(video); } catch { toast('無法使用麥克風/鏡頭，請在瀏覽器允許權限'); cleanup(); return ($('callScreen').style.display = 'none'); }
+  showCall(peer, video ? '視訊通話撥號中…' : '語音通話撥號中…', [['✖', '取消', 'red', () => { send({ type: 'hangup', to: peer }); endCall(null, '已取消通話'); }]]);
+  send({ type: 'call', to: peer, video });
+  ring('out');
+  ringTimer = setTimeout(() => { send({ type: 'hangup', to: peer, reason: '未接來電' }); endCall('對方未接聽', '未接來電'); }, 40000);
+}
+$('voiceBtn').onclick = () => startCall(false);
+$('videoBtn').onclick = () => startCall(true);
+
+function onIncoming(m) {
+  if (peer) return send({ type: 'reject', to: m.from, reason: '對方忙線中' });
+  peer = m.from; isVideo = m.video; role = 'callee'; facing = 'user';
+  showCall(peer, m.video ? '📹 視訊來電' : '📞 語音來電', [
+    ['✖', '拒絕', 'red', () => { send({ type: 'reject', to: peer }); endCall(); }],
+    ['✔', '接聽', 'grn', acceptCall],
+  ]);
+  ring('in');
+  notify(`${peer} 來電`, m.video ? '視訊通話' : '語音通話');
+}
+
+async function acceptCall() {
+  stopRing();
+  setButtons([]); $('callStatus').textContent = '連線中…';
+  try { await getMedia(isVideo); } catch { toast('無法使用麥克風/鏡頭'); send({ type: 'reject', to: peer, reason: '對方無法使用麥克風/鏡頭' }); return endCall(); }
+  createPC();
+  setButtons(inCallButtons());
+  send({ type: 'accept', to: peer });
+}
+
+async function onAccepted() {
+  clearTimeout(ringTimer); stopRing();
+  createPC();
+  showCall(peer, '連線中…', inCallButtons());
+  const offer = await pc.createOffer();
+  await pc.setLocalDescription(offer);
+  send({ type: 'offer', to: peer, sdp: offer });
+}
+async function flushIce() { for (const c of pendingIce) await pc.addIceCandidate(c).catch(() => {}); pendingIce = []; }
+async function onOffer(m) {
+  if (!pc) return;
+  await pc.setRemoteDescription(m.sdp); await flushIce();
+  const ans = await pc.createAnswer();
+  await pc.setLocalDescription(ans);
+  send({ type: 'answer', to: peer, sdp: ans });
+}
+async function onAnswer(m) { if (!pc) return; await pc.setRemoteDescription(m.sdp); await flushIce(); }
+function onIce(m) { if (pc && pc.remoteDescription) pc.addIceCandidate(m.candidate).catch(() => {}); else pendingIce.push(m.candidate); }
+
+function cleanup() {
+  clearTimeout(ringTimer); clearInterval(durTimer); stopRing();
+  if (navigator.vibrate) navigator.vibrate(0);
+  if (pc) pc.close();
+  if (localStream) localStream.getTracks().forEach((t) => t.stop());
+  pc = null; localStream = null; peer = null; role = null; pendingIce = []; connectedAt = 0;
+  for (const v of ['remoteVideo', 'localVideo']) { $(v).srcObject = null; $(v).style.display = 'none'; $(v).style.visibility = 'visible'; }
+  $('remoteAudio').srcObject = null; $('tapAudio').style.display = 'none';
+  $('callScreen').classList.remove('video-on');
+}
+
+// reason：畫面上顯示的文字；log：撥打方寫進聊天室的紀錄
+function endCall(reason, log) {
+  const name = peer;
+  if (role === 'caller' && name) {
+    const kind = isVideo ? '📹 視訊通話' : '📞 語音通話';
+    const text = connectedAt ? `${kind}  ${fmtDur(Math.floor((Date.now() - connectedAt) / 1000))}` : `${kind}  ${log || reason || '已結束'}`;
+    send({ type: 'call-log', to: name, text });
+  }
+  cleanup();
+  if (reason) { showCall(name || '', reason, []); setTimeout(() => { if (!peer) $('callScreen').style.display = 'none'; }, 1800); }
+  else $('callScreen').style.display = 'none';
+}
+
+// ---------- 伺服器訊息 ----------
+function handle(m) {
+  switch (m.type) {
+    case 'login-error': $('login').style.display = 'flex'; $('loginErr').textContent = m.text; store('pw'); break;
+    case 'login-ok':
+      me = m.name; $('myName').textContent = me; $('login').style.display = 'none';
+      if (current) openChat(current);
+      break;
+    case 'kicked': store('pw'); me = null; alert('你的帳號在其他裝置登入了'); location.reload(); break;
+    case 'users':
+      friends = m.users; renderUsers(); updateHead();
+      if (peer && friends.find((f) => f.name === peer && !f.online)) endCall('對方已離線');
+      break;
+    case 'history': if (m.with === current) { $('messages').innerHTML = ''; lastDay = null; m.messages.forEach(addMessage); } break;
+    case 'chat': {
+      const other = m.from === me ? m.to : m.from;
+      if (other === current) addMessage(m);
+      else { unread[other] = (unread[other] || 0) + 1; renderUsers(); }
+      if (m.from !== me && m.kind !== 'call') notify(m.from, m.text);
+      break;
+    }
+    case 'call': onIncoming(m); break;
+    case 'accept': if (m.from === peer) onAccepted(); break;
+    case 'reject': if (m.from === peer) endCall(m.reason || '對方拒絕了通話', m.offline ? '對方不在線上' : '對方拒絕'); break;
+    case 'hangup': if (m.from === peer) endCall(role === 'callee' && !connectedAt ? (m.reason === '未接來電' ? '未接來電' : '對方已取消') : '通話已結束'); break;
+    case 'offer': if (m.from === peer) onOffer(m); break;
+    case 'answer': if (m.from === peer) onAnswer(m); break;
+    case 'ice': if (m.from === peer) onIce(m); break;
+  }
+}
+</script>
+</body>
+</html>
