@@ -24,4 +24,5 @@ node -e '
 
 rm -f website/password-gatekeeper-extension.zip
 (cd "$TMP/pkg" && zip -qr -X "$OLDPWD/website/password-gatekeeper-extension.zip" . -x '.*')
+base64 -w0 website/password-gatekeeper-extension.zip > website/password-gatekeeper-extension.zip.txt
 echo "完成：website/js/risk.js、website/password-gatekeeper-extension.zip"

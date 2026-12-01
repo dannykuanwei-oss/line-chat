@@ -63,9 +63,11 @@
     e.preventDefault();
     const name = a.getAttribute("href").split("/").pop();
     try {
-      const res = await fetch(a.getAttribute("href"));
+      // 這裡的檔案以 base64 文字存放（同名加 .txt），讀回來還原成原本的檔案
+      const res = await fetch(a.getAttribute("href") + ".txt");
       if (!res.ok) throw new Error();
-      await saveFile(name, await res.blob());
+      const bin = atob((await res.text()).trim());
+      await saveFile(name, Uint8Array.from(bin, (c) => c.charCodeAt(0)));
     } catch { toast("下載失敗，請重新整理再試"); }
   });
 
