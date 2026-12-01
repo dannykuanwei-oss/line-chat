@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>防詐密碼守衛</title>
+<meta name="description" content="輸入密碼前自動提醒你確認網址，擋下假冒銀行、LINE 的釣魚網站。免費、不讀取你的密碼。">
+<link rel="icon" href="icon128.png">
+<style>
+  :root { --green:#16804a; --green-d:#0f5f37; --text:#1d1d1f; --muted:#5f6368; --bg:#ffffff; --soft:#f3f6f4; --card:#ffffff; --line:#e3e7e4; }
+  @media (prefers-color-scheme: dark) { :root { --green:#3cb877; --green-d:#2e9a62; --text:#eceff1; --muted:#a6adb4; --bg:#121513; --soft:#1b201d; --card:#1b201d; --line:#2b322e; } }
+  * { box-sizing:border-box; }
+  body { margin:0; font-family:system-ui,"Noto Sans TC","Microsoft JhengHei",sans-serif; color:var(--text); background:var(--bg); line-height:1.7; }
+  .wrap { max-width:960px; margin:0 auto; padding:0 16px; }
+  header.hero { text-align:center; padding:64px 0 48px; background:var(--soft); }
+  .hero img { width:88px; height:88px; }
+  h1 { font-size:clamp(28px,6vw,44px); margin:12px 0 8px; }
+  .hero p { font-size:18px; color:var(--muted); margin:0 auto 28px; max-width:560px; }
+  .btn { display:inline-flex; align-items:center; gap:8px; background:var(--green); color:#fff; text-decoration:none; font-size:18px; font-weight:700; padding:14px 28px; border-radius:12px; border:0; cursor:pointer; }
+  .btn:hover { background:var(--green-d); }
+  .note { font-size:13px; color:var(--muted); margin-top:12px; }
+  section { padding:48px 0; }
+  h2 { font-size:24px; text-align:center; margin:0 0 24px; }
+  .grid { display:grid; grid-template-columns:repeat(auto-fit,minmax(240px,1fr)); gap:16px; }
+  .card { background:var(--card); border:1px solid var(--line); border-radius:14px; padding:20px; }
+  .card .ic { font-size:28px; }
+  .card h3 { margin:6px 0 4px; font-size:18px; }
+  .card p { margin:0; color:var(--muted); }
+  .demo { max-width:420px; margin:0 auto; border-radius:14px; overflow:hidden; border:1px solid var(--line); box-shadow:0 10px 30px rgba(0,0,0,.12); }
+  .demo .h { background:#fdecea; color:#c62828; font-weight:700; padding:14px 18px; }
+  .demo .b { background:#fff; color:#1d1d1f; padding:14px 18px; font-size:15px; }
+  .demo code { display:block; background:#f3f3f5; padding:6px 8px; border-radius:6px; margin:6px 0; word-break:break-all; }
+  .demo code b { color:#c62828; }
+  ol.steps { max-width:620px; margin:0 auto; padding-left:22px; }
+  ol.steps li { margin-bottom:10px; }
+  kbd { background:var(--soft); border:1px solid var(--line); border-radius:4px; padding:1px 6px; font-family:ui-monospace,monospace; font-size:14px; }
+  #manual { display:none; }
+  footer { text-align:center; color:var(--muted); font-size:13px; padding:32px 16px 48px; border-top:1px solid var(--line); }
+</style>
+</head>
+<body>
+  <header class="hero">
+    <div class="wrap">
+      <img src="icon128.png" alt="">
+      <h1>防詐密碼守衛</h1>
+      <p>每次要在網頁上輸入密碼時，先幫你看一眼網址。<br>假冒銀行、LINE、購物網站的釣魚網頁，當場提醒你。</p>
+      <a id="installBtn" class="btn" href="#install">⬇ 免費安裝到瀏覽器</a>
+      <div class="note">支援 Google Chrome、Microsoft Edge（電腦版）・安裝前會請你同意授權</div>
+    </div>
+  </header>
+
+  <section>
+    <div class="wrap">
+      <h2>它怎麼保護你</h2>
+      <div class="grid">
+        <div class="card"><div class="ic">🔑</div><h3>輸入密碼前提醒</h3><p>點進密碼欄位的那一刻跳出提醒，讓你停下來確認網址。</p></div>
+        <div class="card"><div class="ic">🕵️</div><h3>揪出假冒網站</h3><p>網址裡有銀行、LINE 等品牌名稱卻不是官方網站，會用紅色警告。</p></div>
+        <div class="card"><div class="ic">🛡️</div><h3>不碰你的密碼</h3><p>不讀取、不記錄、不上傳你輸入的任何內容，全部在你電腦上判斷。</p></div>
+      </div>
+    </div>
+  </section>
+
+  <section style="background:var(--soft)">
+    <div class="wrap">
+      <h2>遇到可疑網站時會看到</h2>
+      <div class="demo">
+        <div class="h">⛔ 危險！這很可能是詐騙網站</div>
+        <div class="b">你正要在這個網站輸入密碼：
+          <code>https://<b>line-account-verify.xyz</b></code>
+          • 網址裡有「line」，但不是官方網站（官方是 line.me）<br>
+          • 網址結尾是「.xyz」，常被詐騙網站使用
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section id="install">
+    <div class="wrap">
+      <h2>安裝方式</h2>
+      <div id="store">
+        <ol class="steps">
+          <li>按上面的「免費安裝到瀏覽器」，會打開 Chrome 線上應用程式商店。</li>
+          <li>按「<b>加到 Chrome</b>」，再按「<b>新增擴充功能</b>」。</li>
+          <li>會自動打開授權頁面，看完說明後勾選同意、按「<b>同意並啟用</b>」，就完成了。</li>
+        </ol>
+      </div>
+      <div id="manual">
+        <ol class="steps">
+          <li><a id="zipLink" href="scam-guard.zip" download>下載安裝檔（scam-guard.zip）</a>，下載後在檔案上按右鍵「<b>解壓縮全部</b>」。</li>
+          <li>在網址列輸入 <kbd>chrome://extensions</kbd>（Edge 是 <kbd>edge://extensions</kbd>），打開右上角的「<b>開發人員模式</b>」。</li>
+          <li>按「<b>載入未封裝項目</b>」，選剛剛解壓縮出來的資料夾。</li>
+          <li>會自動打開授權頁面，勾選同意、按「<b>同意並啟用</b>」，就完成了。</li>
+        </ol>
+      </div>
+    </div>
+  </section>
+
+  <footer>防詐密碼守衛只是輔助工具，不能保證擋下所有詐騙。<br>有疑慮請撥打 <b>165 反詐騙專線</b>。</footer>
+
+  <script>
+    // 上架到 Chrome 線上應用程式商店後，把網址填在這裡。
+    // 留空的話，網站會改成提供 zip 下載和手動安裝步驟。
+    const CHROME_STORE_URL = "";
+
+    const btn = document.getElementById("installBtn");
+    if (CHROME_STORE_URL) {
+      btn.href = CHROME_STORE_URL;
+      btn.target = "_blank";
+      btn.rel = "noopener";
+    } else {
+      document.getElementById("store").style.display = "none";
+      document.getElementById("manual").style.display = "block";
+      btn.href = "scam-guard.zip";
+      btn.setAttribute("download", "");
+      btn.addEventListener("click", () => {
+        setTimeout(() => document.getElementById("install").scrollIntoView({ behavior: "smooth" }), 300);
+      });
+    }
+  </script>
+</body>
+</html>
