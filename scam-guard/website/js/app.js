@@ -37,6 +37,38 @@
     });
   }
 
+  // 下載檔案：在 claude.ai 的網頁裡要透過 downloads 功能；一般網站（Netlify）用普通下載連結
+  let downloadsNs = null;
+  if (window.claude && typeof window.claude.use === "function") {
+    window.claude.use("downloads").then((ns) => { downloadsNs = ns; }, () => {});
+  }
+  const DL_ERR = { declined: "已取消下載", host_unavailable: "這個 App 無法存檔，請用瀏覽器或電腦打開這個網站再下載", rate_limited: "請稍等一下再按一次" };
+  async function saveFile(filename, data) {
+    if (downloadsNs) {
+      try { await downloadsNs.save({ filename, data }); toast(`已下載 ${filename}`); }
+      catch (e) { toast(DL_ERR[e && e.code] || "這裡無法下載檔案，請用電腦的瀏覽器打開網站再試"); }
+      return;
+    }
+    const a = document.createElement("a");
+    a.href = typeof data === "string" ? data : URL.createObjectURL(data);
+    a.download = filename;
+    document.body.append(a); a.click(); a.remove();
+    if (typeof data !== "string") setTimeout(() => URL.revokeObjectURL(a.href), 1000);
+    toast(`已下載 ${filename}`);
+  }
+  // 網站上所有「下載」連結（例如擴充功能安裝檔）都走 saveFile
+  document.addEventListener("click", async (e) => {
+    const a = e.target.closest("a[download]");
+    if (!a || !downloadsNs) return; // 一般網站：讓瀏覽器自己下載
+    e.preventDefault();
+    const name = a.getAttribute("href").split("/").pop();
+    try {
+      const res = await fetch(a.getAttribute("href"));
+      if (!res.ok) throw new Error();
+      await saveFile(name, await res.blob());
+    } catch { toast("下載失敗，請重新整理再試"); }
+  });
+
   const ERR = {
     NOT_CONNECTED: "尚未連接擴充功能", NO_RUNTIME: "這個瀏覽器無法和擴充功能通訊", TIMEOUT: "擴充功能沒有回應，請重新整理頁面",
     BAD_HOST: "網域格式不正確",
@@ -252,6 +284,7 @@
     ext.className = "stat-value stat-small " + (s.state === "ready" ? "v-ok" : s.state === "error" ? "v-bad" : s.state === "checking" ? "" : "v-warn");
     $("dExtSub").textContent = s.version ? `版本 ${s.version}` : (s.state === "mobile" ? "手機不支援擴充功能" : "");
 
+    $("dDownload").hidden = setupDone();
     $("dSetup").hidden = setupDone() || ["checking", "mobile", "unsupported"].includes(s.state);
     $("dGmail").textContent = !GmailApi.configured() ? "手動掃描可用" : GmailApi.connected() ? "已連結" : "尚未連接";
     $("dGmail").className = "stat-value stat-small " + (GmailApi.connected() ? "v-ok" : "");
@@ -613,12 +646,7 @@
     const recs = Store.records();
     if (!recs.length) { toast("沒有紀錄可以匯出"); return; }
     const blob = new Blob([JSON.stringify({ app: "密碼守門員", exportedAt: new Date().toISOString(), records: recs }, null, 2)], { type: "application/json" });
-    const a = document.createElement("a");
-    a.href = URL.createObjectURL(blob);
-    a.download = `密碼守門員-防詐紀錄-${new Date().toISOString().slice(0, 10)}.json`;
-    document.body.append(a); a.click(); a.remove();
-    setTimeout(() => URL.revokeObjectURL(a.href), 1000);
-    toast(`已匯出 ${recs.length} 筆紀錄`);
+    saveFile(`密碼守門員-防詐紀錄-${new Date().toISOString().slice(0, 10)}.json`, blob);
   });
   $("recClear").addEventListener("click", async () => {
     const n = Store.records().length;
