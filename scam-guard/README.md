@@ -6,9 +6,10 @@
 
 | # | 功能 | 位置 | 資料存在哪裡 |
 |---|---|---|---|
+| 0 | **一鍵開始設定**（安裝 → 授權 → 連結 Gmail，每步自動打勾） | 網站 `#/setup` | — |
 | 1 | 安全總部儀表板 | 網站 `#/dashboard` | 讀取下面各項的真實資料 |
 | 2 | 網址風險檢查 | 網站 `#/check` | 只在瀏覽器內分析 |
-| 3 | Gmail 手動連結掃描 | 網站 `#/gmail` | 正文**不儲存**；紀錄只留網域與結果 |
+| 3 | Gmail 帳號連線掃描 + 手動貼上掃描 | 網站 `#/gmail` | 正文、主旨、權杖都**不儲存**；紀錄只留數量與可疑網域 |
 | 4 | Chrome 擴充功能連線 | 網站 `#/extension` | — |
 | 5 | 個人白名單管理 | 網站 `#/whitelist`、擴充功能小視窗 | 擴充功能 `chrome.storage.local` |
 | 6 | 安全警報中心 | 網站 `#/alerts` | 擴充功能 `chrome.storage.local`（只存網域、風險、理由、使用者選擇） |
@@ -16,8 +17,9 @@
 | 8 | 安全設定 | 網站 `#/settings` | 擴充功能設定 + 網站設定 |
 | 9 | 手機與平板響應式介面 | 全站 | — |
 
-**尚未連接的功能**：Gmail 帳號自動連線（OAuth）。網站上已明確標示「尚未連接」，目前只提供手動貼上郵件內容掃描。
-要做自動連線，需要 Google Cloud OAuth 用戶端 ID，而讀取 Gmail 屬於 Google 的「受限範圍」，必須通過 Google 安全審核。
+**需要你設定才能用的功能**：
+- **Gmail 帳號連線**：程式已完成，需要在 `website/js/config.js` 填入 `GOOGLE_CLIENT_ID`（步驟見下方「設定 Gmail 連線」）。沒填之前，網站會明確顯示「尚未設定」，只提供手動貼上掃描。
+- **一鍵安裝擴充功能**：需要上架 Chrome 線上應用程式商店，並填入 `CHROME_STORE_URL`。沒填之前，設定精靈會引導使用者下載 zip 手動安裝。
 
 ## 檔案結構
 
@@ -38,6 +40,8 @@ scam-guard/
 │   ├── js/config.js          網站來源、商店網址設定
 │   ├── js/risk.js            ← build.sh 從 extension/ 複製過來，不要直接改
 │   ├── js/ext.js             chrome.runtime.sendMessage 與擴充功能溝通
+│   ├── js/mail.js            郵件連結分析（手動與 Gmail 共用）
+│   ├── js/gmail-api.js       Google 登入 + Gmail API（唯讀，權杖只在記憶體）
 │   ├── js/store.js           localStorage（防詐紀錄、網站設定）
 │   ├── js/app.js             各頁面功能
 │   ├── _headers              Netlify 安全標頭（CSP 等）
@@ -71,6 +75,24 @@ node scam-guard/tests/e2e.js             # 端對端（需要 Playwright + Chrom
 ```
 改了擴充功能，記得把 `manifest.json` 的 `version` 加一，並同步改 `website/js/config.js` 的 `EXTENSION_MIN_VERSION`（如果舊版不相容）。
 
+## 設定 Gmail 連線（Google OAuth 用戶端 ID）
+
+1. 到 https://console.cloud.google.com 建立一個專案（例如「密碼守門員」）。
+2. 左上選單 → **API 和服務 → 程式庫**，搜尋 **Gmail API** → 啟用。
+3. 左上選單 → **Google Auth Platform**（舊版叫「OAuth 同意畫面」）：
+   - 應用程式名稱填「密碼守門員」，填支援電子郵件，使用者類型選「**外部**」。
+   - **資料存取**：新增範圍 `https://www.googleapis.com/auth/gmail.readonly`。
+   - **目標對象**：在「測試使用者」加入要使用的 Gmail 帳號（測試階段最多 100 個）。
+4. **用戶端 → 建立用戶端**：類型選「**網頁應用程式**」，「已授權的 JavaScript 來源」填
+   `https://voluble-kelpie-0dd6f6.netlify.app`（不需要填重新導向 URI）。
+5. 複製「用戶端 ID」（`xxxx.apps.googleusercontent.com`），貼到 `website/js/config.js` 的 `GOOGLE_CLIENT_ID`，重新部署網站。
+
+**限制（Google 的規定，不是程式的問題）**：
+- 測試階段只有「測試使用者」名單裡的帳號能連結，登入時 Google 會顯示「這個應用程式未經 Google 驗證」，按「繼續」即可。
+- 要開放給所有人使用，`gmail.readonly` 屬於 Google 的「受限範圍」，必須通過 Google 應用程式驗證，以及每年一次的第三方安全評估（需要費用與時間）。
+
+用戶端 ID 不是秘密，可以放在網頁程式碼裡；這個網站不需要「用戶端密碼」，也絕對不要把用戶端密碼放進網站。
+
 ## 部署到 Netlify
 
 ### 方法 A：拖曳上傳（最簡單，沿用現在的網址）
@@ -96,6 +118,7 @@ node scam-guard/tests/e2e.js             # 端對端（需要 Playwright + Chrom
 
 ## 隱私原則
 - 不監聽按鍵、不讀取密碼欄位內容、不保存或傳送密碼。
-- 不保存 Gmail 郵件正文。
-- 網站沒有後端，網站與擴充功能都沒有對外傳送資料的程式碼（`check-config.js` 會檢查）。
+- 不保存 Gmail 郵件正文、主旨或存取權杖；Gmail 只要求唯讀權限，權杖只放在記憶體，關閉分頁就消失，也可以按「中斷連線」立即撤銷。
+- 網站沒有後端。唯一的對外連線是向 Google 讀取 Gmail（只用 GET），沒有任何上傳資料的程式碼（`check-config.js` 會檢查）。
+- 擴充功能只對《密碼守門員》網站本身有注入權限（`host_permissions`），用來在剛安裝時通知已開著的網站分頁。
 - 擴充功能在使用者於授權頁按同意之前不會運作，可隨時撤回。

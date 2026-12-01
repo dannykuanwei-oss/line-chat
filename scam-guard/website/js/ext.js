@@ -48,14 +48,21 @@ window.Ext = (() => {
     return false;
   }
 
-  function setStatus(s) { status = s; listeners.forEach((fn) => fn(status)); return status; }
+  // 狀態有變才通知，避免背景輪詢時畫面一直重畫
+  function setStatus(s) {
+    const changed = JSON.stringify(s) !== JSON.stringify(status);
+    status = s;
+    if (changed) listeners.forEach((fn) => fn(status));
+    return status;
+  }
 
   // state: checking | mobile | unsupported | missing | outdated | error | no-consent | disabled | ready
-  async function connect() {
-    setStatus({ state: "checking" });
+  // silent：背景重新偵測時不要先顯示「偵測中」
+  async function connect({ silent = false } = {}) {
+    if (!silent) setStatus({ state: "checking" });
     if (isMobile) return setStatus({ state: "mobile" });
     if (!isChromium) return setStatus({ state: "unsupported" });
-    extId = await waitForId();
+    extId = await waitForId(silent ? 300 : 1500);
     if (!extId) return setStatus({ state: "missing" });
     try {
       const r = await send({ type: "ping" });

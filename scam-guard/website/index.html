@@ -20,6 +20,7 @@
 
   <nav id="sidebar" class="sidebar" aria-label="主選單">
     <a href="#/dashboard" class="brand side-brand"><img src="icon128.png" alt="" width="32" height="32"><span>密碼守門員</span></a>
+    <a href="#/setup" data-page="setup" class="nav-setup"><span class="ni">🚀</span>一鍵開始設定<span id="navSetupBadge" class="badge badge-soft" hidden></span></a>
     <a href="#/dashboard" data-page="dashboard"><span class="ni">🏠</span>安全總部</a>
     <a href="#/check" data-page="check"><span class="ni">🔍</span>網址風險檢查</a>
     <a href="#/gmail" data-page="gmail"><span class="ni">✉️</span>Gmail 連結掃描</a>
@@ -34,6 +35,47 @@
 
   <main id="main" tabindex="-1">
 
+    <!-- 0. 一鍵開始設定 -->
+    <section id="page-setup" class="page" hidden>
+      <h1>一鍵開始設定</h1>
+      <p class="sub">照著下面的步驟按按鈕，每一步完成後會自動打勾，不用重新整理頁面。</p>
+      <ol class="wizard">
+        <li id="stepInstall" class="step">
+          <div class="step-num">1</div>
+          <div class="step-main">
+            <h2>安裝擴充功能</h2>
+            <p id="stepInstallText" class="muted"></p>
+            <div id="stepInstallBtns" class="btn-row"></div>
+            <details id="stepInstallHelp" class="howto" hidden>
+              <summary>手動安裝步驟（約 1 分鐘）</summary>
+              <ol>
+                <li>按上面的「下載安裝檔」，下載後在檔案上按右鍵 →「<b>解壓縮全部</b>」。</li>
+                <li>在網址列輸入 <kbd>chrome://extensions</kbd>（Edge 是 <kbd>edge://extensions</kbd>），打開右上角「<b>開發人員模式</b>」。</li>
+                <li>按「<b>載入未封裝項目</b>」，選剛剛解壓縮出來的資料夾。</li>
+              </ol>
+            </details>
+          </div>
+        </li>
+        <li id="stepConsent" class="step">
+          <div class="step-num">2</div>
+          <div class="step-main">
+            <h2>同意授權</h2>
+            <p id="stepConsentText" class="muted"></p>
+            <div id="stepConsentBtns" class="btn-row"></div>
+          </div>
+        </li>
+        <li id="stepGmail" class="step">
+          <div class="step-num">3</div>
+          <div class="step-main">
+            <h2>連結 Gmail <span class="muted small">（選用）</span></h2>
+            <p id="stepGmailText" class="muted"></p>
+            <div id="stepGmailBtns" class="btn-row"></div>
+          </div>
+        </li>
+      </ol>
+      <div id="setupDone" class="notice notice-ok" hidden>🎉 <b>設定完成！</b>之後在任何網站輸入密碼前都會先提醒你。 <a href="#/dashboard">前往安全總部 →</a></div>
+    </section>
+
     <!-- 1. 安全總部儀表板 -->
     <section id="page-dashboard" class="page" hidden>
       <h1>安全總部</h1>
@@ -43,7 +85,7 @@
         <a class="stat" href="#/alerts"><div class="stat-label">未讀警報</div><div id="dAlerts" class="stat-value">—</div><div id="dAlertsSub" class="stat-sub"></div></a>
         <a class="stat" href="#/whitelist"><div class="stat-label">白名單網站</div><div id="dTrusted" class="stat-value">—</div><div id="dTrustedSub" class="stat-sub"></div></a>
         <a class="stat" href="#/records"><div class="stat-label">今日檢查</div><div id="dToday" class="stat-value">0</div><div id="dTodaySub" class="stat-sub"></div></a>
-        <a class="stat" href="#/gmail"><div class="stat-label">Gmail</div><div class="stat-value stat-small">手動掃描可用</div><div class="stat-sub">帳號自動連線：尚未連接</div></a>
+        <a class="stat" href="#/gmail"><div class="stat-label">Gmail</div><div id="dGmail" class="stat-value stat-small">—</div><div id="dGmailSub" class="stat-sub"></div></a>
       </div>
 
       <div class="card">
@@ -53,6 +95,8 @@
           <button class="btn">檢查</button>
         </form>
       </div>
+
+      <div id="dSetup" class="notice notice-warn" hidden>還沒設定完成。<a href="#/setup">按這裡一鍵開始設定 →</a></div>
 
       <div id="dTodo" class="card" hidden>
         <h2>建議你做的事</h2>
@@ -82,14 +126,34 @@
     <!-- 3. Gmail 手動連結掃描 -->
     <section id="page-gmail" class="page" hidden>
       <h1>Gmail 連結掃描</h1>
-      <p class="sub">把可疑郵件的內容貼進來，找出裡面所有連結並逐一檢查。</p>
-
-      <div class="notice notice-warn">
-        <b>Gmail 帳號連線：尚未連接。</b>本網站目前<b>不會</b>讀取你的 Gmail 信箱，需要你手動貼上郵件內容。
-        （自動連線需要 Google OAuth 用戶端與 Google 安全審核，尚未設定。）
-      </div>
+      <p class="sub">連結 Gmail 帳號自動掃描最近的郵件，或手動貼上一封信的內容。每個連結都會逐一檢查並列出理由。</p>
 
       <div class="card">
+        <div class="card-head"><h2>Gmail 帳號連線</h2><span id="gStatePill" class="pill pill-muted">—</span></div>
+        <div id="gConn"></div>
+        <div id="gApiScan" hidden>
+          <div class="toolbar">
+            <label class="small">範圍
+              <select id="gQuery">
+                <option value="in:inbox">收件匣</option>
+                <option value="in:spam">垃圾郵件</option>
+                <option value="in:anywhere newer_than:7d">最近 7 天所有郵件</option>
+              </select></label>
+            <label class="small">數量
+              <select id="gMax"><option>10</option><option selected>20</option><option>50</option></select></label>
+          </div>
+          <div class="btn-row">
+            <button id="gApiRun" class="btn">掃描最近的郵件</button>
+            <button id="gDisconnect" class="btn btn-ghost">中斷 Gmail 連線</button>
+          </div>
+          <p id="gProgress" class="muted" hidden></p>
+          <p id="gApiErr" class="err" hidden></p>
+        </div>
+      </div>
+      <div id="gApiResult"></div>
+
+      <div class="card">
+        <h2>手動貼上郵件掃描</h2>
         <label class="lbl" for="gSender">寄件人（選填）</label>
         <input id="gSender" type="text" autocomplete="off" placeholder="例如：國泰世華 &lt;service@cathay-bk.xyz&gt;">
         <label class="lbl" for="gBody">郵件內容</label>
@@ -258,6 +322,8 @@
   <script src="js/config.js"></script>
   <script src="js/risk.js"></script>
   <script src="js/ext.js"></script>
+  <script src="js/mail.js"></script>
+  <script src="js/gmail-api.js"></script>
   <script src="js/store.js"></script>
   <script src="js/app.js"></script>
 </body>

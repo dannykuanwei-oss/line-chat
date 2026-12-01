@@ -18,4 +18,16 @@ function showDone() {
   done.hidden = false;
 }
 
-document.getElementById("siteLink").href = chrome.runtime.getManifest().homepage_url;
+// 回到網站：如果是從網站打開的，就切回那個分頁並關掉授權頁；否則開新分頁
+document.getElementById("back").addEventListener("click", async () => {
+  const { returnTabId } = await chrome.storage.session.get("returnTabId");
+  if (returnTabId != null) {
+    try {
+      const tab = await chrome.tabs.update(returnTabId, { active: true });
+      await chrome.windows.update(tab.windowId, { focused: true });
+      window.close();
+      return;
+    } catch { /* 分頁已經關掉了 */ }
+  }
+  chrome.tabs.create({ url: chrome.runtime.getManifest().homepage_url + "#/setup" });
+});

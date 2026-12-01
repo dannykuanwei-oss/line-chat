@@ -14,6 +14,7 @@ const pattern = siteOrigin + "/*";
 const ec = manifest.externally_connectable.matches;
 const bridge = manifest.content_scripts.find((c) => c.js.includes("site-bridge.js")).matches;
 ok(ec.includes(pattern), `externally_connectable 包含網站來源 ${pattern}`);
+ok(JSON.stringify(ec) === JSON.stringify(manifest.host_permissions), "host_permissions 只有網站來源（和 externally_connectable 相同），沒有要求所有網站");
 ok(JSON.stringify(ec) === JSON.stringify(bridge), "site-bridge.js 的 matches 與 externally_connectable 完全相同");
 ok(new URL(manifest.homepage_url).origin === siteOrigin, "manifest homepage_url 與網站來源相同");
 ok(ec.every((p) => p === pattern || /^http:\/\/(localhost|127\.0\.0\.1)\//.test(p)), "除了網站本身，只有 localhost 測試來源");
@@ -27,7 +28,7 @@ ok(fs.existsSync(zip), "擴充功能安裝檔 zip 存在");
 if (fs.existsSync(zip)) {
   const zm = JSON.parse(execSync(`unzip -p "${zip}" manifest.json`).toString());
   ok(zm.version === manifest.version, `zip 版本 ${zm.version} 與原始碼版本 ${manifest.version} 相同`);
-  ok(JSON.stringify(zm.externally_connectable.matches) === JSON.stringify([pattern]), "zip（正式版）只允許網站來源，沒有 localhost");
+  ok(JSON.stringify(zm.externally_connectable.matches) === JSON.stringify([pattern]) && JSON.stringify(zm.host_permissions) === JSON.stringify([pattern]), "zip（正式版）只允許網站來源，沒有 localhost");
   for (const f of fs.readdirSync(path.join(root, "extension"))) {
     if (!f.endsWith(".js") && !f.endsWith(".html") && !f.endsWith(".css")) continue;
     const inZip = execSync(`unzip -p "${zip}" "${f}"`).toString();
@@ -35,10 +36,16 @@ if (fs.existsSync(zip)) {
   }
 }
 
-const allSrc = ["extension/content.js", "extension/background.js", "website/js/app.js", "website/js/store.js"].map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
+const allSrc = ["extension/content.js", "extension/background.js", "extension/welcome.js", "extension/popup.js", "website/js/app.js", "website/js/store.js", "website/js/ext.js", "website/js/mail.js"].map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
 ok(!/addEventListener\(\s*["'](keydown|keypress|keyup|input)["'][^)]*\)[\s\S]{0,200}password/i.test(fs.readFileSync(path.join(root, "extension/content.js"), "utf8")), "content.js 沒有監聽密碼欄位的按鍵");
 ok(!/\.value/.test(fs.readFileSync(path.join(root, "extension/content.js"), "utf8")), "content.js 沒有讀取任何欄位的 value");
-ok(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(allSrc), "網站與擴充功能都沒有對外傳送資料的程式碼");
+ok(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(allSrc), "網站與擴充功能都沒有對外傳送資料的程式碼（Gmail 模組除外）");
+const gm = fs.readFileSync(path.join(root, "website/js/gmail-api.js"), "utf8");
+ok((gm.match(/fetch\(/g) || []).length === 1 && /const API = "https:\/\/gmail\.googleapis\.com\//.test(gm) && !/method:\s*["'](POST|PUT|PATCH|DELETE)/i.test(gm), "Gmail 模組只用 GET 讀取 gmail.googleapis.com，不上傳任何東西");
+ok(/gmail\.readonly/.test(gm) && !/gmail\.(modify|send|compose)|mail\.google\.com/.test(gm), "Gmail 只要求唯讀權限");
+ok(!/localStorage|sessionStorage|indexedDB/.test(gm.replace(/\/\/.*$/gm, "")), "Gmail 權杖和郵件不會存進瀏覽器儲存空間");
+const hdr = fs.readFileSync(path.join(root, "website/_headers"), "utf8");
+ok(/connect-src https:\/\/gmail\.googleapis\.com https:\/\/accounts\.google\.com\/gsi\/;/.test(hdr), "CSP 只允許連到 Gmail API 和 Google 登入");
 
 console.log(fail ? `\n${fail} 項失敗` : "\n全部通過");
 process.exit(fail ? 1 : 0);

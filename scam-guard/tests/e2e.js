@@ -46,7 +46,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   const errors = [];
   ctx.on("page", (p) => {
     p.on("pageerror", (e) => errors.push(`${p.url()}: ${e.message}`));
-    p.on("console", (m) => { if (m.type() === "error") errors.push(`${p.url()}: ${m.text()}`); });
+    p.on("console", (m) => { if (m.type() === "error" && !/status of 401/.test(m.text())) errors.push(`${p.url()}: ${m.text()}`); });
     p.on("dialog", (d) => d.accept());
   });
 
@@ -71,22 +71,37 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await login.waitForTimeout(400);
   check(await login.evaluate(() => document.body.children.length) === 3, "授權前：點密碼欄位不會跳提醒");
 
-  // ---- 4. 擴充功能連線：從網站打開授權頁 ----
-  await page.goto(BASE + "#/extension");
-  await page.waitForSelector("#xWelcome");
-  const [welcome] = await Promise.all([ctx.waitForEvent("page"), page.click("#xWelcome")]);
+  // ---- 0. 一鍵開始設定 ----
+  await page.goto(BASE + "#/setup");
+  await page.waitForSelector("#stepInstall.done");
+  check(await page.isVisible("#navSetupBadge"), "設定精靈：選單顯示「未完成」");
+  check(await page.getAttribute("#stepConsent", "class") === "step current", "設定精靈：第 1 步自動打勾，停在第 2 步");
+  check((await page.textContent("#stepGmailText")).includes("還沒設定 Google 登入") && !(await page.$("#wGmail")), "設定精靈：Gmail 未設定時明確標示，不放假按鈕");
+  // 模擬「網站開著時才安裝擴充功能」：拿掉標記，讓背景程式補注入
+  await page.evaluate(() => document.documentElement.removeAttribute("data-mmg-ext-id"));
+  const injected = await sw.evaluate(() => injectBridge());
+  check(injected >= 1 && !!(await page.getAttribute("html", "data-mmg-ext-id")), "安裝後會自動通知已開著的網站分頁（不用重新整理）");
+
+  const [welcome] = await Promise.all([ctx.waitForEvent("page"), page.click("#wConsent")]);
   await welcome.waitForLoadState();
-  check(welcome.url() === `chrome-extension://${extId}/welcome.html`, "網站的「開啟授權頁」按鈕會打開擴充功能授權頁");
+  check(welcome.url() === `chrome-extension://${extId}/welcome.html`, "設定精靈：「開啟授權頁」會打開擴充功能授權頁");
   check(await welcome.isDisabled("#ok"), "沒勾選同意前，「同意並啟用」按鈕不能按");
   await welcome.check("#agree");
   await welcome.click("#ok");
   check(await welcome.isVisible("#done"), "按下同意後顯示已啟用");
-  await page.bringToFront();
-  await page.click("#extRefresh");
-  await page.waitForFunction(() => document.getElementById("topStatus").textContent === "保護中");
-  check(true, "授權後：網站顯示「保護中」");
+  try { await welcome.click("#back"); } catch { /* 授權頁會自己關掉 */ }
+  await page.waitForSelector("#stepConsent.done", { timeout: 8000 });
+  check(true, "設定精靈：授權後自動打勾（背景偵測，不用重新整理）");
+  check(welcome.isClosed(), "授權頁的「回到網站」會切回原本的分頁並關閉授權頁");
+  check(await page.isVisible("#setupDone") && await page.isHidden("#navSetupBadge"), "設定精靈：顯示設定完成，選單的「未完成」消失");
+  check(await page.textContent("#topStatus") === "保護中", "授權後：網站顯示「保護中」");
+  await page.screenshot({ path: path.join(SHOTS, "setup.png"), fullPage: true });
+
+  // ---- 4. 擴充功能連線 ----
+  await page.goto(BASE + "#/extension");
+  await page.waitForSelector("#xTest");
   const statusText = await page.textContent("#extStatus");
-  check(statusText.includes(extId) && statusText.includes("2.0.0"), "連線狀態顯示擴充功能 ID 與版本");
+  check(statusText.includes(extId) && statusText.includes("2.1.0"), "連線狀態顯示擴充功能 ID 與版本");
   await page.click("#xTest");
   await page.waitForFunction(() => /連線正常/.test(document.getElementById("toast").textContent));
   check(true, "「測試連線」成功（chrome.runtime.sendMessage ↔ onMessageExternal）");
@@ -115,7 +130,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   // ---- 3. Gmail 手動連結掃描 ----
   const SECRET = "這是郵件正文的秘密標記-12345";
   await page.goto(BASE + "#/gmail");
-  check((await page.textContent("#page-gmail")).includes("尚未連接"), "Gmail：明確標示帳號自動連線「尚未連接」");
+  check(await page.textContent("#gStatePill") === "尚未設定" && (await page.textContent("#gConn")).includes("目前無法直接連結 Gmail") && !(await page.$("#gConnect")), "Gmail：沒設定 Google 登入時明確標示「尚未設定」，不放假按鈕");
   await page.fill("#gSender", "國泰世華銀行 <cathay.service@gmail.com>");
   await page.fill("#gBody", `<p>${SECRET}</p><p>您的帳戶異常，請立即 <a href="https://cathay-verify.top/login">https://www.cathaybk.com.tw</a> 驗證。</p>
     客服：https://line.me/ti/p/abc 、短網址 https://reurl.cc/xyz。`);
@@ -137,6 +152,73 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await page.waitForSelector("#gResult .result");
   const g2 = await page.textContent("#gResult");
   check(g2.includes("quoted-printable") && g2.includes("line-security.xyz") && g2.includes("寄件人"), "Gmail：可解析「顯示原始郵件」格式並自動讀取寄件人");
+
+  // ---- 3b. Gmail 帳號連線（模擬 Google 登入與 Gmail API）----
+  const b64url = (t) => Buffer.from(t, "utf8").toString("base64").replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+  const MAILS = {
+    m1: { id: "m1", payload: { mimeType: "multipart/alternative", headers: [{ name: "From", value: "國泰世華 <alert@cathay-secure.xyz>" }, { name: "Subject", value: "【重要】帳戶異常通知" }, { name: "Date", value: "Tue, 1 Dec 2026 09:00:00 +0800" }],
+      parts: [{ mimeType: "text/plain", body: { data: b64url("您的帳戶異常") } }, { mimeType: "text/html", body: { data: b64url('<p>您的帳戶異常，請立即</p><a href="https://cathay-secure.xyz/login">https://www.cathaybk.com.tw</a>') } }] } },
+    m2: { id: "m2", payload: { mimeType: "text/plain", headers: [{ name: "From", value: "LINE <no-reply@line.me>" }, { name: "Subject", value: "LINE 通知" }], body: { data: b64url("查看訊息 https://line.me/R/abc") } } },
+  };
+  const FAKE_GIS = `window.google = { accounts: { oauth2: {
+    initTokenClient(cfg) { window.__gisCfg = { client_id: cfg.client_id, scope: cfg.scope }; return { requestAccessToken() { setTimeout(() => cfg.callback({ access_token: "fake-token", expires_in: 3599, scope: cfg.scope }), 50); } }; },
+    hasGrantedAllScopes(r, s) { return r.scope.split(" ").includes(s); },
+    revoke(t, cb) { window.__revoked = t; cb && cb(); } } } };`;
+  const apiCalls = [];
+  let expireToken = false;
+  const gp = await ctx.newPage();
+  await gp.setViewportSize({ width: 1280, height: 860 });
+  await gp.route("**/js/config.js", (r) => r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(path.join(SITE, "js/config.js"), "utf8").replace('GOOGLE_CLIENT_ID: ""', 'GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com"') }));
+  await gp.route("https://accounts.google.com/gsi/client", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_GIS }));
+  await gp.route("https://gmail.googleapis.com/**", (r) => {
+    const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization" };
+    const req = r.request();
+    if (req.method() === "OPTIONS") return r.fulfill({ status: 204, headers: cors });
+    apiCalls.push({ method: req.method(), url: req.url(), auth: req.headers()["authorization"] });
+    if (expireToken) return r.fulfill({ status: 401, headers: cors, body: "{}" });
+    const u = new URL(req.url());
+    const tail = u.pathname.replace("/gmail/v1/users/me/", "");
+    let body;
+    if (tail === "profile") body = { emailAddress: "test@example.com" };
+    else if (tail === "messages") body = { messages: [{ id: "m1" }, { id: "m2" }] };
+    else body = MAILS[tail.replace("messages/", "")];
+    r.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify(body) });
+  });
+  await gp.goto(BASE + "#/gmail");
+  await gp.waitForSelector("#gConnect");
+  check(await gp.textContent("#gStatePill") === "尚未連接", "Gmail 帳號：設定好 OAuth 後顯示「尚未連接」與連結按鈕");
+  await gp.click("#gConnect");
+  await gp.waitForFunction(() => document.getElementById("gStatePill").textContent === "已連結");
+  const gis = await gp.evaluate(() => window.__gisCfg);
+  check(gis.client_id === "test-client.apps.googleusercontent.com" && gis.scope === "https://www.googleapis.com/auth/gmail.readonly", "Gmail 帳號：用設定的用戶端 ID、只要求唯讀權限");
+  check((await gp.textContent("#gConn")).includes("test@example.com"), "Gmail 帳號：連結後顯示帳號");
+  await gp.click("#gApiRun");
+  await gp.waitForSelector("#gApiResult .mail-item");
+  const gr = await gp.textContent("#gApiResult");
+  check(gr.includes("掃描了 2 封郵件") && gr.includes("高風險 1 封"), "Gmail 帳號：掃描最近郵件並統計風險");
+  const first = await gp.textContent("#gApiResult .mail-item");
+  check(first.includes("帳戶異常通知") && first.includes("實際會連到「cathay-secure.xyz」"), "Gmail 帳號：高風險的信排第一並列出理由");
+  check(apiCalls.length === 4 && apiCalls.every((c) => c.method === "GET" && c.auth === "Bearer fake-token"), "Gmail 帳號：只用 GET 讀取，帶正確權杖");
+  await gp.screenshot({ path: path.join(SHOTS, "gmail-connected.png"), fullPage: true });
+  const ls = await gp.evaluate(() => localStorage.getItem("mmg.v1"));
+  check(!ls.includes("帳戶異常") && !ls.includes("fake-token") && ls.includes('"source":"api"'), "Gmail 帳號：主旨、內容、權杖都沒有存進 localStorage，只存結果");
+  await gp.goto(BASE + "#/setup");
+  await gp.waitForSelector("#stepGmail.done");
+  check((await gp.textContent("#stepGmailText")).includes("test@example.com"), "設定精靈：Gmail 連結後第 3 步打勾");
+  await gp.goto(BASE + "#/dashboard");
+  await gp.waitForFunction(() => document.getElementById("dGmail").textContent === "已連結");
+  check(true, "安全總部：顯示 Gmail 已連結");
+  await gp.goto(BASE + "#/gmail");
+  expireToken = true;
+  await gp.click("#gApiRun");
+  await gp.waitForFunction(() => document.getElementById("gStatePill").textContent === "尚未連接");
+  check((await gp.textContent("#gApiErr")).includes("過期"), "Gmail 帳號：權杖過期時顯示原因並回到未連接");
+  expireToken = false;
+  await gp.click("#gConnect");
+  await gp.waitForFunction(() => document.getElementById("gStatePill").textContent === "已連結");
+  await gp.click("#gDisconnect");
+  check(await gp.evaluate(() => window.__revoked) === "fake-token" && await gp.textContent("#gStatePill") === "尚未連接", "Gmail 帳號：「中斷連線」會撤銷授權");
+  await gp.close();
 
   // ---- 5. 白名單 ----
   await page.goto(BASE + "#/whitelist");
@@ -226,7 +308,8 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   const n = await page.locator("#recList .item").count();
   check(n >= 4, `防詐紀錄：有 ${n} 筆紀錄`);
   await page.selectOption("#recFilter", "gmail");
-  check(await page.locator("#recList .item").count() === 2, "防詐紀錄：類型篩選有效");
+  const gmailRecs = await page.evaluate(() => JSON.parse(localStorage.getItem("mmg.v1")).records.filter((r) => r.type === "gmail").length);
+  check(await page.locator("#recList .item").count() === gmailRecs && gmailRecs === 3, `防詐紀錄：類型篩選有效（Gmail ${gmailRecs} 筆）`);
   await page.selectOption("#recFilter", "all");
   const [dl] = await Promise.all([page.waitForEvent("download"), page.click("#recExport")]);
   const exported = JSON.parse(fs.readFileSync(await dl.path(), "utf8"));

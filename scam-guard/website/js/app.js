@@ -19,12 +19,16 @@
 
   const ERR = {
     NOT_CONNECTED: "尚未連接擴充功能", NO_RUNTIME: "這個瀏覽器無法和擴充功能通訊", TIMEOUT: "擴充功能沒有回應，請重新整理頁面",
-    BAD_HOST: "網域格式不正確", TOO_MANY: "白名單已滿（最多 500 個）", ORIGIN_NOT_ALLOWED: "擴充功能拒絕了這個網站的連線（來源不符）",
+    BAD_HOST: "網域格式不正確",
+    NOT_CONFIGURED: "網站還沒設定 Google 登入（OAuth 用戶端 ID）", GIS_LOAD_FAILED: "無法載入 Google 登入，請確認網路，或廣告封鎖程式是否擋住了 accounts.google.com",
+    popup_closed: "你關閉了 Google 登入視窗", popup_failed_to_open: "瀏覽器擋住了 Google 登入視窗，請允許這個網站開啟彈出式視窗", access_denied: "你沒有同意 Google 授權",
+    SCOPE_DENIED: "需要勾選「查看你的電子郵件」權限才能掃描郵件，請重新連結並勾選", TOKEN_EXPIRED: "Gmail 連線已過期，請重新連結", GMAIL_NOT_CONNECTED: "尚未連結 Gmail",
+    RATE_LIMITED: "Gmail 暫時限制讀取次數，請稍後再試", GMAIL_HTTP_403: "Google 拒絕存取。如果網站的 Google 登入還在「測試」階段，你的帳號需要先被加入測試使用者名單", TOO_MANY: "白名單已滿（最多 500 個）", ORIGIN_NOT_ALLOWED: "擴充功能拒絕了這個網站的連線（來源不符）",
   };
   const errText = (e) => ERR[e && e.message] || ("發生錯誤：" + (e && e.message || e));
 
   // ---------- 路由 ----------
-  const PAGES = ["dashboard", "check", "gmail", "extension", "whitelist", "alerts", "records", "settings"];
+  const PAGES = ["setup", "dashboard", "check", "gmail", "extension", "whitelist", "alerts", "records", "settings"];
   const renderers = {};
   let current = null;
 
@@ -61,8 +65,26 @@
   Ext.onChange((s) => {
     const [txt, cls] = STATE_TEXT[s.state] || ["未知", "pill-muted"];
     const tp = $("topStatus"); tp.textContent = txt; tp.className = "pill " + cls;
+    updateSetupBadge();
     if (s.state !== "checking") { updateAlertBadge(); renderers[current] && renderers[current](); }
   });
+
+  GmailApi.onChange(() => { renderers[current] && renderers[current](); });
+
+  async function connectGmail(btn) {
+    if (btn) btn.disabled = true;
+    try { const email = await GmailApi.connect(); toast(`已連結 Gmail：${email}`); }
+    catch (e) { toast(errText(e)); }
+    finally { if (btn) btn.disabled = false; }
+  }
+
+  function setupDone() { return Ext.status.state === "ready"; }
+  function updateSetupBadge() {
+    const s = Ext.status.state;
+    const b = $("navSetupBadge");
+    b.hidden = setupDone() || ["checking", "mobile", "unsupported"].includes(s);
+    b.textContent = "未完成";
+  }
 
   function needExt(container, what) {
     const box = $(container);
@@ -141,6 +163,67 @@
     try { return (await Ext.send({ type: "getTrusted" })).trusted; } catch { return null; }
   }
 
+  // ---------- 0. 一鍵開始設定 ----------
+  let setupPoll = null;
+  renderers.setup = () => {
+    const s = Ext.status.state;
+    const store = MMG_CONFIG.CHROME_STORE_URL;
+    const installed = ["no-consent", "disabled", "ready", "outdated"].includes(s);
+    const step = (id, cls) => { $(id).className = "step " + cls; };
+
+    // 第 1 步：安裝
+    let t1, b1 = "";
+    $("stepInstallHelp").hidden = true;
+    if (s === "checking") { t1 = "正在偵測擴充功能…"; step("stepInstall", "current"); }
+    else if (s === "mobile") { t1 = "手機和平板無法安裝擴充功能。請用電腦打開這個網站完成設定；手機上仍可以使用網址檢查和 Gmail 掃描。"; step("stepInstall", "blocked"); }
+    else if (s === "unsupported") { t1 = "請用電腦版 Google Chrome 或 Microsoft Edge 打開這個網站。"; step("stepInstall", "blocked"); }
+    else if (s === "missing") {
+      step("stepInstall", "current");
+      if (store) { t1 = "按下面的按鈕，在 Chrome 線上應用程式商店按「加到 Chrome」就裝好了。裝好後這裡會自動打勾。"; b1 = `<a class="btn" href="${esc(store)}" target="_blank" rel="noopener">加到 Chrome（一鍵安裝）</a>`; }
+      else { t1 = "擴充功能還沒上架商店，請下載安裝檔手動安裝（步驟在下面）。裝好後這裡會自動打勾。"; b1 = `<a class="btn" href="password-gatekeeper-extension.zip" download>下載安裝檔</a>`; $("stepInstallHelp").hidden = false; $("stepInstallHelp").open = true; }
+    } else if (s === "outdated") { t1 = `已安裝的版本（${Ext.status.version}）太舊，請安裝新版。`; b1 = store ? `<a class="btn" href="${esc(store)}" target="_blank" rel="noopener">前往商店更新</a>` : `<a class="btn" href="password-gatekeeper-extension.zip" download>下載新版</a>`; step("stepInstall", "current"); }
+    else if (s === "error") { t1 = "偵測到擴充功能，但連線失敗：" + errText({ message: Ext.status.error }); b1 = `<button class="btn" id="wReload">重新整理頁面</button>`; step("stepInstall", "current"); }
+    else { t1 = `已安裝（版本 ${Ext.status.version}）`; step("stepInstall", "done"); }
+    $("stepInstallText").textContent = t1; $("stepInstallBtns").innerHTML = b1;
+
+    // 第 2 步：授權
+    let t2, b2 = "";
+    if (!installed || s === "outdated") { t2 = "完成第 1 步之後才能授權。"; step("stepConsent", "blocked"); }
+    else if (s === "no-consent") { t2 = "按下面的按鈕會打開授權頁，看完說明後勾選同意、按「同意並啟用」。完成後這裡會自動打勾。"; b2 = `<button class="btn" id="wConsent">開啟授權頁</button>`; step("stepConsent", "current"); }
+    else if (s === "disabled") { t2 = "已授權，但密碼提醒目前是關閉的。"; b2 = `<button class="btn" id="wEnable">打開密碼提醒</button>`; step("stepConsent", "current"); }
+    else { t2 = "已授權，密碼提醒保護中。"; step("stepConsent", "done"); }
+    $("stepConsentText").textContent = t2; $("stepConsentBtns").innerHTML = b2;
+
+    // 第 3 步：Gmail（選用）
+    let t3, b3 = "";
+    if (!GmailApi.configured()) { t3 = "網站管理者還沒設定 Google 登入（OAuth 用戶端 ID），這一步暫時無法使用。你仍然可以在「Gmail 連結掃描」頁手動貼上郵件來掃描。"; b3 = `<a class="btn btn-ghost" href="#/gmail">前往手動掃描</a>`; step("stepGmail", ""); }
+    else if (GmailApi.connected()) { t3 = `已連結 ${GmailApi.email}（唯讀）。`; b3 = `<a class="btn btn-ghost" href="#/gmail">去掃描郵件</a>`; step("stepGmail", "done"); }
+    else { t3 = "按下按鈕後會跳出 Google 的登入視窗，同意「查看你的電子郵件」（唯讀）就完成了。網站只會讀取並分析郵件中的連結，不會儲存或上傳你的郵件。"; b3 = `<button class="btn" id="wGmail">連結 Gmail 帳號</button>`; step("stepGmail", setupDone() ? "current" : ""); }
+    $("stepGmailText").textContent = t3; $("stepGmailBtns").innerHTML = b3;
+
+    $("setupDone").hidden = !setupDone();
+
+    $("wReload") && ($("wReload").onclick = () => location.reload());
+    $("wConsent") && ($("wConsent").onclick = async () => {
+      try { await Ext.send({ type: "openWelcome" }); toast("已打開授權頁，同意後回到這裡就會自動打勾"); } catch (e) { toast(errText(e)); }
+    });
+    $("wEnable") && ($("wEnable").onclick = async () => {
+      try { await Ext.send({ type: "setSettings", settings: { enabled: true } }); Ext.connect({ silent: true }); } catch (e) { toast(errText(e)); }
+    });
+    $("wGmail") && ($("wGmail").onclick = (e) => connectGmail(e.currentTarget));
+
+    // 還沒完成時，每 2 秒在背景偵測一次（使用者在別的分頁安裝或授權後，這裡會自動更新）
+    clearInterval(setupPoll);
+    if (!setupDone() && !["mobile", "unsupported"].includes(s)) {
+      setupPoll = setInterval(() => {
+        if (current !== "setup" || setupDone()) { clearInterval(setupPoll); return; }
+        if (s === "checking") return;
+        Ext.connect({ silent: true });
+      }, 2000);
+    }
+  };
+  window.addEventListener("focus", () => { if (current === "setup" && !setupDone()) Ext.connect({ silent: true }); });
+
   // ---------- 1. 安全總部 ----------
   renderers.dashboard = async () => {
     const s = Ext.status;
@@ -148,6 +231,11 @@
     const ext = $("dExt"); ext.textContent = txt;
     ext.className = "stat-value stat-small " + (s.state === "ready" ? "v-ok" : s.state === "error" ? "v-bad" : s.state === "checking" ? "" : "v-warn");
     $("dExtSub").textContent = s.version ? `版本 ${s.version}` : (s.state === "mobile" ? "手機不支援擴充功能" : "");
+
+    $("dSetup").hidden = setupDone() || ["checking", "mobile", "unsupported"].includes(s.state);
+    $("dGmail").textContent = !GmailApi.configured() ? "手動掃描可用" : GmailApi.connected() ? "已連結" : "尚未連接";
+    $("dGmail").className = "stat-value stat-small " + (GmailApi.connected() ? "v-ok" : "");
+    $("dGmailSub").textContent = !GmailApi.configured() ? "帳號連線：網站尚未設定 Google 登入" : GmailApi.connected() ? GmailApi.email : "按這裡連結 Gmail 帳號";
 
     const recs = Store.records();
     const today = new Date().toDateString();
@@ -227,104 +315,8 @@
   $("checkForm").addEventListener("submit", (e) => { e.preventDefault(); runCheck(); });
 
   // ---------- 3. Gmail 手動連結掃描 ----------
-  function decodeQP(s) {
-    return s.replace(/=\r?\n/g, "").replace(/(?:=[0-9A-F]{2})+/gi, (m) => {
-      const bytes = new Uint8Array(m.split("=").slice(1).map((h) => parseInt(h, 16)));
-      try { return new TextDecoder("utf-8", { fatal: false }).decode(bytes); } catch { return m; }
-    });
-  }
-  function decodeBase64Parts(s) {
-    const out = [];
-    const re = /Content-Transfer-Encoding:\s*base64[^\n]*\n(?:[^\n]*\S[^\n]*\n)*?\r?\n([A-Za-z0-9+/=\r\n]{16,})/gi;
-    let m;
-    while ((m = re.exec(s))) {
-      try {
-        const bin = atob(m[1].replace(/\s+/g, ""));
-        out.push(new TextDecoder("utf-8").decode(Uint8Array.from(bin, (c) => c.charCodeAt(0))));
-      } catch { /* 不是合法的 base64，略過 */ }
-    }
-    return out;
-  }
-
-  function extractLinks(raw) {
-    let text = raw;
-    const notes = [];
-    if (/Content-Transfer-Encoding:\s*quoted-printable/i.test(text) || /=3D/i.test(text)) {
-      text = decodeQP(text);
-      notes.push("已解開郵件的 quoted-printable 編碼");
-    }
-    const b64 = decodeBase64Parts(raw);
-    if (b64.length) { text += "\n" + b64.join("\n"); notes.push(`已解開 ${b64.length} 段 base64 編碼的郵件內容`); }
-
-    const links = [];
-    const seen = new Set();
-    const push = (href, label) => {
-      href = href.trim();
-      if (!href || /^(mailto|tel|cid|data:image)/i.test(href) || href.startsWith("#")) return;
-      const key = href + "|" + label;
-      if (seen.has(key)) return;
-      seen.add(key);
-      links.push({ href, text: label });
-    };
-    // HTML 裡的 <a href>：可以看到「顯示文字」和「真正網址」
-    let plain = text;
-    if (/<a[\s>]/i.test(text)) {
-      const doc = new DOMParser().parseFromString(text, "text/html"); // DOMParser 不會執行腳本、不會載入圖片
-      doc.querySelectorAll("a[href]").forEach((a) => push(a.getAttribute("href"), a.textContent.replace(/\s+/g, " ").trim().slice(0, 200)));
-      // 連結上「顯示的文字」已經在上面分析過，不要再當成另一個網址
-      doc.querySelectorAll("a").forEach((a) => a.remove());
-      plain = doc.documentElement.textContent;
-    }
-    // 純文字裡的網址
-    const hrefs = new Set(links.map((l) => l.href));
-    const re = /\b(?:https?:\/\/|www\.)[^\s<>"'`]+/gi;
-    let m;
-    while ((m = re.exec(plain))) {
-      const u = m[0].replace(/[.,;:!?)\]}）」』。，、]+$/, "");
-      if (!hrefs.has(u)) { hrefs.add(u); push(u, ""); }
-    }
-    return { links, notes };
-  }
-
-  const FREE_MAIL = ["gmail.com", "yahoo.com", "yahoo.com.tw", "hotmail.com", "outlook.com", "live.com", "icloud.com", "msn.com", "qq.com", "163.com"];
-  const IMPERSONATE_WORDS = ["銀行", "郵局", "中華郵政", "國稅", "財政部", "監理", "警察", "法院", "LINE", "蝦皮", "momo", "PChome", "Apple", "Google", "Microsoft", "PayPal", "Netflix", "客服", "國泰", "玉山", "中信", "中國信託", "富邦", "台新"];
-
-  function checkSender(senderRaw) {
-    const m = senderRaw.match(/([^\s<>"']+@([^\s<>"']+\.[^\s<>"']+))/);
-    if (!m) return null;
-    const email = m[1].toLowerCase(), domain = m[2].toLowerCase().replace(/[>.]+$/, "");
-    const display = senderRaw.replace(m[0], "").replace(/[<>"]/g, "").trim();
-    const r = R.assess("https://" + domain);
-    // 寄件人不是網頁，https 這一項不適用
-    r.passed = r.passed.filter((t) => !t.includes("https"));
-    const extra = [];
-    if (FREE_MAIL.includes(domain)) {
-      // 「gmail.com 是 Gmail 官方網域」對寄件人來說沒有意義，任何人都能申請
-      r.passed = r.passed.filter((t) => !t.includes("官方網域"));
-      const word = IMPERSONATE_WORDS.find((w) => display.toLowerCase().includes(w.toLowerCase()));
-      if (word) { extra.push(`寄件人自稱「${display}」，卻是用免費信箱（${domain}）寄信；正式機構不會這樣做`); r.score += 4; }
-      else r.passed.push(`寄件網域 ${domain} 是一般免費信箱`);
-    }
-    r.reasons.push(...extra);
-    r.level = r.score >= 4 ? "high" : r.score >= 2 ? "medium" : "low";
-    return { email, domain, display, r };
-  }
-
-  function looksLikeUrlText(t) { return /^(https?:\/\/)?([a-z0-9-]+\.)+[a-z]{2,}(\/\S*)?$/i.test(t.trim()); }
-
-  function analyzeLink(l) {
-    let url = l.href;
-    if (/^www\./i.test(url)) url = "https://" + url;
-    const r = R.assess(url);
-    if (l.text && looksLikeUrlText(l.text)) {
-      const shown = R.normalizeHost(l.text);
-      if (shown && r.host && !R.endsWithDomain(r.host, shown) && !R.endsWithDomain(shown, r.host)) {
-        r.reasons.unshift(`連結上顯示的是「${shown}」，但點下去實際會連到「${r.host}」—這是典型的釣魚手法`);
-        r.score += 5; r.level = "high";
-      } else if (shown) r.passed.push("連結顯示的網址和實際網址一致");
-    }
-    return { url, text: l.text, r };
-  }
+  // ---------- 3. Gmail 連結掃描 ----------
+  const { looksLikeUrlText } = MailScan;
 
   $("gScan").addEventListener("click", () => {
     const body = $("gBody").value;
@@ -332,21 +324,13 @@
     const err = $("gErr"); err.hidden = true;
     if (!body.trim()) { err.textContent = "請先貼上郵件內容。"; err.hidden = false; $("gBody").focus(); return; }
 
-    const { links, notes } = extractLinks(body);
-    const sender = senderRaw ? checkSender(senderRaw) : null;
-    const results = links.slice(0, 200).map(analyzeLink);
-    const order = { high: 0, medium: 1, low: 2 };
-    results.sort((a, b) => order[a.r.level] - order[b.r.level]);
-    const counts = { high: 0, medium: 0, low: 0 };
-    results.forEach((x) => counts[x.r.level]++);
-
+    const { links, notes, sender, results, counts, overall, truncated } = MailScan.scan(body, senderRaw);
     let html = "";
-    const overall = counts.high || (sender && sender.r.level === "high") ? "high" : counts.medium || (sender && sender.r.level === "medium") ? "medium" : "low";
     html += `<div class="card"><h2>掃描結果</h2>
       <div class="summary-row">${pill(overall)}<span>找到 <b>${links.length}</b> 個連結：</span>
       <span class="pill pill-high">高風險 ${counts.high}</span><span class="pill pill-medium">可疑 ${counts.medium}</span><span class="pill pill-low">未發現異常 ${counts.low}</span></div>
       ${notes.map((n) => `<p class="muted small">ℹ ${esc(n)}</p>`).join("")}
-      ${links.length > 200 ? `<p class="muted small">連結太多，只檢查前 200 個。</p>` : ""}
+      ${truncated ? `<p class="muted small">連結太多，只檢查前 200 個。</p>` : ""}
       ${!links.length ? `<p>沒有在內容中找到連結。如果信裡有按鈕或文字連結，請改用「顯示原始郵件」的內容再掃描一次（見上方說明）。</p>` : ""}
       <div class="advice">💡 ${esc(LEVEL[overall].advice)}</div></div>`;
 
@@ -376,7 +360,63 @@
     $("gBody").value = ""; $("gSender").value = ""; $("gResult").innerHTML = ""; $("gErr").hidden = true;
     toast("已清除郵件內容");
   });
-  renderers.gmail = () => {};
+  renderers.gmail = () => {
+    const box = $("gConn"), p = $("gStatePill");
+    $("gApiScan").hidden = !GmailApi.connected();
+    if (!GmailApi.configured()) {
+      p.textContent = "尚未設定"; p.className = "pill pill-muted";
+      box.innerHTML = `<p>網站還沒設定 Google 登入（需要網站管理者填入 Google OAuth 用戶端 ID），所以<b>目前無法直接連結 Gmail</b>，本網站也不會讀取你的信箱。請先使用下方的「手動貼上郵件掃描」。</p>`;
+    } else if (!GmailApi.connected()) {
+      p.textContent = "尚未連接"; p.className = "pill pill-medium";
+      box.innerHTML = `<p>按下按鈕會跳出 <b>Google 官方</b>的登入視窗，同意後網站就能讀取你最近的郵件、找出可疑連結。</p>
+        <ul class="plain small muted"><li>🔒 只要求「唯讀」權限：不能寄信、刪信或修改郵件。</li><li>🧠 郵件只在你的瀏覽器裡分析，不儲存、不上傳。</li><li>⏱️ 連線只存在這個分頁，關閉或重新整理後自動中斷。</li></ul>
+        <button id="gConnect" class="btn">連結 Gmail 帳號</button>`;
+      $("gConnect").onclick = (e) => connectGmail(e.currentTarget);
+    } else {
+      p.textContent = "已連結"; p.className = "pill pill-low";
+      box.innerHTML = `<p>已連結 <b>${esc(GmailApi.email)}</b>（唯讀）。關閉或重新整理這一頁後會自動中斷。</p>`;
+    }
+  };
+
+  $("gApiRun").addEventListener("click", async (e) => {
+    const btn = e.currentTarget, prog = $("gProgress"), err = $("gApiErr");
+    btn.disabled = true; err.hidden = true; prog.hidden = false; prog.textContent = "正在讀取郵件清單…";
+    $("gApiResult").innerHTML = "";
+    try {
+      const mails = await GmailApi.fetchRecent({ max: Number($("gMax").value), query: $("gQuery").value }, (d, n) => { prog.textContent = `正在讀取並分析郵件 ${d} / ${n}…`; });
+      const order = { high: 0, medium: 1, low: 2 };
+      const scanned = mails.map((m) => ({ m, s: MailScan.scan(m.content, m.from) })).sort((a, b) => order[a.s.overall] - order[b.s.overall]);
+      // 分析完立刻丟掉郵件內容，只留結果
+      mails.forEach((m) => { m.content = null; });
+      const total = { high: 0, medium: 0, low: 0 };
+      let linkCount = 0;
+      scanned.forEach(({ s }) => { total[s.overall]++; linkCount += s.links.length; });
+      const worst = total.high ? "high" : total.medium ? "medium" : "low";
+      let html = `<div class="card"><h2>掃描了 ${scanned.length} 封郵件</h2>
+        <div class="summary-row">${pill(worst)}<span class="pill pill-high">高風險 ${total.high} 封</span><span class="pill pill-medium">可疑 ${total.medium} 封</span><span class="pill pill-low">未發現異常 ${total.low} 封</span><span class="muted small">共 ${linkCount} 個連結</span></div>
+        ${!scanned.length ? "<p>這個範圍裡沒有郵件。</p>" : ""}
+        <ul class="list">${scanned.map(({ m, s }) => {
+          const bad = [];
+          if (s.sender) s.sender.r.reasons.forEach((x) => bad.push(`寄件人：${x}`));
+          s.results.filter((x) => x.r.level !== "low").forEach((x) => x.r.reasons.forEach((y) => bad.push(`${x.r.host || x.url}：${y}`)));
+          return `<li class="item mail-item"><div class="item-main">
+            <div class="item-title">${esc(m.subject)}</div>
+            <div class="item-meta">${pill(s.overall)} ${esc(m.from)}${m.date ? "・" + esc(m.date) : ""}・${s.links.length} 個連結</div>
+            <details ${s.overall === "high" ? "open" : ""}><summary>判斷理由</summary><ul class="reasons">${bad.length ? bad.map((x) => `<li class="bad">${esc(x)}</li>`).join("") : `<li class="good">寄件人和 ${s.links.length} 個連結都沒有發現可疑特徵</li>`}</ul></details>
+          </div></li>`;
+        }).join("")}</ul></div>`;
+      $("gApiResult").innerHTML = html;
+      // 紀錄只留數量和可疑網域，不留主旨和內容
+      Store.addRecord({
+        type: "gmail", source: "api", level: worst, mailCount: scanned.length, linkCount, counts: total, sender: null,
+        links: scanned.flatMap(({ s }) => s.results.filter((x) => x.r.level !== "low").map((x) => ({ host: x.r.host, level: x.r.level, reasons: x.r.reasons }))).slice(0, 50),
+      });
+      prog.hidden = true;
+    } catch (e2) {
+      prog.hidden = true; err.textContent = errText(e2); err.hidden = false;
+    } finally { btn.disabled = false; }
+  });
+  $("gDisconnect").addEventListener("click", () => { GmailApi.disconnect(); $("gApiResult").innerHTML = ""; toast("已中斷 Gmail 連線並撤銷授權"); });
 
   // ---------- 4. 擴充功能連線 ----------
   renderers.extension = () => {
@@ -524,8 +564,8 @@
       if (r.sender) reasons.push(...(r.sender.reasons || []).map((x) => `寄件人 ${r.sender.domain}：${x}`));
       (r.links || []).filter((l) => l.level !== "low").forEach((l) => l.reasons.forEach((x) => reasons.push(`${l.host}：${x}`)));
       return `<li class="item"><div class="item-main">
-        <div class="item-title">✉️ Gmail 掃描：${r.linkCount} 個連結${r.sender ? `（寄件網域 ${esc(r.sender.domain)}）` : ""}</div>
-        <div class="item-meta">${pill(r.level)} ${when}・高風險 ${c.high || 0}／可疑 ${c.medium || 0}／未發現異常 ${c.low || 0}</div>
+        <div class="item-title">✉️ ${r.source === "api" ? `Gmail 帳號掃描：${r.mailCount} 封信、` : "Gmail 掃描："}${r.linkCount} 個連結${r.sender ? `（寄件網域 ${esc(r.sender.domain)}）` : ""}</div>
+        <div class="item-meta">${pill(r.level)} ${when}・高風險 ${c.high || 0}／可疑 ${c.medium || 0}／未發現異常 ${c.low || 0}${r.source === "api" ? " 封" : ""}</div>
         <details><summary>判斷理由</summary><ul class="reasons">${reasons.length ? reasons.map((x) => `<li class="bad">${esc(x)}</li>`).join("") : `<li class="good">沒有發現可疑特徵</li>`}</ul></details>
       </div><div class="item-actions"><button class="btn btn-small btn-ghost" data-del="${esc(r.id)}">刪除</button></div></li>`;
     }

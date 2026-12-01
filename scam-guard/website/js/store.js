@@ -5,11 +5,12 @@ window.Store = (() => {
   const MAX_RECORDS = 500;
   let mem = null;
 
+  // 每次都重新讀 localStorage：同時開好幾個分頁時，才不會用舊資料蓋掉別的分頁寫入的紀錄
   function load() {
-    if (mem) return mem;
-    let data = null;
-    try { data = JSON.parse(localStorage.getItem(KEY) || "null"); } catch { data = null; }
-    mem = Object.assign({ records: [], keepRecords: true, alertsSeenAt: null }, data || {});
+    let data;
+    try { data = JSON.parse(localStorage.getItem(KEY) || "null"); }
+    catch { data = undefined; } // 瀏覽器不允許 localStorage：改用記憶體
+    if (data !== undefined || !mem) mem = Object.assign({ records: [], keepRecords: true, alertsSeenAt: null }, data || {});
     return mem;
   }
   function save() {

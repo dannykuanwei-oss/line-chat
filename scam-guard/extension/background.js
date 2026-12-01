@@ -13,10 +13,24 @@ chrome.runtime.onInstalled.addListener(async (details) => {
   const fill = {};
   for (const [k, v] of Object.entries(DEFAULTS)) if (!(k in cur)) fill[k] = v;
   await chrome.storage.local.set(fill);
+  // 網站分頁如果已經開著，馬上通知它「擴充功能裝好了」，使用者不用重新整理
+  await injectBridge();
   if (details.reason === "install") {
     chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
   }
 });
+
+// 對已經開著的網站分頁補注入 site-bridge.js（剛安裝 / 更新時，Chrome 不會自動注入到舊分頁）
+async function injectBridge() {
+  const patterns = chrome.runtime.getManifest().externally_connectable?.matches || [];
+  try {
+    const tabs = await chrome.tabs.query({ url: patterns });
+    await Promise.all(tabs.map((t) =>
+      chrome.scripting.executeScript({ target: { tabId: t.id }, files: ["site-bridge.js"] }).catch(() => {})
+    ));
+    return tabs.length;
+  } catch { return 0; }
+}
 
 function get() { return chrome.storage.local.get(DEFAULTS); }
 
@@ -37,7 +51,7 @@ function publicSettings(s) {
   return { enabled: s.enabled, mode: s.mode, recordAlerts: s.recordAlerts };
 }
 
-async function handleExternal(msg) {
+async function handleExternal(msg, sender) {
   const s = await get();
   switch (msg && msg.type) {
     case "ping":
@@ -82,6 +96,8 @@ async function handleExternal(msg) {
       return { alerts: [] };
 
     case "openWelcome":
+      // 記住是哪個網站分頁打開的，授權完成後可以一鍵回去
+      await chrome.storage.session.set({ returnTabId: sender.tab?.id ?? null });
       await chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") });
       return {};
 
@@ -95,7 +111,7 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, sendResponse) => {
     sendResponse({ ok: false, error: "ORIGIN_NOT_ALLOWED" });
     return false;
   }
-  handleExternal(msg).then(
+  handleExternal(msg, sender).then(
     (res) => sendResponse({ ok: true, ...res }),
     (err) => sendResponse({ ok: false, error: String(err && err.message || err) })
   );

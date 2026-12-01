@@ -17,6 +17,7 @@ node -e '
   const m = JSON.parse(fs.readFileSync(f, "utf8"));
   const prod = (list) => list.filter((p) => !/^http:\/\/(localhost|127\.0\.0\.1)\//.test(p));
   m.externally_connectable.matches = prod(m.externally_connectable.matches);
+  m.host_permissions = prod(m.host_permissions);
   m.content_scripts.forEach((cs) => { cs.matches = prod(cs.matches); });
   fs.writeFileSync(f, JSON.stringify(m, null, 2) + "\n");
 ' "$TMP/pkg/manifest.json"

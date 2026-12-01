@@ -30,3 +30,4 @@ button.link { background: none; border: 0; color: var(--muted); text-decoration:
 .trusted li { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; font-family: ui-monospace, monospace; font-size: 13px; }
 .trusted li.empty { color: var(--muted); font-family: inherit; }
 button.wide { width: 100%; margin: 4px 0 8px; font-size: 14px; padding: 9px; }
+.back-btn { margin-top: 10px; }
