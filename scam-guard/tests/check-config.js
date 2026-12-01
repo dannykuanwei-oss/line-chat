@@ -39,7 +39,10 @@ if (fs.existsSync(zip)) {
 const allSrc = ["extension/content.js", "extension/background.js", "extension/welcome.js", "extension/popup.js", "website/js/app.js", "website/js/store.js", "website/js/ext.js", "website/js/mail.js"].map((f) => fs.readFileSync(path.join(root, f), "utf8")).join("\n");
 ok(!/addEventListener\(\s*["'](keydown|keypress|keyup|input)["'][^)]*\)[\s\S]{0,200}password/i.test(fs.readFileSync(path.join(root, "extension/content.js"), "utf8")), "content.js 沒有監聽密碼欄位的按鍵");
 ok(!/\.value/.test(fs.readFileSync(path.join(root, "extension/content.js"), "utf8")), "content.js 沒有讀取任何欄位的 value");
-ok(!/fetch\(|XMLHttpRequest|sendBeacon|WebSocket/.test(allSrc), "網站與擴充功能都沒有對外傳送資料的程式碼（Gmail 模組除外）");
+// 唯一允許的 fetch：下載按鈕讀取「本網站自己的」安裝檔（相對網址，只讀不送）
+const fetches = allSrc.match(/fetch\([^)]*\)/g) || [];
+ok(fetches.every((f) => f === 'fetch(a.getAttribute("href"))') && /closest\("a\[download\]"\)/.test(allSrc), "唯一的 fetch 只用來下載本網站的檔案");
+ok(!/XMLHttpRequest|sendBeacon|WebSocket/.test(allSrc.replace(/fetch\(a\.getAttribute\("href"\)\)/g, "")) && !/fetch\((?!a\.getAttribute)/.test(allSrc), "網站與擴充功能都沒有對外傳送資料的程式碼（Gmail 模組除外）");
 const gm = fs.readFileSync(path.join(root, "website/js/gmail-api.js"), "utf8");
 ok((gm.match(/fetch\(/g) || []).length === 1 && /const API = "https:\/\/gmail\.googleapis\.com\//.test(gm) && !/method:\s*["'](POST|PUT|PATCH|DELETE)/i.test(gm), "Gmail 模組只用 GET 讀取 gmail.googleapis.com，不上傳任何東西");
 ok(/gmail\.readonly/.test(gm) && !/gmail\.(modify|send|compose)|mail\.google\.com/.test(gm), "Gmail 只要求唯讀權限");
