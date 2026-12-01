@@ -17,3 +17,5 @@ function showDone() {
   ok.textContent = "已啟用";
   done.hidden = false;
 }
+
+document.getElementById("siteLink").href = chrome.runtime.getManifest().homepage_url;

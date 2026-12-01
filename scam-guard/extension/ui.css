@@ -29,3 +29,4 @@ button.link { background: none; border: 0; color: var(--muted); text-decoration:
 .trusted { list-style: none; padding: 0; margin: 0 0 12px; max-height: 160px; overflow: auto; }
 .trusted li { display: flex; justify-content: space-between; align-items: center; padding: 3px 0; font-family: ui-monospace, monospace; font-size: 13px; }
 .trusted li.empty { color: var(--muted); font-family: inherit; }
+button.wide { width: 100%; margin: 4px 0 8px; font-size: 14px; padding: 9px; }

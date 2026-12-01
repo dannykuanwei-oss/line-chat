@@ -1,3 +1,5 @@
 node_modules/
 data.json
 *.zip
+!scam-guard/website/password-gatekeeper-extension.zip
+scam-guard/tests/screenshots/

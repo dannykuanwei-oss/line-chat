@@ -1,37 +1,101 @@
-# 防詐密碼守衛 🛡️
+# 《密碼守門員》🛡️
 
-Chrome / Edge 擴充功能：在網頁上點進**密碼欄位**時跳出提醒，請使用者確認網址，並偵測可疑的釣魚網站。
+繁體中文防詐安全網站 + Chrome 擴充功能。網站：https://voluble-kelpie-0dd6f6.netlify.app
 
-## 資料夾
+## 功能
+
+| # | 功能 | 位置 | 資料存在哪裡 |
+|---|---|---|---|
+| 1 | 安全總部儀表板 | 網站 `#/dashboard` | 讀取下面各項的真實資料 |
+| 2 | 網址風險檢查 | 網站 `#/check` | 只在瀏覽器內分析 |
+| 3 | Gmail 手動連結掃描 | 網站 `#/gmail` | 正文**不儲存**；紀錄只留網域與結果 |
+| 4 | Chrome 擴充功能連線 | 網站 `#/extension` | — |
+| 5 | 個人白名單管理 | 網站 `#/whitelist`、擴充功能小視窗 | 擴充功能 `chrome.storage.local` |
+| 6 | 安全警報中心 | 網站 `#/alerts` | 擴充功能 `chrome.storage.local`（只存網域、風險、理由、使用者選擇） |
+| 7 | 防詐紀錄 | 網站 `#/records` | 網站 `localStorage` |
+| 8 | 安全設定 | 網站 `#/settings` | 擴充功能設定 + 網站設定 |
+| 9 | 手機與平板響應式介面 | 全站 | — |
+
+**尚未連接的功能**：Gmail 帳號自動連線（OAuth）。網站上已明確標示「尚未連接」，目前只提供手動貼上郵件內容掃描。
+要做自動連線，需要 Google Cloud OAuth 用戶端 ID，而讀取 Gmail 屬於 Google 的「受限範圍」，必須通過 Google 安全審核。
+
+## 檔案結構
+
 ```
 scam-guard/
-├── extension/        擴充功能本體（Manifest V3）
-│   ├── manifest.json
-│   ├── background.js 安裝後打開授權頁
-│   ├── welcome.*     授權同意頁（沒同意就不會運作）
-│   ├── content.js    偵測密碼欄位 → 跳出提醒
-│   ├── risk.js       網址風險判斷（品牌冒充、非 https、IP、可疑結尾…）
-│   └── popup.*       右上角小視窗：目前網站風險、開關、信任清單、撤回授權
-├── website/          安裝網站（靜態網頁）
-└── build.sh          把 extension 打包成 website/scam-guard.zip
+├── extension/                Chrome 擴充功能（Manifest V3）
+│   ├── manifest.json         externally_connectable = 允許連線的網站來源
+│   ├── background.js         onMessageExternal：接收網站訊息（會檢查來源）；記錄警報
+│   ├── site-bridge.js        只在網站上執行：告訴網站擴充功能的 ID
+│   ├── content.js            點進密碼欄位 → 跳提醒（不讀取按鍵和欄位內容）
+│   ├── risk.js               網址風險判斷引擎（網站共用同一份）
+│   ├── welcome.html/js       安裝後的授權同意頁
+│   ├── popup.html/js         右上角小視窗
+│   └── ui.css, icons/
+├── website/                  Netlify 部署的資料夾
+│   ├── index.html            九大功能的頁面
+│   ├── css/app.css
+│   ├── js/config.js          網站來源、商店網址設定
+│   ├── js/risk.js            ← build.sh 從 extension/ 複製過來，不要直接改
+│   ├── js/ext.js             chrome.runtime.sendMessage 與擴充功能溝通
+│   ├── js/store.js           localStorage（防詐紀錄、網站設定）
+│   ├── js/app.js             各頁面功能
+│   ├── _headers              Netlify 安全標頭（CSP 等）
+│   └── password-gatekeeper-extension.zip   ← build.sh 產生的正式版擴充功能
+├── build.sh                  建置：同步 risk.js、打包正式版 zip
+└── tests/
+    ├── risk.test.js          風險引擎測試
+    ├── check-config.js       網站與擴充功能設定一致性檢查
+    └── e2e.js                端對端測試（真的載入擴充功能點過每個按鈕）
 ```
 
+## 網站 ↔ 擴充功能怎麼連線
+
+1. 擴充功能的 `site-bridge.js` 只在 `externally_connectable` 列出的網站上執行，把擴充功能 ID 寫到網頁的 `<html data-mmg-ext-id>`。
+2. 網站讀到 ID 後，用 `chrome.runtime.sendMessage(ID, {type: ...})` 送訊息。
+3. 擴充功能用 `chrome.runtime.onMessageExternal` 接收，**再檢查一次 `sender.origin`** 是不是允許的來源，才回應。
+4. 支援的訊息：`ping`、`getSettings`、`setSettings`、`getTrusted`、`addTrusted`、`removeTrusted`、`getAlerts`、`clearAlerts`、`openWelcome`。
+   （刻意**沒有**「從網站授權」的訊息：授權只能由使用者在擴充功能自己的授權頁按同意。）
+
+允許的來源只寫在一個地方：`extension/manifest.json` 的 `externally_connectable.matches`。
+`background.js` 直接讀 manifest 來判斷，`tests/check-config.js` 會檢查它和 `website/js/config.js` 的 `SITE_ORIGIN` 一致。
+原始碼裡多了 `localhost` / `127.0.0.1` 方便測試，`build.sh` 產生的正式版 zip 會自動移除。
+
+## 修改後要做的事
+
+```bash
+bash scam-guard/build.sh                 # 同步 risk.js、重新打包 zip
+node scam-guard/tests/risk.test.js       # 風險引擎
+node scam-guard/tests/check-config.js    # 設定一致性
+node scam-guard/tests/e2e.js             # 端對端（需要 Playwright + Chromium）
+```
+改了擴充功能，記得把 `manifest.json` 的 `version` 加一，並同步改 `website/js/config.js` 的 `EXTENSION_MIN_VERSION`（如果舊版不相容）。
+
+## 部署到 Netlify
+
+### 方法 A：拖曳上傳（最簡單，沿用現在的網址）
+1. 登入 https://app.netlify.com → 點你的網站 **voluble-kelpie-0dd6f6**。
+2. 上方選 **Deploys**。
+3. 把電腦上的 `scam-guard/website` **整個資料夾**拖進頁面下方的「Drag and drop your site output folder here」框框。
+4. 等幾秒顯示 **Published**，打開 https://voluble-kelpie-0dd6f6.netlify.app 確認。
+
+### 方法 B：連結 GitHub（之後 push 就會自動更新）
+1. 網站的 **Site configuration → Build & deploy → Continuous deployment → Link repository**，選這個 repo 和要部署的分支。
+2. Repo 根目錄的 `netlify.toml` 已經設好：Base directory `scam-guard/website`、不需要建置指令。直接按 Deploy。
+
+> 如果以後換了網址（例如綁自己的網域），要同時改：`extension/manifest.json` 的 `homepage_url`、`externally_connectable.matches`、`site-bridge.js` 那組 `matches`，和 `website/js/config.js` 的 `SITE_ORIGIN`，然後跑 `build.sh` 和測試、重新部署。
+
+## 安裝擴充功能
+
+**手動安裝（現在就能用）**：網站「擴充功能連線」頁下載 zip → 解壓縮 → `chrome://extensions` 打開開發人員模式 → 載入未封裝項目 → 在授權頁按同意。
+
+**上架 Chrome 線上應用程式商店（之後變一鍵安裝）**：
+1. https://chrome.google.com/webstore/devconsole 註冊開發者（一次性 5 美元）。
+2. 上傳 `website/password-gatekeeper-extension.zip`，填寫說明、截圖、隱私權政策（可以直接用網站「安全設定 → 隱私承諾」的內容）。
+3. 審核通過後，把商店網址填進 `website/js/config.js` 的 `CHROME_STORE_URL`，重新部署網站。
+
 ## 隱私原則
-- 只在「點進密碼欄位」時觸發，**不監聽按鍵、不讀取欄位內容**
-- 不傳送任何資料到外部，所有判斷在使用者電腦上完成
-
-## 自己測試
-1. Chrome 打開 `chrome://extensions` → 開啟「開發人員模式」
-2. 「載入未封裝項目」→ 選 `scam-guard/extension` 資料夾
-3. 授權頁按同意，然後隨便找一個登入頁點密碼欄位
-
-## 網站部署（Render 免費 Static Site）
-New → Static Site → 選這個 repo：
-- Build Command：`bash scam-guard/build.sh`
-- Publish Directory：`scam-guard/website`
-
-## 上架 Chrome 線上應用程式商店（讓網站變成一鍵安裝）
-1. 執行 `bash build.sh`，拿 `website/scam-guard.zip`
-2. 到 https://chrome.google.com/webstore/devconsole 註冊開發者（一次性 5 美元）並上傳 zip
-3. 審核通過後，把商店網址填進 `website/index.html` 的 `CHROME_STORE_URL`
-   → 網站按鈕就會變成「加到 Chrome」一鍵安裝
+- 不監聽按鍵、不讀取密碼欄位內容、不保存或傳送密碼。
+- 不保存 Gmail 郵件正文。
+- 網站沒有後端，網站與擴充功能都沒有對外傳送資料的程式碼（`check-config.js` 會檢查）。
+- 擴充功能在使用者於授權頁按同意之前不會運作，可隨時撤回。

@@ -7,7 +7,7 @@
 
   function getSettings() {
     return new Promise((resolve) =>
-      chrome.storage.local.get({ consent: false, enabled: true, trusted: [] }, resolve)
+      chrome.storage.local.get({ consent: false, enabled: true, mode: "always", trusted: [] }, resolve)
     );
   }
 
@@ -20,10 +20,13 @@
     const s = await getSettings();
     if (!s.consent || !s.enabled) return;
     if (ScamGuardRisk.isTrusted(HOST, s.trusted)) return;
+    const result = ScamGuardRisk.assess(location.href);
+    // 「只在可疑時提醒」模式：低風險就不打擾
+    if (s.mode === "risky" && result.level === "low") return;
     shownThisPage = true;
     const field = e.target;
     field.blur(); // 先讓使用者看完提醒再輸入
-    showWarning(ScamGuardRisk.assess(location.href), field);
+    showWarning(result, field);
   }, true);
 
   function showWarning(result, field) {
@@ -78,18 +81,24 @@
         </div>
       </div>`;
 
-    const close = () => { host.remove(); overlayOpen = false; };
+    const close = (action) => {
+      host.remove(); overlayOpen = false;
+      // 只記錄網域、風險和使用者的選擇，不記錄完整網址和任何輸入內容
+      try {
+        chrome.runtime.sendMessage({ type: "recordAlert", alert: { host: HOST, protocol: location.protocol, level: result.level, reasons: result.reasons, action } });
+      } catch (_) { /* 擴充功能更新中時可能失敗，忽略 */ }
+    };
     root.querySelector(".leave").onclick = () => {
-      close();
+      close("leave");
       if (history.length > 1) history.back(); else location.href = "about:blank";
     };
-    root.querySelector(".cont").onclick = () => { close(); field.focus(); };
+    root.querySelector(".cont").onclick = () => { close("continue"); field.focus(); };
     const trustBtn = root.querySelector(".trust");
     if (trustBtn) trustBtn.onclick = async () => {
       const s = await getSettings();
       if (!s.trusted.includes(HOST)) s.trusted.push(HOST);
       await chrome.storage.local.set({ trusted: s.trusted });
-      close(); field.focus();
+      close("trust"); field.focus();
     };
 
     (document.body || document.documentElement).appendChild(host);

@@ -1,8 +1,26 @@
 #!/usr/bin/env bash
-# 把擴充功能打包成 zip，放到網站資料夾給人下載（也可以拿這個 zip 上傳到 Chrome 線上應用程式商店）。
+# 《密碼守門員》建置：
+# 1. 把共用的 risk.js 複製到網站
+# 2. 產生「正式版」擴充功能 zip（移除 localhost 測試來源），放到網站給人下載 / 上傳商店
 set -euo pipefail
 cd "$(dirname "$0")"
-rm -f website/scam-guard.zip
-(cd extension && zip -qr ../website/scam-guard.zip . -x '.*')
+
+mkdir -p website/js
+cp extension/risk.js website/js/risk.js
 cp extension/icons/icon128.png website/icon128.png
-echo "完成：website/scam-guard.zip"
+
+TMP="$(mktemp -d)"
+trap 'rm -rf "$TMP"' EXIT
+cp -r extension "$TMP/pkg"
+node -e '
+  const fs = require("fs"), f = process.argv[1];
+  const m = JSON.parse(fs.readFileSync(f, "utf8"));
+  const prod = (list) => list.filter((p) => !/^http:\/\/(localhost|127\.0\.0\.1)\//.test(p));
+  m.externally_connectable.matches = prod(m.externally_connectable.matches);
+  m.content_scripts.forEach((cs) => { cs.matches = prod(cs.matches); });
+  fs.writeFileSync(f, JSON.stringify(m, null, 2) + "\n");
+' "$TMP/pkg/manifest.json"
+
+rm -f website/password-gatekeeper-extension.zip
+(cd "$TMP/pkg" && zip -qr -X "$OLDPWD/website/password-gatekeeper-extension.zip" . -x '.*')
+echo "完成：website/js/risk.js、website/password-gatekeeper-extension.zip"

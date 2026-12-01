@@ -3,13 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>防詐密碼守衛 - 授權同意</title>
+<title>密碼守門員 - 授權同意</title>
 <link rel="stylesheet" href="ui.css">
 </head>
 <body>
   <main class="page">
     <img src="icons/icon128.png" width="72" height="72" alt="">
-    <h1>防詐密碼守衛</h1>
+    <h1>密碼守門員</h1>
     <p class="lead">啟用前，請先看完這個擴充功能會做什麼，再按同意。</p>
 
     <section>
@@ -17,7 +17,9 @@
       <ul>
         <li>當你<b>點進網頁上的密碼欄位</b>時，跳出提醒，請你確認網址。</li>
         <li>檢查網址有沒有可疑的地方（例如假冒銀行、LINE、沒有加密等），有的話會特別警告。</li>
-        <li>記住你選擇「信任」的網站，以後就不再提醒。</li>
+        <li>記住你選擇「信任」的網站（白名單），以後就不再提醒。</li>
+        <li>記錄每次提醒的<b>網域名稱、風險等級和你的選擇</b>，讓你在「安全警報中心」查看（可在設定中關閉）。</li>
+        <li>讓《密碼守門員》網站（voluble-kelpie-0dd6f6.netlify.app）讀取與管理上面這些設定，其他網站都不行。</li>
       </ul>
     </section>
 
@@ -40,10 +42,10 @@
 
     <label class="agree">
       <input type="checkbox" id="agree">
-      <span>我已閱讀並同意以上說明，授權「防詐密碼守衛」在我的瀏覽器上運作。</span>
+      <span>我已閱讀並同意以上說明，授權「密碼守門員」在我的瀏覽器上運作。</span>
     </label>
     <button id="ok" class="primary" disabled>同意並啟用</button>
-    <p id="done" class="done" hidden>✅ 已啟用！下次你要在網頁上輸入密碼時，就會看到提醒。可以關閉這個分頁了。</p>
+    <p id="done" class="done" hidden>✅ 已啟用！下次你要在網頁上輸入密碼時，就會看到提醒。<br><a id="siteLink" href="#">前往安全總部 →</a></p>
     <p class="small">之後隨時可以點瀏覽器右上角的擴充功能圖示，關閉提醒或撤回授權。</p>
   </main>
   <script src="welcome.js"></script>

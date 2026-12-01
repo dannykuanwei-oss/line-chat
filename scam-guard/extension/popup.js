@@ -46,6 +46,7 @@ async function render() {
 
 $("enabled").addEventListener("change", (e) => chrome.storage.local.set({ enabled: e.target.checked }));
 $("openWelcome").addEventListener("click", () => chrome.tabs.create({ url: chrome.runtime.getURL("welcome.html") }));
+$("openSite").addEventListener("click", () => chrome.tabs.create({ url: chrome.runtime.getManifest().homepage_url }));
 $("revoke").addEventListener("click", async () => {
   if (!confirm("確定要撤回授權嗎？撤回後將不再提醒。")) return;
   await chrome.storage.local.set({ consent: false });
