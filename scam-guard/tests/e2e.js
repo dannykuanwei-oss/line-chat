@@ -235,6 +235,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   check(stTrusted.trusted.includes("line.me"), "白名單：確實存進 chrome.storage.local");
   await page.screenshot({ path: path.join(SHOTS, "whitelist.png"), fullPage: true });
   await page.click('[data-remove="www.cathaybk.com.tw"]');
+  await page.click("#askOk");
   await page.waitForFunction(() => !document.getElementById("wlList").textContent.includes("cathaybk"));
   check(true, "白名單：「移除」按鈕有效");
 
@@ -268,6 +269,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await page.goto(BASE + "#/alerts");
   await page.waitForSelector("#alList .item");
   await page.click("#alClear");
+  await page.click("#askOk");
   await page.waitForFunction(() => document.getElementById("alList").textContent.includes("目前沒有警報"));
   check(true, "警報中心：「清除全部警報」有效");
 
@@ -332,6 +334,11 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
 
   await page.goto(BASE + "#/records");
   await page.click("#recClear");
+  check(await page.isVisible("#ask") && (await page.textContent("#askMsg")).includes("清除全部"), "確認視窗：在頁面內顯示（不靠瀏覽器 confirm）");
+  await page.click("#askCancel");
+  check(await page.isHidden("#ask") && (await page.locator("#recList .item").count()) > 0, "確認視窗：按「取消」不會刪除");
+  await page.click("#recClear");
+  await page.click("#askOk");
   check((await page.textContent("#recList")).includes("還沒有紀錄"), "防詐紀錄：「清除全部紀錄」有效");
 
   // ---- 安全：其他網站不能和擴充功能通訊 ----

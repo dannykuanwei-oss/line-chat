@@ -17,6 +17,26 @@
     clearTimeout(toastTimer); toastTimer = setTimeout(() => { t.hidden = true; }, 2600);
   }
 
+  // 頁面內的確認視窗（取代瀏覽器的 confirm，在任何環境都能用）
+  function ask(message, okText = "確定") {
+    return new Promise((resolve) => {
+      const box = $("ask"), prev = document.activeElement;
+      $("askMsg").textContent = message;
+      $("askOk").textContent = okText;
+      box.hidden = false;
+      $("askCancel").focus();
+      const done = (v) => {
+        box.hidden = true;
+        $("askOk").onclick = $("askCancel").onclick = box.onkeydown = null;
+        prev && prev.focus && prev.focus();
+        resolve(v);
+      };
+      $("askOk").onclick = () => done(true);
+      $("askCancel").onclick = () => done(false);
+      box.onkeydown = (e) => { if (e.key === "Escape") done(false); };
+    });
+  }
+
   const ERR = {
     NOT_CONNECTED: "尚未連接擴充功能", NO_RUNTIME: "這個瀏覽器無法和擴充功能通訊", TIMEOUT: "擴充功能沒有回應，請重新整理頁面",
     BAD_HOST: "網域格式不正確",
@@ -140,7 +160,7 @@
   }
 
   async function trustHost(host, level) {
-    if (level === "high" && !confirm(`${host} 被判斷為「高風險」。\n加入白名單後，在這個網站輸入密碼時就不會再提醒你。\n\n確定要信任它嗎？`)) return false;
+    if (level === "high" && !(await ask(`${host} 被判斷為「高風險」。\n加入白名單後，在這個網站輸入密碼時就不會再提醒你。\n\n確定要信任它嗎？`, "仍然信任"))) return false;
     try { await Ext.send({ type: "addTrusted", host }); toast(`已將 ${host} 加入白名單`); return true; }
     catch (e) { toast(errText(e)); return false; }
   }
@@ -503,7 +523,7 @@
     const b = e.target.closest("[data-remove]");
     if (!b) return;
     const h = b.dataset.remove;
-    if (!confirm(`要把 ${h} 從白名單移除嗎？\n移除後，在這個網站輸入密碼時會再次提醒你。`)) return;
+    if (!(await ask(`要把 ${h} 從白名單移除嗎？\n移除後，在這個網站輸入密碼時會再次提醒你。`, "移除"))) return;
     try { await Ext.send({ type: "removeTrusted", host: h }); toast(`已移除 ${h}`); renderers.whitelist(); } catch (err) { toast(errText(err)); }
   });
   $("wlRefresh").addEventListener("click", () => renderers.whitelist().then(() => toast("已重新整理")));
@@ -551,7 +571,7 @@
   });
   $("alClear").addEventListener("click", async () => {
     if (!alertCache.length) { toast("目前沒有警報"); return; }
-    if (!confirm(`確定要清除全部 ${alertCache.length} 筆警報嗎？清除後無法復原。`)) return;
+    if (!(await ask(`確定要清除全部 ${alertCache.length} 筆警報嗎？清除後無法復原。`, "清除"))) return;
     try { await Ext.send({ type: "clearAlerts" }); toast("已清除全部警報"); renderers.alerts(); updateAlertBadge(); } catch (e) { toast(errText(e)); }
   });
 
@@ -600,10 +620,10 @@
     setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast(`已匯出 ${recs.length} 筆紀錄`);
   });
-  $("recClear").addEventListener("click", () => {
+  $("recClear").addEventListener("click", async () => {
     const n = Store.records().length;
     if (!n) { toast("目前沒有紀錄"); return; }
-    if (!confirm(`確定要清除全部 ${n} 筆防詐紀錄嗎？清除後無法復原。`)) return;
+    if (!(await ask(`確定要清除全部 ${n} 筆防詐紀錄嗎？清除後無法復原。`, "清除"))) return;
     Store.clearRecords(); renderers.records(); toast("已清除全部紀錄");
   });
 
@@ -629,8 +649,8 @@
   $("setMode").addEventListener("change", (e) => saveExt({ mode: e.target.value }, e.target.value === "always" ? "已設定：每次輸入密碼都提醒" : "已設定：只在網址可疑時提醒"));
   $("setRecord").addEventListener("change", (e) => saveExt({ recordAlerts: e.target.checked }, e.target.checked ? "會記錄安全警報" : "不再記錄新的安全警報"));
   $("setKeepRecords").addEventListener("change", (e) => { Store.setKeepRecords(e.target.checked); toast(e.target.checked ? "會保存防詐紀錄" : "不再保存新的防詐紀錄"); });
-  $("setWipe").addEventListener("click", () => {
-    if (!confirm("確定要清除本網站的所有資料嗎？（防詐紀錄、已讀狀態、網站設定）\n擴充功能的白名單和警報不受影響。")) return;
+  $("setWipe").addEventListener("click", async () => {
+    if (!(await ask("確定要清除本網站的所有資料嗎？（防詐紀錄、已讀狀態、網站設定）\n擴充功能的白名單和警報不受影響。", "清除"))) return;
     Store.wipe(); renderers.settings(); updateAlertBadge(); toast("已清除本網站的所有資料");
   });
 
