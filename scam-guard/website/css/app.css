@@ -194,6 +194,12 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--green); fl
 .mail-item .item-title { font-weight: 700; }
 .toolbar label { display: inline-flex; align-items: center; gap: 6px; }
 
+/* 安裝到手機 */
+.install-card { border-color: var(--green); background: var(--green-bg); }
+.install-card h2 { margin-bottom: 4px; }
+.install-card p { margin: 0 0 10px; }
+.install-card .btn { width: 100%; max-width: 360px; font-size: 18px; padding: 14px 20px; }
+
 /* 確認視窗 */
 .ask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .ask-card { background: var(--card); color: var(--text); border-radius: 16px; padding: 20px; width: 100%; max-width: 420px; box-shadow: 0 20px 50px rgba(0,0,0,.3); }

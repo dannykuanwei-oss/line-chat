@@ -7,6 +7,10 @@
 <meta name="description" content="繁體中文防詐安全網站：網址風險檢查、郵件連結掃描、輸入密碼前提醒。不保存、不傳送你的密碼。">
 <meta name="theme-color" content="#16804a">
 <link rel="icon" href="icon128.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="密碼守門員">
+<meta name="mobile-web-app-capable" content="yes">
 <link rel="stylesheet" href="css/app.css">
 </head>
 <body>
@@ -39,6 +43,7 @@
     <section id="page-setup" class="page" hidden>
       <h1>一鍵開始設定</h1>
       <p class="sub">照著下面的步驟按按鈕，每一步完成後會自動打勾，不用重新整理頁面。</p>
+      <div id="sInstall" class="card install-card" hidden></div>
       <ol class="wizard">
         <li id="stepInstall" class="step">
           <div class="step-num">1</div>
@@ -80,6 +85,7 @@
     <section id="page-dashboard" class="page" hidden>
       <h1>安全總部</h1>
       <p class="sub">你的防詐狀態一覽。所有數字都是真實資料，沒有資料就顯示「—」。</p>
+      <div id="dInstall" class="card install-card" hidden></div>
       <div class="stats">
         <a class="stat" href="#/extension"><div class="stat-label">擴充功能</div><div id="dExt" class="stat-value">—</div><div id="dExtSub" class="stat-sub"></div></a>
         <a class="stat" href="#/alerts"><div class="stat-label">未讀警報</div><div id="dAlerts" class="stat-value">—</div><div id="dAlertsSub" class="stat-sub"></div></a>

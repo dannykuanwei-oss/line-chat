@@ -14,7 +14,7 @@ fs.mkdirSync(SHOTS, { recursive: true });
 
 // 讀 _headers 裡的 CSP，測試時套用同樣的安全標頭，確保 Netlify 上不會被擋
 const csp = fs.readFileSync(path.join(SITE, "_headers"), "utf8").match(/Content-Security-Policy:\s*(.+)/)[1].trim();
-const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".zip": "application/zip" };
+const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript", ".css": "text/css", ".png": "image/png", ".zip": "application/zip", ".webmanifest": "application/manifest+json", ".txt": "text/plain" };
 
 const siteServer = http.createServer((req, res) => {
   let p = decodeURIComponent(new URL(req.url, "http://x").pathname);
@@ -168,7 +168,9 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   let expireToken = false;
   const gp = await ctx.newPage();
   await gp.setViewportSize({ width: 1280, height: 860 });
-  await gp.route("**/js/config.js", (r) => r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(path.join(SITE, "js/config.js"), "utf8").replace('GOOGLE_CLIENT_ID: ""', 'GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com"') }));
+  // 網站有 Service Worker，要在整個瀏覽器層級攔截才攔得到
+  const fakeConfig = (r) => r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(path.join(SITE, "js/config.js"), "utf8").replace('GOOGLE_CLIENT_ID: ""', 'GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com"') });
+  await ctx.route("**/js/config.js", fakeConfig);
   await gp.route("https://accounts.google.com/gsi/client", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_GIS }));
   await gp.route("https://gmail.googleapis.com/**", (r) => {
     const cors = { "Access-Control-Allow-Origin": "*", "Access-Control-Allow-Headers": "Authorization" };
@@ -219,6 +221,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await gp.click("#gDisconnect");
   check(await gp.evaluate(() => window.__revoked) === "fake-token" && await gp.textContent("#gStatePill") === "尚未連接", "Gmail 帳號：「中斷連線」會撤銷授權");
   await gp.close();
+  await ctx.unroute("**/js/config.js", fakeConfig);
 
   // ---- 5. 白名單 ----
   await page.goto(BASE + "#/whitelist");
@@ -371,6 +374,50 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await t.setViewportSize({ width: 820, height: 1180 });
   await t.goto(BASE + "#/check");
   check(await t.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth), "平板：沒有橫向捲動");
+
+  // ---- 安裝到手機（PWA）----
+  const { devices } = require("playwright");
+  const phoneBrowser = await chromium.launch();
+  const android = await phoneBrowser.newContext({ ...devices["Pixel 7"] });
+  const ap = await android.newPage();
+  ap.on("pageerror", (e) => errors.push(`android: ${e.message}`));
+  await ap.goto(BASE + "#/dashboard");
+  const mani = await ap.evaluate(async () => { const l = document.querySelector('link[rel=manifest]'); const r = await fetch(l.href); return r.json(); });
+  check(mani.display === "standalone" && mani.icons.some((i) => i.sizes === "512x512") && mani.icons.some((i) => i.purpose === "maskable"), "手機：網站有可安裝的 App 設定（名稱、圖示、獨立視窗）");
+  const ready = await ap.evaluate(() => navigator.serviceWorker.ready.then(() => true));
+  check(ready, "手機：離線用的 Service Worker 已啟用");
+  check(await ap.isHidden("#dDownload"), "手機：不顯示手機不能用的擴充功能下載");
+  check((await ap.textContent("#dInstall")).includes("安裝應用程式"), "手機：瀏覽器還沒提供一鍵安裝時，顯示選單安裝方法");
+  // 模擬 Chrome 的「可以安裝」事件
+  await ap.evaluate(() => {
+    const e = new Event("beforeinstallprompt", { cancelable: true });
+    e.prompt = () => { window.__prompted = true; return Promise.resolve(); };
+    e.userChoice = Promise.resolve({ outcome: "accepted" });
+    window.dispatchEvent(e);
+  });
+  await ap.waitForSelector("#dInstall [data-install]");
+  check((await ap.textContent("#dInstall [data-install]")) === "一鍵安裝到手機", "手機：Android 顯示「一鍵安裝到手機」按鈕");
+  await ap.screenshot({ path: path.join(SHOTS, "android-install.png") });
+  await ap.click("#dInstall [data-install]");
+  check(await ap.evaluate(() => window.__prompted === true), "手機：按下按鈕會叫出 Chrome 的安裝視窗");
+  await ap.goto(BASE + "#/setup");
+  check((await ap.textContent("#stepInstallText")).includes("手機的瀏覽器不支援擴充功能"), "手機：設定精靈清楚說明擴充功能只能在電腦用");
+  await ap.reload(); await ap.waitForTimeout(300);
+  await android.setOffline(true);
+  await ap.reload();
+  await ap.goto(BASE + "#/check");
+  await ap.fill("#checkUrl", "https://paypa1.com");
+  await ap.click("#checkForm button");
+  await ap.waitForSelector("#checkResult .result");
+  check((await ap.textContent("#checkResult")).includes("高風險"), "手機：沒有網路時也能打開並檢查網址");
+  await android.setOffline(false);
+  const ios = await phoneBrowser.newContext({ ...devices["iPhone 14"] });
+  const ip = await ios.newPage();
+  await ip.goto(BASE + "#/dashboard");
+  await ip.waitForTimeout(300);
+  check((await ip.textContent("#dInstall")).includes("加入主畫面"), "iPhone：顯示「分享 → 加入主畫面」兩步驟");
+  await ip.screenshot({ path: path.join(SHOTS, "iphone-install.png") });
+  await phoneBrowser.close();
 
   // ---- 擴充功能小視窗 ----
   const pop = await ctx.newPage();

@@ -81,6 +81,43 @@
   };
   const errText = (e) => ERR[e && e.message] || ("發生錯誤：" + (e && e.message || e));
 
+  // ---------- 安裝到手機（PWA）----------
+  let installPrompt = null;
+  const isIOS = /iPhone|iPad|iPod/.test(navigator.userAgent) || (navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1);
+  const isPhone = isIOS || /Android|Mobile/i.test(navigator.userAgent);
+  const isStandalone = () => window.matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+  function renderInstall() {
+    const where = isPhone ? "手機" : "電腦";
+    let html = null;
+    if (isStandalone()) html = null;
+    else if (installPrompt) html = `<p>按一下就會出現在${where}桌面，像 App 一樣打開，沒有網路也能用。</p><button class="btn" data-install>一鍵安裝到${where}</button>`;
+    else if (isIOS) html = `<p>iPhone 和 iPad 不允許網站一鍵安裝，只要兩步：<br>① 用 <b>Safari</b> 打開這個網站，按下方的「<b>分享</b>」按鈕（方框加向上箭頭）<br>② 往下滑，按「<b>加入主畫面</b>」→「新增」</p>`;
+    else if (isPhone) html = `<p>用 <b>Chrome</b> 打開這個網站，按右上角「<b>⋮</b>」→「<b>安裝應用程式</b>」或「<b>加到主畫面</b>」。</p>`;
+    ["dInstall", "sInstall"].forEach((id) => {
+      const box = $(id);
+      if (!html) { box.hidden = true; return; }
+      box.innerHTML = `<h2>📱 把密碼守門員裝到${where}</h2>${html}`;
+      box.hidden = false;
+    });
+  }
+  window.addEventListener("beforeinstallprompt", (e) => { e.preventDefault(); installPrompt = e; renderInstall(); });
+  window.addEventListener("appinstalled", () => { installPrompt = null; toast("已安裝！可以從桌面的圖示打開"); renderInstall(); });
+  document.addEventListener("click", async (e) => {
+    if (!e.target.closest("[data-install]") || !installPrompt) return;
+    const p = installPrompt;
+    installPrompt = null;
+    try {
+      await p.prompt();
+      const choice = await p.userChoice;
+      if (choice.outcome !== "accepted") toast("已取消安裝");
+    } catch { toast("無法安裝，請用瀏覽器選單的「加到主畫面」"); }
+    renderInstall();
+  });
+  // 離線也能打開（只在正式網站與本機測試啟用）
+  if ("serviceWorker" in navigator && (location.protocol === "https:" || location.hostname === "localhost")) {
+    navigator.serviceWorker.register("sw.js").catch(() => { /* 不支援的環境就當一般網頁 */ });
+  }
+
   // ---------- 路由 ----------
   const PAGES = ["setup", "dashboard", "check", "gmail", "extension", "whitelist", "alerts", "records", "settings"];
   const renderers = {};
@@ -229,7 +266,7 @@
     let t1, b1 = "";
     $("stepInstallHelp").hidden = true;
     if (s === "checking") { t1 = "正在偵測擴充功能…"; step("stepInstall", "current"); }
-    else if (s === "mobile") { t1 = "手機和平板無法安裝擴充功能。請用電腦打開這個網站完成設定；手機上仍可以使用網址檢查和 Gmail 掃描。"; step("stepInstall", "blocked"); }
+    else if (s === "mobile") { t1 = "手機的瀏覽器不支援擴充功能（Apple 和 Google 的限制），所以「輸入密碼前提醒」只能在電腦上使用。手機請用上面的「安裝到手機」，就能隨時檢查網址和郵件。"; step("stepInstall", "blocked"); }
     else if (s === "unsupported") { t1 = "請用電腦版 Google Chrome 或 Microsoft Edge 打開這個網站。"; step("stepInstall", "blocked"); }
     else if (s === "missing") {
       step("stepInstall", "current");
@@ -286,7 +323,7 @@
     ext.className = "stat-value stat-small " + (s.state === "ready" ? "v-ok" : s.state === "error" ? "v-bad" : s.state === "checking" ? "" : "v-warn");
     $("dExtSub").textContent = s.version ? `版本 ${s.version}` : (s.state === "mobile" ? "手機不支援擴充功能" : "");
 
-    $("dDownload").hidden = setupDone();
+    $("dDownload").hidden = setupDone() || isPhone;
     $("dSetup").hidden = setupDone() || ["checking", "mobile", "unsupported"].includes(s.state);
     $("dGmail").textContent = !GmailApi.configured() ? "手動掃描可用" : GmailApi.connected() ? "已連結" : "尚未連接";
     $("dGmail").className = "stat-value stat-small " + (GmailApi.connected() ? "v-ok" : "");
@@ -685,6 +722,7 @@
   });
 
   // ---------- 啟動 ----------
+  renderInstall();
   route();
   Ext.connect();
 })();

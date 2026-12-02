@@ -49,7 +49,7 @@ ok((gm.match(/fetch\(/g) || []).length === 1 && /const API = "https:\/\/gmail\.g
 ok(/gmail\.readonly/.test(gm) && !/gmail\.(modify|send|compose)|mail\.google\.com/.test(gm), "Gmail 只要求唯讀權限");
 ok(!/localStorage|sessionStorage|indexedDB/.test(gm.replace(/\/\/.*$/gm, "")), "Gmail 權杖和郵件不會存進瀏覽器儲存空間");
 const hdr = fs.readFileSync(path.join(root, "website/_headers"), "utf8");
-ok(/connect-src https:\/\/gmail\.googleapis\.com https:\/\/accounts\.google\.com\/gsi\/;/.test(hdr), "CSP 只允許連到 Gmail API 和 Google 登入");
+ok(/connect-src 'self' https:\/\/gmail\.googleapis\.com https:\/\/accounts\.google\.com\/gsi\/;/.test(hdr), "CSP 只允許連到本網站、Gmail API 和 Google 登入");
 
 console.log(fail ? `\n${fail} 項失敗` : "\n全部通過");
 process.exit(fail ? 1 : 0);
