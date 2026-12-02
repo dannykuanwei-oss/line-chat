@@ -200,6 +200,13 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--green); fl
 .install-card p { margin: 0 0 10px; }
 .install-card .btn { width: 100%; max-width: 360px; font-size: 18px; padding: 14px 20px; }
 
+/* 隱私權確認 */
+.privacy-card { max-width: 480px; max-height: calc(100vh - 32px); overflow-y: auto; }
+.privacy-card h2 { margin: 0 0 10px; }
+.privacy-card li { margin-bottom: 8px; font-size: 15px; }
+.agree-row { display: flex; gap: 10px; align-items: flex-start; margin: 14px 0 4px; font-weight: 600; cursor: pointer; }
+.agree-row input { margin-top: 2px; }
+
 /* 確認視窗 */
 .ask { position: fixed; inset: 0; background: rgba(0,0,0,.5); z-index: 60; display: flex; align-items: center; justify-content: center; padding: 16px; }
 .ask-card { background: var(--card); color: var(--text); border-radius: 16px; padding: 20px; width: 100%; max-width: 420px; box-shadow: 0 20px 50px rgba(0,0,0,.3); }

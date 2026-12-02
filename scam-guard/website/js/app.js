@@ -52,23 +52,56 @@
     const a = document.createElement("a");
     a.href = typeof data === "string" ? data : URL.createObjectURL(data);
     a.download = filename;
+    a.dataset.direct = "1"; // 程式自己建立的下載連結，不要再被下面的攔截器處理
     document.body.append(a); a.click(); a.remove();
     if (typeof data !== "string") setTimeout(() => URL.revokeObjectURL(a.href), 1000);
     toast(`已下載 ${filename}`);
   }
-  // 網站上所有「下載」連結（例如擴充功能安裝檔）都走 saveFile
-  document.addEventListener("click", async (e) => {
-    const a = e.target.closest("a[download]");
-    if (!a || !downloadsNs) return; // 一般網站：讓瀏覽器自己下載
-    e.preventDefault();
-    const name = a.getAttribute("href").split("/").pop();
+  async function downloadLink(href) {
+    const name = href.split("/").pop();
+    if (!downloadsNs) return saveFile(name, href); // 一般網站：瀏覽器直接下載
     try {
-      // 這裡的檔案以 base64 文字存放（同名加 .txt），讀回來還原成原本的檔案
-      const res = await fetch(a.getAttribute("href") + ".txt");
+      // claude.ai 版：檔案以 base64 文字存放（同名加 .txt），讀回來還原成原本的檔案
+      const res = await fetch(href + ".txt");
       if (!res.ok) throw new Error();
       const bin = atob((await res.text()).trim());
       await saveFile(name, Uint8Array.from(bin, (c) => c.charCodeAt(0)));
     } catch { toast("下載失敗，請重新整理再試"); }
+  }
+
+  // 安裝前先確認隱私權：同意過一次就不再問
+  function privacyGate() {
+    if (Store.privacyAccepted) return Promise.resolve(true);
+    return new Promise((resolve) => {
+      const box = $("privacy"), agree = $("privacyAgree"), ok = $("privacyOk");
+      agree.checked = false; ok.disabled = true; box.hidden = false;
+      agree.focus();
+      agree.onchange = () => { ok.disabled = !agree.checked; };
+      const done = (v) => {
+        box.hidden = true;
+        ok.onclick = $("privacyCancel").onclick = box.onkeydown = agree.onchange = null;
+        if (v) Store.setPrivacyAccepted(true);
+        resolve(v);
+      };
+      ok.onclick = () => done(true);
+      $("privacyCancel").onclick = () => done(false);
+      box.onkeydown = (e) => { if (e.key === "Escape") done(false); };
+    });
+  }
+
+  // 所有「下載擴充功能」與「前往商店」按鈕：先確認隱私權，同意後才自動下載／前往
+  document.addEventListener("click", async (e) => {
+    const a = e.target.closest('a[download][href$=".zip"], a[data-store]');
+    if (!a || a.dataset.direct) return;
+    e.preventDefault();
+    if (!(await privacyGate())) { toast("已取消安裝"); return; }
+    if (a.hasAttribute("data-store")) {
+      window.open(a.href, "_blank", "noopener");
+      toast("在商店頁按「加到 Chrome」就完成了");
+    } else {
+      await downloadLink(a.getAttribute("href"));
+      toast("下載好了！接著照畫面上的步驟把它加到 Chrome");
+    }
   });
 
   const ERR = {
@@ -270,9 +303,9 @@
     else if (s === "unsupported") { t1 = "請用電腦版 Google Chrome 或 Microsoft Edge 打開這個網站。"; step("stepInstall", "blocked"); }
     else if (s === "missing") {
       step("stepInstall", "current");
-      if (store) { t1 = "按下面的按鈕，在 Chrome 線上應用程式商店按「加到 Chrome」就裝好了。裝好後這裡會自動打勾。"; b1 = `<a class="btn" href="${esc(store)}" target="_blank" rel="noopener">加到 Chrome（一鍵安裝）</a>`; }
+      if (store) { t1 = "按下面的按鈕，在 Chrome 線上應用程式商店按「加到 Chrome」就裝好了。裝好後這裡會自動打勾。"; b1 = `<a class="btn" data-store href="${esc(store)}" target="_blank" rel="noopener">加到 Chrome（一鍵安裝）</a>`; }
       else { t1 = "擴充功能還沒上架商店，請下載安裝檔手動安裝（步驟在下面）。裝好後這裡會自動打勾。"; b1 = `<a class="btn" href="password-gatekeeper-extension.zip" download>下載安裝檔</a>`; $("stepInstallHelp").hidden = false; $("stepInstallHelp").open = true; }
-    } else if (s === "outdated") { t1 = `已安裝的版本（${Ext.status.version}）太舊，請安裝新版。`; b1 = store ? `<a class="btn" href="${esc(store)}" target="_blank" rel="noopener">前往商店更新</a>` : `<a class="btn" href="password-gatekeeper-extension.zip" download>下載新版</a>`; step("stepInstall", "current"); }
+    } else if (s === "outdated") { t1 = `已安裝的版本（${Ext.status.version}）太舊，請安裝新版。`; b1 = store ? `<a class="btn" data-store href="${esc(store)}" target="_blank" rel="noopener">前往商店更新</a>` : `<a class="btn" href="password-gatekeeper-extension.zip" download>下載新版</a>`; step("stepInstall", "current"); }
     else if (s === "error") { t1 = "偵測到擴充功能，但連線失敗：" + errText({ message: Ext.status.error }); b1 = `<button class="btn" id="wReload">重新整理頁面</button>`; step("stepInstall", "current"); }
     else { t1 = `已安裝（版本 ${Ext.status.version}）`; step("stepInstall", "done"); }
     $("stepInstallText").textContent = t1; $("stepInstallBtns").innerHTML = b1;

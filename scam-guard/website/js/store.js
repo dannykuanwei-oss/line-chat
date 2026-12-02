@@ -10,7 +10,7 @@ window.Store = (() => {
     let data;
     try { data = JSON.parse(localStorage.getItem(KEY) || "null"); }
     catch { data = undefined; } // 瀏覽器不允許 localStorage：改用記憶體
-    if (data !== undefined || !mem) mem = Object.assign({ records: [], keepRecords: true, alertsSeenAt: null }, data || {});
+    if (data !== undefined || !mem) mem = Object.assign({ records: [], keepRecords: true, alertsSeenAt: null, privacyAccepted: false }, data || {});
     return mem;
   }
   function save() {
@@ -25,6 +25,8 @@ window.Store = (() => {
   return {
     get keepRecords() { return load().keepRecords; },
     setKeepRecords(v) { load().keepRecords = !!v; save(); },
+    get privacyAccepted() { return !!load().privacyAccepted; },
+    setPrivacyAccepted(v) { load().privacyAccepted = !!v; save(); },
     get alertsSeenAt() { return load().alertsSeenAt; },
     setAlertsSeenAt(t) { load().alertsSeenAt = t; save(); },
 

@@ -64,6 +64,19 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await page.waitForFunction(() => document.getElementById("topStatus").textContent !== "偵測中…");
   check(await page.textContent("#topStatus") === "尚未授權", "授權前：網站顯示「尚未授權」");
 
+  // 一鍵下載：先確認隱私權，同意後才自動下載
+  await page.click("#dDownload a[download]");
+  check(await page.isVisible("#privacy") && await page.isDisabled("#privacyOk"), "一鍵下載：先跳出隱私權確認，沒勾同意不能繼續");
+  await page.click("#privacyCancel");
+  check(await page.isHidden("#privacy"), "一鍵下載：按取消就不下載");
+  await page.click("#dDownload a[download]");
+  await page.check("#privacyAgree");
+  const [zdl] = await Promise.all([page.waitForEvent("download"), page.click("#privacyOk")]);
+  check(zdl.suggestedFilename() === "password-gatekeeper-extension.zip", "一鍵下載：同意後自動下載擴充功能");
+  await page.screenshot({ path: path.join(SHOTS, "privacy.png") });
+  const [zdl2] = await Promise.all([page.waitForEvent("download"), page.click("#dDownload a[download]")]);
+  check(!!zdl2 && await page.isHidden("#privacy"), "一鍵下載：同意過一次，下次直接下載");
+
   // 授權前輸入密碼不會跳提醒
   const login = await ctx.newPage();
   await login.goto("http://localhost:8124/");

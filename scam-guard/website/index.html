@@ -207,7 +207,7 @@
         <h2>安裝方式</h2>
         <div id="installStore" hidden>
           <ol class="steps">
-            <li><a id="storeLink" class="btn" target="_blank" rel="noopener">前往 Chrome 線上應用程式商店</a></li>
+            <li><a id="storeLink" class="btn" data-store target="_blank" rel="noopener">前往 Chrome 線上應用程式商店</a></li>
             <li>按「<b>加到 Chrome</b>」，再按「<b>新增擴充功能</b>」。</li>
             <li>自動打開的授權頁中，看完說明後勾選同意、按「<b>同意並啟用</b>」。</li>
             <li>回到這頁按「重新偵測」。</li>
@@ -332,6 +332,24 @@
     </section>
 
   </main>
+
+  <div id="privacy" class="ask" role="dialog" aria-modal="true" aria-labelledby="privacyTitle" hidden>
+    <div class="ask-card privacy-card">
+      <h2 id="privacyTitle">安裝前，請先確認隱私權</h2>
+      <ul class="plain">
+        <li>🔒 <b>不讀取、不儲存、不上傳你的密碼。</b>只在你點進密碼欄位時跳出提醒。</li>
+        <li>🌐 會檢查你正在看的網站<b>網址</b>是否可疑，判斷全部在你的電腦上完成。</li>
+        <li>📝 只記錄提醒過的<b>網域名稱、風險和你的選擇</b>，可隨時清除或關閉。</li>
+        <li>✉️ 不保存任何郵件內容。</li>
+        <li>🚫 沒有任何資料會傳到我們或其他人的伺服器。</li>
+      </ul>
+      <label class="agree-row"><input type="checkbox" id="privacyAgree"><span>我已閱讀並同意以上隱私權說明</span></label>
+      <div class="btn-row">
+        <button id="privacyCancel" class="btn btn-ghost">取消</button>
+        <button id="privacyOk" class="btn" disabled>同意並開始安裝</button>
+      </div>
+    </div>
+  </div>
 
   <div id="ask" class="ask" role="dialog" aria-modal="true" aria-labelledby="askMsg" hidden>
     <div class="ask-card">
