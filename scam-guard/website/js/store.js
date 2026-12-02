@@ -10,7 +10,7 @@ window.Store = (() => {
     let data;
     try { data = JSON.parse(localStorage.getItem(KEY) || "null"); }
     catch { data = undefined; } // 瀏覽器不允許 localStorage：改用記憶體
-    if (data !== undefined || !mem) mem = Object.assign({ records: [], keepRecords: true, alertsSeenAt: null, privacyAccepted: false }, data || {});
+    if (data !== undefined || !mem) mem = Object.assign({ records: [], trusted: [], keepRecords: true, alertsSeenAt: null, privacyAccepted: false }, data || {});
     return mem;
   }
   function save() {
@@ -29,6 +29,11 @@ window.Store = (() => {
     setPrivacyAccepted(v) { load().privacyAccepted = !!v; save(); },
     get alertsSeenAt() { return load().alertsSeenAt; },
     setAlertsSeenAt(t) { load().alertsSeenAt = t; save(); },
+
+    // 個人白名單（沒有擴充功能時存在網站這裡）：只存網域
+    trusted() { return (load().trusted || []).slice(); },
+    addTrusted(h) { const d = load(); d.trusted = d.trusted || []; if (!d.trusted.includes(h)) d.trusted.push(h); d.trusted = d.trusted.slice(0, 500); save(); return d.trusted.slice(); },
+    removeTrusted(h) { const d = load(); d.trusted = (d.trusted || []).filter((x) => x !== h); save(); return d.trusted.slice(); },
 
     records() { return load().records.slice(); },
     addRecord(rec) {

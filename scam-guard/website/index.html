@@ -29,7 +29,7 @@
     <a href="#/check" data-page="check"><span class="ni">🔍</span>網址風險檢查</a>
     <a href="#/gmail" data-page="gmail"><span class="ni">✉️</span>Gmail 連結掃描</a>
     <a href="#/extension" data-page="extension" data-ext><span class="ni">🧩</span>擴充功能連線</a>
-    <a href="#/whitelist" data-page="whitelist" data-ext><span class="ni">✅</span>個人白名單</a>
+    <a href="#/whitelist" data-page="whitelist"><span class="ni">✅</span>網站白名單</a>
     <a href="#/alerts" data-page="alerts" data-ext><span class="ni">🚨</span>安全警報中心<span id="navAlertBadge" class="badge" hidden></span></a>
     <a href="#/records" data-page="records"><span class="ni">📒</span>防詐紀錄</a>
     <a href="#/settings" data-page="settings"><span class="ni">⚙️</span>安全設定</a>
@@ -89,7 +89,7 @@
       <div class="stats">
         <a class="stat" href="#/extension" data-ext><div class="stat-label">擴充功能</div><div id="dExt" class="stat-value">—</div><div id="dExtSub" class="stat-sub"></div></a>
         <a class="stat" href="#/alerts" data-ext><div class="stat-label">未讀警報</div><div id="dAlerts" class="stat-value">—</div><div id="dAlertsSub" class="stat-sub"></div></a>
-        <a class="stat" href="#/whitelist" data-ext><div class="stat-label">白名單網站</div><div id="dTrusted" class="stat-value">—</div><div id="dTrustedSub" class="stat-sub"></div></a>
+        <a class="stat" href="#/whitelist"><div class="stat-label">白名單網站</div><div id="dTrusted" class="stat-value">—</div><div id="dTrustedSub" class="stat-sub"></div></a>
         <a class="stat" href="#/records"><div class="stat-label">今日檢查</div><div id="dToday" class="stat-value">0</div><div id="dTodaySub" class="stat-sub"></div></a>
         <a class="stat" href="#/gmail"><div class="stat-label">Gmail</div><div id="dGmail" class="stat-value stat-small">—</div><div id="dGmailSub" class="stat-sub"></div></a>
       </div>
@@ -241,21 +241,30 @@
 
     <!-- 5. 個人白名單管理 -->
     <section id="page-whitelist" class="page" hidden>
-      <h1>個人白名單</h1>
-      <p class="sub">你信任的網站（和它的子網域）輸入密碼時不會再跳提醒。白名單存在擴充功能裡（chrome.storage.local），只在你的電腦上。</p>
+      <h1>網站白名單</h1>
+      <p class="sub">白名單裡放的是<b>真正的網址</b>。如果有網站長得很像、名字很像，但網址和白名單裡的不一樣（例如 g00gle.com、shopee-tw.com），檢查時就會判斷為<b>高風險的假冒網站</b>。</p>
       <div id="wlNeedExt"></div>
-      <div id="wlBody" hidden>
+      <div id="wlBody">
         <div class="card">
+          <h2>加入你自己的真正網址</h2>
+          <p class="small muted">例如學校、常用的遊戲或購物網站。請先確認網址是真的（從官方 App、課本或家人給的網址），再加進來。</p>
           <form id="wlForm" class="row-form">
-            <input id="wlInput" type="text" autocomplete="off" placeholder="輸入網域或網址，例如 line.me" aria-label="要加入白名單的網域">
+            <input id="wlInput" type="text" autocomplete="off" placeholder="輸入網域或網址，例如 myschool.edu.tw" aria-label="要加入白名單的網域">
             <button class="btn">加入白名單</button>
           </form>
           <p id="wlErr" class="err" hidden></p>
           <div id="wlPreview"></div>
+          <p id="wlWhere" class="small muted"></p>
         </div>
         <div class="card">
-          <div class="card-head"><h2>目前的白名單 <span id="wlCount" class="muted"></span></h2><button id="wlRefresh" class="btn btn-small btn-ghost">重新整理</button></div>
+          <div class="card-head"><h2>我的白名單 <span id="wlCount" class="muted"></span></h2><button id="wlRefresh" class="btn btn-small btn-ghost">重新整理</button></div>
           <ul id="wlList" class="list"></ul>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>內建的真正網址 <span id="wlBuiltinCount" class="muted"></span></h2></div>
+          <p class="small muted">這些是常被詐騙集團假冒的網站，已經內建好，不用自己加。</p>
+          <input id="wlSearch" type="search" placeholder="搜尋，例如 銀行、LINE、shopee" aria-label="搜尋內建白名單">
+          <ul id="wlBuiltin" class="chips"></ul>
         </div>
       </div>
     </section>

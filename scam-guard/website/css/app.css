@@ -81,8 +81,8 @@ code { font-family: ui-monospace, monospace; }
 .btn-small { padding: 7px 12px; font-size: 14px; }
 .btn-row { display: flex; gap: 10px; flex-wrap: wrap; margin-top: 12px; }
 .link { background: none; border: 0; color: var(--green); cursor: pointer; font: inherit; font-size: 14px; padding: 0; text-decoration: underline; }
-input[type=text], textarea, select { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; }
-input[type=text]:focus, textarea:focus, select:focus { outline: 2px solid var(--green); outline-offset: 0; border-color: transparent; }
+input[type=text], input[type=search], textarea, select { width: 100%; font: inherit; color: var(--text); background: var(--bg); border: 1px solid var(--line); border-radius: 10px; padding: 11px 12px; }
+input[type=text]:focus, input[type=search]:focus, textarea:focus, select:focus { outline: 2px solid var(--green); outline-offset: 0; border-color: transparent; }
 textarea { resize: vertical; font-size: 14px; }
 select { width: auto; padding: 7px 10px; font-size: 14px; }
 input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--green); flex: none; }
@@ -216,3 +216,9 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--green); fl
 .btn-danger-solid:hover { background: var(--red); filter: brightness(.9); }
 .result-inline { margin: 8px 0 12px; }
 .result-inline .reasons { margin-top: 6px; }
+
+/* 內建白名單 */
+#wlSearch { width: 100%; margin: 8px 0 12px; }
+.chips { list-style: none; padding: 0; margin: 0; display: flex; flex-wrap: wrap; gap: 8px; max-height: 320px; overflow-y: auto; }
+.chip { background: var(--soft); border-radius: 999px; padding: 6px 12px; font-size: 14px; overflow-wrap: anywhere; }
+.chip b { margin-right: 4px; }

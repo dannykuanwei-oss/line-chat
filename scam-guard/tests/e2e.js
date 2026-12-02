@@ -117,7 +117,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await page.goto(BASE + "#/extension");
   await page.waitForSelector("#xTest");
   const statusText = await page.textContent("#extStatus");
-  check(statusText.includes(extId) && statusText.includes("2.1.1"), "連線狀態顯示擴充功能 ID 與版本");
+  check(statusText.includes(extId) && statusText.includes("2.2.0"), "連線狀態顯示擴充功能 ID 與版本");
   await page.click("#xTest");
   await page.waitForFunction(() => /連線正常/.test(document.getElementById("toast").textContent));
   check(true, "「測試連線」成功（chrome.runtime.sendMessage ↔ onMessageExternal）");
@@ -129,7 +129,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await page.click("#checkForm button");
   await page.waitForSelector("#checkResult .result");
   const res = await page.textContent("#checkResult");
-  check(res.includes("高風險") && res.includes("不是官方網站") && res.includes("沒有寫 http"), "網址檢查：判斷高風險並列出理由");
+  check(res.includes("高風險") && /不是官方網站|很像/.test(res) && res.includes("沒有寫 http"), "網址檢查：判斷高風險並列出理由");
   await page.screenshot({ path: path.join(SHOTS, "check.png"), fullPage: true });
   await page.fill("#checkUrl", "");
   await page.click("#checkForm button");
@@ -422,8 +422,36 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   check(await ap.evaluate(() => window.__prompted === true), "手機：按下按鈕會叫出 Chrome 的安裝視窗");
   // 網站預設不顯示擴充功能（EXTENSION_ENABLED: false）
   const navText = await ap.evaluate(() => [...document.querySelectorAll(".sidebar a[data-page]")].filter((a) => !a.hidden).map((a) => a.textContent.trim()).join("|"));
-  check(!/擴充功能|白名單|警報|一鍵開始設定/.test(navText) && /網址風險檢查/.test(navText) && /Gmail/.test(navText) && /防詐紀錄/.test(navText), "不顯示擴充功能：選單只剩網址檢查、Gmail、防詐紀錄等");
-  check(await ap.isHidden("#topStatus") && await ap.locator('.stat[href="#/extension"]').isHidden() && await ap.locator('.stat[href="#/alerts"]').isHidden(), "不顯示擴充功能：首頁沒有擴充功能、警報、白名單的卡片");
+  check(!/擴充功能|警報|一鍵開始設定/.test(navText) && /網址風險檢查/.test(navText) && /Gmail/.test(navText) && /防詐紀錄/.test(navText) && /網站白名單/.test(navText), "不顯示擴充功能：選單只剩網址檢查、Gmail、白名單、防詐紀錄等");
+  // 沒有擴充功能也能用白名單：加入真正網址 → 很像的假網址變高風險
+  await ap.goto(BASE + "#/whitelist");
+  await ap.waitForSelector("#wlBuiltin .chip");
+  check((await ap.textContent("#wlBuiltin")).includes("shopee.tw"), "白名單（無擴充功能）：顯示內建的真正網址");
+  await ap.fill("#wlSearch", "銀行");
+  check(!(await ap.textContent("#wlBuiltin")).includes("shopee.tw") && (await ap.textContent("#wlBuiltin")).includes("esunbank"), "白名單：內建清單可以搜尋");
+  await ap.fill("#wlInput", "https://myschool.edu.tw/home");
+  await ap.click("#wlForm button");
+  await ap.waitForFunction(() => document.getElementById("wlList").textContent.includes("myschool.edu.tw"));
+  check(await ap.evaluate(() => JSON.parse(localStorage.getItem("mmg.v1")).trusted.includes("myschool.edu.tw")), "白名單（無擴充功能）：存在網站的瀏覽器裡");
+  await ap.goto(BASE + "#/check");
+  await ap.fill("#checkUrl", "https://myschoo1.edu.tw/login");
+  await ap.click("#checkForm button");
+  await ap.waitForSelector("#checkResult .result");
+  const fakeRes = await ap.textContent("#checkResult");
+  check(fakeRes.includes("高風險") && fakeRes.includes("myschool.edu.tw") && fakeRes.includes("很像"), "白名單：網址很像但不一樣 → 判斷為高風險假冒");
+  await ap.screenshot({ path: path.join(SHOTS, "lookalike.png"), fullPage: true });
+  await ap.fill("#checkUrl", "https://myschool.edu.tw/login");
+  await ap.click("#checkForm button");
+  await ap.waitForFunction(() => /個人白名單/.test(document.getElementById("checkResult").textContent));
+  check(true, "白名單：真正的網址顯示「在你的個人白名單裡」");
+  await ap.goto(BASE + "#/whitelist");
+  await ap.waitForSelector("#wlList [data-remove]");
+  await ap.click("#wlList [data-remove]");
+  await ap.click("#askOk");
+  await ap.waitForFunction(() => !document.getElementById("wlList").textContent.includes("myschool"));
+  check(true, "白名單（無擴充功能）：可以移除");
+  await ap.goto(BASE + "#/dashboard");
+  check(await ap.isHidden("#topStatus") && await ap.locator('.stat[href="#/extension"]').isHidden() && await ap.locator('.stat[href="#/alerts"]').isHidden(), "不顯示擴充功能：首頁沒有擴充功能、警報的卡片");
   await ap.goto(BASE + "#/extension");
   await ap.waitForTimeout(300);
   check(ap.url().endsWith("#/dashboard") && await ap.isVisible("#page-dashboard"), "不顯示擴充功能：直接打擴充功能頁的網址會回到首頁");

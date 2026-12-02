@@ -20,7 +20,7 @@
     const s = await getSettings();
     if (!s.consent || !s.enabled) return;
     if (ScamGuardRisk.isTrusted(HOST, s.trusted)) return;
-    const result = ScamGuardRisk.assess(location.href);
+    const result = ScamGuardRisk.assess(location.href, { trusted: s.trusted });
     // 「只在可疑時提醒」模式：低風險就不打擾
     if (s.mode === "risky" && result.level === "low") return;
     shownThisPage = true;

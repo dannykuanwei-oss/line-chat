@@ -13,7 +13,7 @@ async function render() {
   const site = $("site");
   if (tab && /^https?:/.test(tab.url || "")) {
     const host = new URL(tab.url).hostname;
-    const r = ScamGuardRisk.assess(tab.url);
+    const r = ScamGuardRisk.assess(tab.url, { trusted: s.trusted });
     const trusted = ScamGuardRisk.isTrusted(host, s.trusted);
     site.className = "site " + LABEL[r.level][1];
     site.innerHTML = "";

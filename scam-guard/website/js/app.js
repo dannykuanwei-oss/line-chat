@@ -153,7 +153,7 @@
 
   // ---------- 路由 ----------
   const EXT_ON = MMG_CONFIG.EXTENSION_ENABLED !== false;
-  const EXT_PAGES = ["setup", "extension", "whitelist", "alerts"];
+  const EXT_PAGES = ["setup", "extension", "alerts"];
   const PAGES = ["setup", "dashboard", "check", "gmail", "extension", "whitelist", "alerts", "records", "settings"].filter((p) => EXT_ON || !EXT_PAGES.includes(p));
   // 關閉擴充功能時：把相關頁面、選單和按鈕都藏起來
   if (!EXT_ON) {
@@ -198,7 +198,7 @@
     const [txt, cls] = STATE_TEXT[s.state] || ["未知", "pill-muted"];
     const tp = $("topStatus"); tp.textContent = txt; tp.className = "pill " + cls;
     updateSetupBadge();
-    if (s.state !== "checking") { updateAlertBadge(); renderers[current] && renderers[current](); }
+    if (s.state !== "checking") { updateAlertBadge(); if (Ext.canTalk()) getTrustedSafe(); renderers[current] && renderers[current](); }
   });
 
   GmailApi.onChange(() => { renderers[current] && renderers[current](); });
@@ -258,7 +258,7 @@
       ...r.passed.map((t) => `<li class="good">${esc(t)}</li>`),
     ].join("");
     const actions = [];
-    if (r.host && Ext.canTalk() && !extra.trusted && r.level !== "high") actions.push(`<button class="btn btn-small btn-ghost" data-act="trust" data-host="${esc(r.host)}" data-level="${esc(r.level)}">把 ${esc(r.host)} 加入白名單</button>`);
+    if (r.host && !extra.trusted && r.level !== "high") actions.push(`<button class="btn btn-small btn-ghost" data-act="trust" data-host="${esc(r.host)}" data-level="${esc(r.level)}">把 ${esc(r.host)} 加入白名單</button>`);
     if (extra.copy !== false) actions.push(`<button class="btn btn-small btn-ghost" data-act="copy">複製檢查結果</button>`);
     return `<div class="result" data-summary="${esc(`【防詐守門員】${displayUrl}\n結果：${LEVEL[r.level].label}\n${r.reasons.map((x) => "✖ " + x).join("\n")}${r.reasons.length ? "\n" : ""}${r.passed.map((x) => "✔ " + x).join("\n")}`)}">
       <div class="result-head ${esc(r.level)}">${LEVEL[r.level].head}</div>
@@ -273,9 +273,33 @@
 
   async function trustHost(host, level) {
     if (level === "high" && !(await ask(`${host} 被判斷為「高風險」。\n加入白名單後，在這個網站輸入密碼時就不會再提醒你。\n\n確定要信任它嗎？`, "仍然信任"))) return false;
-    try { await Ext.send({ type: "addTrusted", host }); toast(`已將 ${host} 加入白名單`); return true; }
+    try { await addTrusted(host); toast(`已將 ${host} 加入白名單`); return true; }
     catch (e) { toast(errText(e)); return false; }
   }
+
+  // ---------- 白名單：有連上擴充功能就存在擴充功能，沒有就存在網站（localStorage） ----------
+  const extWl = () => EXT_ON && Ext.canTalk();
+  async function getTrusted() {
+    let list = Store.trusted();
+    if (extWl()) {
+      const fromExt = (await Ext.send({ type: "getTrusted" })).trusted;
+      // 之前存在網站的，搬進擴充功能，兩邊用同一份
+      for (const h of list.filter((x) => !fromExt.includes(x))) { try { await Ext.send({ type: "addTrusted", host: h }); fromExt.push(h); Store.removeTrusted(h); } catch {} }
+      list = fromExt;
+    }
+    R.setTrusted(list);
+    return list;
+  }
+  async function addTrusted(host) {
+    if (extWl()) await Ext.send({ type: "addTrusted", host }); else Store.addTrusted(host);
+    return getTrusted();
+  }
+  async function removeTrusted(host) {
+    if (extWl()) await Ext.send({ type: "removeTrusted", host });
+    Store.removeTrusted(host);
+    return getTrusted();
+  }
+  R.setTrusted(Store.trusted());
 
   document.addEventListener("click", async (e) => {
     const b = e.target.closest("[data-act]");
@@ -291,8 +315,7 @@
   });
 
   async function getTrustedSafe() {
-    if (!Ext.canTalk()) return null;
-    try { return (await Ext.send({ type: "getTrusted" })).trusted; } catch { return null; }
+    try { return await getTrusted(); } catch { return null; }
   }
 
   // ---------- 0. 一鍵開始設定 ----------
@@ -388,21 +411,22 @@
     if (s.state === "error") todo.push(`擴充功能連線失敗 → <a href="#/extension">查看原因</a>`);
 
     if (Ext.canTalk()) {
-      const [alerts, trusted] = await Promise.all([fetchAlerts(), getTrustedSafe()]);
+      const alerts = await fetchAlerts();
       if (current !== "dashboard") return;
       const unread = unreadCount(alerts);
       const unreadHigh = (alerts || []).filter((a) => (!Store.alertsSeenAt || a.time > Store.alertsSeenAt) && a.level === "high").length;
       $("dAlerts").textContent = alerts ? unread : "—";
       $("dAlerts").className = "stat-value " + (unreadHigh ? "v-bad" : unread ? "v-warn" : "v-ok");
       $("dAlertsSub").textContent = alerts ? `共 ${alerts.length} 筆，${unreadHigh} 筆高風險未讀` : "讀取失敗";
-      $("dTrusted").textContent = trusted ? trusted.length : "—";
-      $("dTrustedSub").textContent = trusted ? "個信任的網站" : "讀取失敗";
       if (unreadHigh) todo.unshift(`有 <b>${unreadHigh}</b> 筆高風險警報還沒看 → <a href="#/alerts">查看</a>`);
     } else {
       $("dAlerts").textContent = "—"; $("dAlerts").className = "stat-value";
       $("dAlertsSub").textContent = "需要連接擴充功能";
-      $("dTrusted").textContent = "—"; $("dTrustedSub").textContent = "需要連接擴充功能";
     }
+    const trusted = await getTrustedSafe();
+    if (current !== "dashboard") return;
+    $("dTrusted").textContent = trusted ? trusted.length : "—";
+    $("dTrustedSub").textContent = trusted ? `個自己的＋${R.OFFICIAL.length} 個內建真正網址` : "讀取失敗";
     $("dTodo").hidden = !todo.length;
     $("dTodoList").innerHTML = todo.map((t) => `<li>${t}</li>`).join("");
   };
@@ -435,12 +459,10 @@
       info.push("你輸入的網址沒有寫 http:// 或 https://，以 https:// 開頭來判斷");
     }
     if (/\s/.test(url)) { err.textContent = "網址中不應該有空白，請確認是否只貼上一個網址。"; err.hidden = false; return; }
+    const trusted = await getTrustedSafe();
     const r = R.assess(url);
     if (!r.host && r.level === "medium") { err.textContent = "這看起來不是網址，請再確認一次。"; err.hidden = false; return; }
-    const trusted = await getTrustedSafe();
     const isTrusted = !!(trusted && r.host && R.isTrusted(r.host, trusted));
-    if (isTrusted) info.push(`你已經把 ${r.host} 加入白名單（白名單不會改變這裡的判斷結果）`);
-    if (EXT_ON && !Ext.canTalk()) info.push("提示：安裝擴充功能後，可以直接把信任的網站加入白名單");
     $("checkResult").innerHTML = resultCard(url, r, { info, trusted: isTrusted });
     Store.addRecord({ type: "url", url: Store.safeUrl(url), host: r.host, level: r.level, reasons: r.reasons, passed: r.passed });
     updateAlertBadge();
@@ -607,41 +629,51 @@
 
   // ---------- 5. 個人白名單 ----------
   renderers.whitelist = async () => {
-    const blocked = needExt("wlNeedExt", "白名單");
-    $("wlBody").hidden = blocked;
-    if (blocked) return;
     const list = $("wlList");
+    $("wlWhere").textContent = extWl()
+      ? "你的白名單存在擴充功能裡（只在這台電腦），網站和擴充功能用同一份。"
+      : "你的白名單存在這個瀏覽器裡（只在這台裝置），不會上傳。";
     let trusted;
-    try { trusted = (await Ext.send({ type: "getTrusted" })).trusted; }
+    try { trusted = await getTrusted(); }
     catch (e) { list.innerHTML = `<li class="empty">${esc(errText(e))}</li>`; return; }
     $("wlCount").textContent = `（${trusted.length}）`;
     list.innerHTML = trusted.length ? trusted.slice().sort().map((h) => {
-      const r = R.assess("https://" + h);
+      const r = R.assess("https://" + h, { trusted: [] });
       return `<li class="item"><div class="item-main"><div class="item-title">${esc(h)}</div>
         <div class="item-meta">${pill(r.level)} ${esc(r.reasons[0] || r.passed.find((p) => p.includes("官方")) || "包含所有子網域")}</div></div>
         <div class="item-actions"><button class="btn btn-small btn-danger" data-remove="${esc(h)}">移除</button></div></li>`;
-    }).join("") : `<li class="empty">白名單是空的。在擴充功能的提醒視窗按「信任」，或在上面輸入網域加入。</li>`;
+    }).join("") : `<li class="empty">還沒有加入自己的網址。上面輸入真正的網址，例如學校網站。</li>`;
+    renderBuiltin();
   };
+  function renderBuiltin() {
+    const q = $("wlSearch").value.trim().toLowerCase();
+    const all = R.OFFICIAL;
+    const shown = all.filter((o) => !q || o.domain.includes(q) || o.name.toLowerCase().includes(q));
+    $("wlBuiltinCount").textContent = `（${all.length}）`;
+    $("wlBuiltin").innerHTML = shown.length ? shown.map((o) => `<li class="chip"><b>${esc(o.name)}</b> ${esc(o.domain)}</li>`).join("")
+      : `<li class="empty">找不到「${esc(q)}」</li>`;
+  }
+  $("wlSearch").addEventListener("input", renderBuiltin);
   $("wlInput").addEventListener("input", () => {
     const h = R.normalizeHost($("wlInput").value);
     const p = $("wlPreview");
     if (!h) { p.innerHTML = ""; return; }
-    const r = R.assess("https://" + h);
+    const r = R.assess("https://" + h, { trusted: [] });
     p.innerHTML = `<p class="small">將加入：<b>${esc(h)}</b> ${pill(r.level)} ${r.reasons.length ? "— " + esc(r.reasons.join("；")) : ""}</p>`;
   });
   $("wlForm").addEventListener("submit", async (e) => {
     e.preventDefault();
     const err = $("wlErr"); err.hidden = true;
     const h = R.normalizeHost($("wlInput").value);
-    if (!h) { err.textContent = "請輸入正確的網域，例如 line.me 或 www.cathaybk.com.tw"; err.hidden = false; return; }
-    if (await trustHost(h, R.assess("https://" + h).level)) { $("wlInput").value = ""; $("wlPreview").innerHTML = ""; renderers.whitelist(); }
+    if (!h) { err.textContent = "請輸入正確的網域，例如 line.me 或 myschool.edu.tw"; err.hidden = false; return; }
+    if (await trustHost(h, R.assess("https://" + h, { trusted: [] }).level)) { $("wlInput").value = ""; $("wlPreview").innerHTML = ""; renderers.whitelist(); }
   });
   $("wlList").addEventListener("click", async (e) => {
     const b = e.target.closest("[data-remove]");
     if (!b) return;
     const h = b.dataset.remove;
-    if (!(await ask(`要把 ${h} 從白名單移除嗎？\n移除後，在這個網站輸入密碼時會再次提醒你。`, "移除"))) return;
-    try { await Ext.send({ type: "removeTrusted", host: h }); toast(`已移除 ${h}`); renderers.whitelist(); } catch (err) { toast(errText(err)); }
+    if (!(await ask(`要把 ${h} 從白名單移除嗎？`, "移除"))) return;
+    try { await removeTrusted(h); toast(`已移除 ${h}`); renderers.whitelist(); } catch (err) { toast(errText(err)); }
   });
   $("wlRefresh").addEventListener("click", () => renderers.whitelist().then(() => toast("已重新整理")));
 

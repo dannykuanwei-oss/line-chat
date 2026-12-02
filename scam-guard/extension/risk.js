@@ -29,6 +29,87 @@
     binance: ["Binance", "binance.com"],
   };
 
+  // 內建「真正網址白名單」：除了上面的品牌，再加上常用的台灣政府、銀行、購物網站。
+  // 網址如果和這些「很像但不一樣」，就判斷為假冒。
+  const EXTRA_OFFICIAL = [
+    ["165 反詐騙", "165.npa.gov.tw"], ["財政部電子申報繳稅", "etax.nat.gov.tw"], ["監理服務網", "mvdis.gov.tw"],
+    ["健保署", "nhi.gov.tw"], ["勞保局", "bli.gov.tw"], ["台灣銀行", "bot.com.tw"], ["第一銀行", "firstbank.com.tw"],
+    ["合作金庫", "tcb-bank.com.tw"], ["兆豐銀行", "megabank.com.tw"], ["華南銀行", "hncb.com.tw"], ["彰化銀行", "bankchb.com"],
+    ["永豐銀行", "sinopac.com"], ["LINE Pay", "linepay.com.tw"], ["街口支付", "jkopay.com"], ["露天拍賣", "ruten.com.tw"],
+    ["Yahoo", "yahoo.com"], ["Yahoo 奇摩", "yahoo.com.tw"], ["博客來", "books.com.tw"], ["中華電信", "cht.com.tw"],
+    ["台灣大哥大", "taiwanmobile.com"], ["遠傳", "fetnet.net"], ["Discord", "discord.com"], ["Roblox", "roblox.com"],
+    ["Minecraft", "minecraft.net"], ["X（Twitter）", "x.com"], ["TikTok", "tiktok.com"], ["Google API", "googleapis.com"],
+  ];
+  const OFFICIAL = (() => {
+    const seen = new Set(), out = [];
+    for (const [name, ...domains] of Object.values(BRANDS).concat(EXTRA_OFFICIAL)) {
+      for (const domain of domains) if (!seen.has(domain)) { seen.add(domain); out.push({ name, domain }); }
+    }
+    return out;
+  })();
+
+  // 使用者自己加的白名單（網站或擴充功能載入後設定）
+  let userTrusted = [];
+  function setTrusted(list) { userTrusted = Array.isArray(list) ? list.slice() : []; }
+
+  // 取出網域的「主要名稱」：www.shopee.tw → shopee；ctbcbank.com → ctbcbank；165.npa.gov.tw → npa
+  const SECOND_LEVEL = ["com", "net", "org", "gov", "edu", "co", "ne", "or", "go", "ac", "idv", "game", "club", "ebiz"];
+  function mainLabel(host) {
+    const l = host.split(".");
+    if (l.length >= 3 && SECOND_LEVEL.includes(l[l.length - 2]) && l[l.length - 1].length === 2) return l[l.length - 3];
+    return l.length >= 2 ? l[l.length - 2] : l[0];
+  }
+
+  // 兩個字差幾個字母（多一個、少一個、換一個、兩個字母對調都算 1）
+  function editDistance(a, b) {
+    if (Math.abs(a.length - b.length) > 2) return 9;
+    const d = [];
+    for (let i = 0; i <= a.length; i++) { d[i] = [i]; }
+    for (let j = 0; j <= b.length; j++) d[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        d[i][j] = Math.min(d[i - 1][j] + 1, d[i][j - 1] + 1, d[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+        if (i > 1 && j > 1 && a[i - 1] === b[j - 2] && a[i - 2] === b[j - 1]) d[i][j] = Math.min(d[i][j], d[i - 2][j - 2] + 1);
+      }
+    }
+    return d[a.length][b.length];
+  }
+
+  // 詐騙常在真名前後加的字：shopee-tw、line-login、myctbcbank
+  const AFFIX = ["tw", "taiwan", "login", "signin", "secure", "verify", "service", "support", "help", "app", "online", "official", "account", "my", "web", "www", "pay", "bank", "vip", "cs", "kefu", "center", "update", "safe", "auth", "member", "event", "gift"];
+  // 短名字（line）只接受清單裡的字，避免 online.com 被誤判；長名字也接受 1～2 個字母
+  function isAffix(rest, realLen) {
+    const parts = rest.split(/[-0-9]+/).filter(Boolean);
+    return parts.every((p) => AFFIX.includes(p) || (realLen >= 6 && p.length <= 2));
+  }
+
+  // 找出 host 是在模仿白名單裡的哪個真正網址；沒有回傳 null
+  function findLookalike(host, list) {
+    const mine = mainLabel(host), mineFixed = deHomoglyph(mine);
+    if (list.some(({ domain }) => endsWithDomain(host, domain))) return null; // 就是真的
+    for (const { name, domain, user } of list) {
+      const real = mainLabel(domain);
+      if (real.length < 4 || /^\d+$/.test(real)) continue;
+      let how = null;
+      if (host.startsWith(domain + ".") || host.includes("." + domain + ".") || host.includes(domain.replace(/\./g, "-"))) how = "prefix";
+      else if (mine === real) how = "tld";
+      else if (mineFixed === real) how = "homoglyph";
+      else if (real.length >= 6 && editDistance(mine, real) === 1) how = "typo";
+      else if (real.length >= 10 && editDistance(mine, real) === 2) how = "typo";
+      else if (real.length >= 4 && mine !== real && mine.includes(real) && isAffix(mine.replace(real, "-"), real.length)) how = "affix";
+      if (how) return { name, domain, how, user: !!user };
+    }
+    return null;
+  }
+
+  const LOOKALIKE_TEXT = {
+    prefix: "把真正的網址放在前面騙你，真正會連到的是後面的網域",
+    tld: "名字一樣但結尾不一樣",
+    homoglyph: "用相似的字（例如 0 和 o、1 和 l、rn 和 m）假冒",
+    typo: "只差一兩個字母，是故意拼錯的假網址",
+    affix: "在真正的名字前後多加了字",
+  };
+
   const SHORTENERS = ["bit.ly", "tinyurl.com", "reurl.cc", "ppt.cc", "pse.is", "lihi.cc", "lihi1.com", "lihi2.cc", "lihi3.cc", "t.co", "goo.gl", "is.gd", "cutt.ly", "rebrand.ly", "s.id", "shorturl.at", "ow.ly", "t.ly", "rb.gy", "tiny.cc"];
   const RISKY_TLDS = ["xyz", "top", "icu", "cyou", "buzz", "click", "link", "rest", "monster", "sbs", "cfd", "zip", "mov", "tk", "ml", "ga", "cf", "gq", "shop", "online", "site", "live", "vip", "win", "bond", "lol"];
   const RISKY_WORDS = ["login", "verify", "secure", "account", "update", "signin", "wallet", "unlock", "confirm", "support", "service", "refund", "auth", "billing"];
@@ -67,7 +148,8 @@
   }
 
   // 回傳 { level, score, host, reasons: [...可疑], passed: [...通過的檢查] }
-  function assess(urlString) {
+  function assess(urlString, opts = {}) {
+    const trusted = opts.trusted || userTrusted;
     const reasons = [];
     const passed = [];
     let score = 0;
@@ -123,8 +205,16 @@
       if (brandRe(brand).test(host)) { impersonated = { name, domain: domains[0], how: "name" }; }
       else if (brandRe(brand).test(deHomoglyph(host))) { impersonated = impersonated || { name, domain: domains[0], how: "lookalike" }; }
     }
+    const inUserList = isTrusted(host, trusted);
+    const look = official || inUserList ? null
+      : findLookalike(host, OFFICIAL.concat(trusted.map((d) => ({ name: d, domain: d, user: true }))));
     if (official) {
-      passed.push(`這是「${official}」的官方網域`);
+      passed.push(`這是「${official}」的官方網域（在內建的真正網址白名單裡）`);
+    } else if (inUserList) {
+      passed.push("這個網站在你的個人白名單裡");
+    } else if (look) {
+      score += 5;
+      reasons.push(`網址和白名單裡的真正網址「${look.domain}」${look.user ? "" : `（${look.name}）`}很像，但不一樣：${LOOKALIKE_TEXT[look.how]}。這很可能是假冒的網站，不要輸入密碼！`);
     } else if (impersonated) {
       score += 4;
       reasons.push(impersonated.how === "name"
@@ -145,5 +235,5 @@
     return { level, score, host, reasons, passed };
   }
 
-  global.ScamGuardRisk = { assess, isTrusted, endsWithDomain, normalizeHost, SHORTENERS };
+  global.ScamGuardRisk = { assess, isTrusted, endsWithDomain, normalizeHost, setTrusted, findLookalike, mainLabel, editDistance, OFFICIAL, SHORTENERS };
 })(typeof globalThis !== "undefined" ? globalThis : self);
