@@ -19,18 +19,18 @@
   <header class="topbar">
     <button id="menuBtn" class="icon-btn" aria-label="開啟選單" aria-expanded="false" aria-controls="sidebar">☰</button>
     <a href="#/dashboard" class="brand"><img src="icon128.png" alt="" width="28" height="28"><span>密碼守門員</span></a>
-    <span id="topStatus" class="pill pill-muted">偵測中…</span>
+    <span id="topStatus" class="pill pill-muted" data-ext>偵測中…</span>
   </header>
 
   <nav id="sidebar" class="sidebar" aria-label="主選單">
     <a href="#/dashboard" class="brand side-brand"><img src="icon128.png" alt="" width="32" height="32"><span>密碼守門員</span></a>
-    <a href="#/setup" data-page="setup" class="nav-setup"><span class="ni">🚀</span>一鍵開始設定<span id="navSetupBadge" class="badge badge-soft" hidden></span></a>
+    <a href="#/setup" data-page="setup" class="nav-setup" data-ext><span class="ni">🚀</span>一鍵開始設定<span id="navSetupBadge" class="badge badge-soft" hidden></span></a>
     <a href="#/dashboard" data-page="dashboard"><span class="ni">🏠</span>安全總部</a>
     <a href="#/check" data-page="check"><span class="ni">🔍</span>網址風險檢查</a>
     <a href="#/gmail" data-page="gmail"><span class="ni">✉️</span>Gmail 連結掃描</a>
-    <a href="#/extension" data-page="extension"><span class="ni">🧩</span>擴充功能連線</a>
-    <a href="#/whitelist" data-page="whitelist"><span class="ni">✅</span>個人白名單</a>
-    <a href="#/alerts" data-page="alerts"><span class="ni">🚨</span>安全警報中心<span id="navAlertBadge" class="badge" hidden></span></a>
+    <a href="#/extension" data-page="extension" data-ext><span class="ni">🧩</span>擴充功能連線</a>
+    <a href="#/whitelist" data-page="whitelist" data-ext><span class="ni">✅</span>個人白名單</a>
+    <a href="#/alerts" data-page="alerts" data-ext><span class="ni">🚨</span>安全警報中心<span id="navAlertBadge" class="badge" hidden></span></a>
     <a href="#/records" data-page="records"><span class="ni">📒</span>防詐紀錄</a>
     <a href="#/settings" data-page="settings"><span class="ni">⚙️</span>安全設定</a>
     <div class="side-foot">有疑慮請撥 <b>165</b> 反詐騙專線</div>
@@ -87,9 +87,9 @@
       <p class="sub">你的防詐狀態一覽。所有數字都是真實資料，沒有資料就顯示「—」。</p>
       <div id="dInstall" class="card install-card" hidden></div>
       <div class="stats">
-        <a class="stat" href="#/extension"><div class="stat-label">擴充功能</div><div id="dExt" class="stat-value">—</div><div id="dExtSub" class="stat-sub"></div></a>
-        <a class="stat" href="#/alerts"><div class="stat-label">未讀警報</div><div id="dAlerts" class="stat-value">—</div><div id="dAlertsSub" class="stat-sub"></div></a>
-        <a class="stat" href="#/whitelist"><div class="stat-label">白名單網站</div><div id="dTrusted" class="stat-value">—</div><div id="dTrustedSub" class="stat-sub"></div></a>
+        <a class="stat" href="#/extension" data-ext><div class="stat-label">擴充功能</div><div id="dExt" class="stat-value">—</div><div id="dExtSub" class="stat-sub"></div></a>
+        <a class="stat" href="#/alerts" data-ext><div class="stat-label">未讀警報</div><div id="dAlerts" class="stat-value">—</div><div id="dAlertsSub" class="stat-sub"></div></a>
+        <a class="stat" href="#/whitelist" data-ext><div class="stat-label">白名單網站</div><div id="dTrusted" class="stat-value">—</div><div id="dTrustedSub" class="stat-sub"></div></a>
         <a class="stat" href="#/records"><div class="stat-label">今日檢查</div><div id="dToday" class="stat-value">0</div><div id="dTodaySub" class="stat-sub"></div></a>
         <a class="stat" href="#/gmail"><div class="stat-label">Gmail</div><div id="dGmail" class="stat-value stat-small">—</div><div id="dGmailSub" class="stat-sub"></div></a>
       </div>
@@ -302,7 +302,7 @@
     <section id="page-settings" class="page" hidden>
       <h1>安全設定</h1>
 
-      <div class="card">
+      <div class="card" data-ext>
         <h2>擴充功能設定</h2>
         <div id="setNeedExt"></div>
         <div id="setExt" hidden>
@@ -317,16 +317,16 @@
       <div class="card">
         <h2>本網站設定</h2>
         <label class="setting"><span><b>保存防詐紀錄</b><small>記錄你在本網站做過的網址檢查和 Gmail 掃描結果</small></span><input type="checkbox" id="setKeepRecords"></label>
-        <div class="setting"><span><b>清除本網站的所有資料</b><small>防詐紀錄、已讀狀態和設定（不影響擴充功能的白名單）</small></span><button id="setWipe" class="btn btn-small btn-danger">清除</button></div>
+        <div class="setting"><span><b>清除本網站的所有資料</b><small>防詐紀錄和網站設定</small></span><button id="setWipe" class="btn btn-small btn-danger">清除</button></div>
       </div>
 
       <div class="card">
         <h2>隱私承諾</h2>
         <ul class="plain">
-          <li>🔒 不保存、不傳送任何密碼。擴充功能只偵測「點進密碼欄位」這個動作，不讀取你打的字。</li>
+          <li>🔒 不保存、不傳送任何密碼。</li>
           <li>✉️ 不保存 Gmail 郵件正文，只在瀏覽器記憶體中分析。</li>
           <li>🖥️ 本網站沒有後端伺服器，所有資料都留在你的電腦上。</li>
-          <li>🧩 擴充功能只接受本網站（<span id="siteOrigin"></span>）的訊息，其他網站無法讀取你的白名單和警報。</li>
+          <li data-ext>🧩 擴充功能只接受本網站（<span id="siteOrigin"></span>）的訊息，其他網站無法讀取你的白名單和警報。</li>
         </ul>
       </div>
     </section>

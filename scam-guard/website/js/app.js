@@ -152,7 +152,14 @@
   }
 
   // ---------- 路由 ----------
-  const PAGES = ["setup", "dashboard", "check", "gmail", "extension", "whitelist", "alerts", "records", "settings"];
+  const EXT_ON = MMG_CONFIG.EXTENSION_ENABLED !== false;
+  const EXT_PAGES = ["setup", "extension", "whitelist", "alerts"];
+  const PAGES = ["setup", "dashboard", "check", "gmail", "extension", "whitelist", "alerts", "records", "settings"].filter((p) => EXT_ON || !EXT_PAGES.includes(p));
+  // 關閉擴充功能時：把相關頁面、選單和按鈕都藏起來
+  if (!EXT_ON) {
+    document.querySelectorAll("[data-ext]").forEach((el) => { el.hidden = true; });
+    EXT_PAGES.forEach((p) => { $("page-" + p).hidden = true; });
+  }
   const renderers = {};
   let current = null;
 
@@ -161,6 +168,7 @@
     const page = PAGES.includes(name) ? name : "dashboard";
     current = page;
     PAGES.forEach((p) => { $("page-" + p).hidden = p !== page; });
+    if (!EXT_ON && EXT_PAGES.includes(name)) history.replaceState(null, "", "#/dashboard");
     document.querySelectorAll(".sidebar a[data-page]").forEach((a) => {
       a.classList.toggle("active", a.dataset.page === page);
       if (a.dataset.page === page) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
@@ -356,8 +364,8 @@
     ext.className = "stat-value stat-small " + (s.state === "ready" ? "v-ok" : s.state === "error" ? "v-bad" : s.state === "checking" ? "" : "v-warn");
     $("dExtSub").textContent = s.version ? `版本 ${s.version}` : (s.state === "mobile" ? "手機不支援擴充功能" : "");
 
-    $("dDownload").hidden = setupDone() || isPhone;
-    $("dSetup").hidden = setupDone() || ["checking", "mobile", "unsupported"].includes(s.state);
+    $("dDownload").hidden = !EXT_ON || setupDone() || isPhone;
+    $("dSetup").hidden = !EXT_ON || setupDone() || ["checking", "mobile", "unsupported"].includes(s.state);
     $("dGmail").textContent = !GmailApi.configured() ? "手動掃描可用" : GmailApi.connected() ? "已連結" : "尚未連接";
     $("dGmail").className = "stat-value stat-small " + (GmailApi.connected() ? "v-ok" : "");
     $("dGmailSub").textContent = !GmailApi.configured() ? "帳號連線：網站尚未設定 Google 登入" : GmailApi.connected() ? GmailApi.email : "按這裡連結 Gmail 帳號";
@@ -432,7 +440,7 @@
     const trusted = await getTrustedSafe();
     const isTrusted = !!(trusted && r.host && R.isTrusted(r.host, trusted));
     if (isTrusted) info.push(`你已經把 ${r.host} 加入白名單（白名單不會改變這裡的判斷結果）`);
-    if (!Ext.canTalk()) info.push("提示：安裝擴充功能後，可以直接把信任的網站加入白名單");
+    if (EXT_ON && !Ext.canTalk()) info.push("提示：安裝擴充功能後，可以直接把信任的網站加入白名單");
     $("checkResult").innerHTML = resultCard(url, r, { info, trusted: isTrusted });
     Store.addRecord({ type: "url", url: Store.safeUrl(url), host: r.host, level: r.level, reasons: r.reasons, passed: r.passed });
     updateAlertBadge();
@@ -762,5 +770,5 @@
   // ---------- 啟動 ----------
   renderInstall();
   route();
-  Ext.connect();
+  if (EXT_ON) Ext.connect();
 })();

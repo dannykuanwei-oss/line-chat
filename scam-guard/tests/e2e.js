@@ -50,6 +50,9 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
     p.on("dialog", (d) => d.accept());
   });
 
+  // 這個瀏覽器測的是「有擴充功能」的完整版：把網站設定的 EXTENSION_ENABLED 打開
+  const extOnConfig = () => fs.readFileSync(path.join(SITE, "js/config.js"), "utf8").replace("EXTENSION_ENABLED: false", "EXTENSION_ENABLED: true");
+  await ctx.route("**/js/config.js", (r) => r.fulfill({ contentType: "text/javascript", body: extOnConfig() }));
   let [sw] = ctx.serviceWorkers();
   if (!sw) sw = await ctx.waitForEvent("serviceworker");
   const extId = sw.url().split("/")[2];
@@ -185,7 +188,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   const gp = await ctx.newPage();
   await gp.setViewportSize({ width: 1280, height: 860 });
   // 網站有 Service Worker，要在整個瀏覽器層級攔截才攔得到
-  const fakeConfig = (r) => r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(path.join(SITE, "js/config.js"), "utf8").replace('GOOGLE_CLIENT_ID: ""', 'GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com"') });
+  const fakeConfig = (r) => r.fulfill({ contentType: "text/javascript", body: extOnConfig().replace('GOOGLE_CLIENT_ID: ""', 'GOOGLE_CLIENT_ID: "test-client.apps.googleusercontent.com"') });
   await ctx.route("**/js/config.js", fakeConfig);
   await gp.route("https://accounts.google.com/gsi/client", (r) => r.fulfill({ contentType: "text/javascript", body: FAKE_GIS }));
   await gp.route("https://gmail.googleapis.com/**", (r) => {
@@ -417,8 +420,21 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await ap.screenshot({ path: path.join(SHOTS, "android-install.png") });
   await ap.click("#dInstall [data-install]");
   check(await ap.evaluate(() => window.__prompted === true), "手機：按下按鈕會叫出 Chrome 的安裝視窗");
-  await ap.goto(BASE + "#/setup");
-  check((await ap.textContent("#stepInstallText")).includes("手機的瀏覽器不支援擴充功能"), "手機：設定精靈清楚說明擴充功能只能在電腦用");
+  // 網站預設不顯示擴充功能（EXTENSION_ENABLED: false）
+  const navText = await ap.evaluate(() => [...document.querySelectorAll(".sidebar a[data-page]")].filter((a) => !a.hidden).map((a) => a.textContent.trim()).join("|"));
+  check(!/擴充功能|白名單|警報|一鍵開始設定/.test(navText) && /網址風險檢查/.test(navText) && /Gmail/.test(navText) && /防詐紀錄/.test(navText), "不顯示擴充功能：選單只剩網址檢查、Gmail、防詐紀錄等");
+  check(await ap.isHidden("#topStatus") && await ap.locator('.stat[href="#/extension"]').isHidden() && await ap.locator('.stat[href="#/alerts"]').isHidden(), "不顯示擴充功能：首頁沒有擴充功能、警報、白名單的卡片");
+  await ap.goto(BASE + "#/extension");
+  await ap.waitForTimeout(300);
+  check(ap.url().endsWith("#/dashboard") && await ap.isVisible("#page-dashboard"), "不顯示擴充功能：直接打擴充功能頁的網址會回到首頁");
+  await ap.goto(BASE + "#/settings");
+  check(!(await ap.locator("#page-settings").innerText()).includes("擴充功能"), "不顯示擴充功能：設定頁沒有擴充功能選項");
+  await ap.goto(BASE + "#/check");
+  await ap.fill("#checkUrl", "example.com"); await ap.click("#checkForm button");
+  await ap.waitForSelector("#checkResult .result");
+  check(!(await ap.textContent("#checkResult")).includes("擴充功能"), "不顯示擴充功能：檢查結果不會提到擴充功能");
+  await ap.goto(BASE + "#/dashboard");
+  await ap.screenshot({ path: path.join(SHOTS, "no-extension.png") });
   await ap.reload(); await ap.waitForTimeout(300);
   await android.setOffline(true);
   await ap.reload();
