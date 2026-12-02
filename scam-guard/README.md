@@ -1,4 +1,4 @@
-# 《密碼守門員》🛡️
+# 《防詐守門員》🛡️
 
 繁體中文防詐安全網站 + Chrome 擴充功能。網站：https://voluble-kelpie-0dd6f6.netlify.app
 
@@ -77,10 +77,10 @@ node scam-guard/tests/e2e.js             # 端對端（需要 Playwright + Chrom
 
 ## 設定 Gmail 連線（Google OAuth 用戶端 ID）
 
-1. 到 https://console.cloud.google.com 建立一個專案（例如「密碼守門員」）。
+1. 到 https://console.cloud.google.com 建立一個專案（例如「防詐守門員」）。
 2. 左上選單 → **API 和服務 → 程式庫**，搜尋 **Gmail API** → 啟用。
 3. 左上選單 → **Google Auth Platform**（舊版叫「OAuth 同意畫面」）：
-   - 應用程式名稱填「密碼守門員」，填支援電子郵件，使用者類型選「**外部**」。
+   - 應用程式名稱填「防詐守門員」，填支援電子郵件，使用者類型選「**外部**」。
    - **資料存取**：新增範圍 `https://www.googleapis.com/auth/gmail.readonly`。
    - **目標對象**：在「測試使用者」加入要使用的 Gmail 帳號（測試階段最多 100 個）。
 4. **用戶端 → 建立用戶端**：類型選「**網頁應用程式**」，「已授權的 JavaScript 來源」填
@@ -120,5 +120,5 @@ node scam-guard/tests/e2e.js             # 端對端（需要 Playwright + Chrom
 - 不監聽按鍵、不讀取密碼欄位內容、不保存或傳送密碼。
 - 不保存 Gmail 郵件正文、主旨或存取權杖；Gmail 只要求唯讀權限，權杖只放在記憶體，關閉分頁就消失，也可以按「中斷連線」立即撤銷。
 - 網站沒有後端。唯一的對外連線是向 Google 讀取 Gmail（只用 GET），沒有任何上傳資料的程式碼（`check-config.js` 會檢查）。
-- 擴充功能只對《密碼守門員》網站本身有注入權限（`host_permissions`），用來在剛安裝時通知已開著的網站分頁。
+- 擴充功能只對《防詐守門員》網站本身有注入權限（`host_permissions`），用來在剛安裝時通知已開著的網站分頁。
 - 擴充功能在使用者於授權頁按同意之前不會運作，可隨時撤回。

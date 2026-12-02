@@ -1,6 +1,6 @@
 {
-  "name": "密碼守門員",
-  "short_name": "密碼守門員",
+  "name": "防詐守門員",
+  "short_name": "防詐守門員",
   "description": "防詐安全工具：網址風險檢查、郵件連結掃描、防詐紀錄。",
   "lang": "zh-Hant-TW",
   "start_url": "./#/dashboard",

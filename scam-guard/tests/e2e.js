@@ -117,7 +117,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await page.goto(BASE + "#/extension");
   await page.waitForSelector("#xTest");
   const statusText = await page.textContent("#extStatus");
-  check(statusText.includes(extId) && statusText.includes("2.1.0"), "連線狀態顯示擴充功能 ID 與版本");
+  check(statusText.includes(extId) && statusText.includes("2.1.1"), "連線狀態顯示擴充功能 ID 與版本");
   await page.click("#xTest");
   await page.waitForFunction(() => /連線正常/.test(document.getElementById("toast").textContent));
   check(true, "「測試連線」成功（chrome.runtime.sendMessage ↔ onMessageExternal）");

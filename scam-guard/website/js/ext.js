@@ -1,4 +1,4 @@
-// 與《密碼守門員》擴充功能連線
+// 與《防詐守門員》擴充功能連線
 // 流程：擴充功能的 site-bridge.js 會在本網站的 <html> 上寫入 data-mmg-ext-id，
 // 網站讀到 ID 後用 chrome.runtime.sendMessage(ID, 訊息) 溝通，
 // 擴充功能用 chrome.runtime.onMessageExternal 接收，並檢查來源是不是本網站。

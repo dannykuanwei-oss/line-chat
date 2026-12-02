@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# 《密碼守門員》建置：
+# 《防詐守門員》建置：
 # 1. 把共用的 risk.js 複製到網站
 # 2. 產生「正式版」擴充功能 zip（移除 localhost 測試來源），放到網站給人下載 / 上傳商店
 set -euo pipefail

@@ -1,4 +1,4 @@
-// 《密碼守門員》網站主程式
+// 《防詐守門員》網站主程式
 (() => {
   const R = window.ScamGuardRisk;
   const $ = (id) => document.getElementById(id);
@@ -129,7 +129,7 @@
     ["dInstall", "sInstall"].forEach((id) => {
       const box = $(id);
       if (!html) { box.hidden = true; return; }
-      box.innerHTML = `<h2>📱 把密碼守門員裝到${where}</h2>${html}`;
+      box.innerHTML = `<h2>📱 把防詐守門員裝到${where}</h2>${html}`;
       box.hidden = false;
     });
   }
@@ -175,7 +175,7 @@
     });
     closeMenu();
     const title = document.querySelector(`.sidebar a[data-page="${page}"]`).textContent.trim();
-    document.title = page === "dashboard" ? "密碼守門員" : `${title.replace(/^\S+\s*/, "") || title} - 密碼守門員`;
+    document.title = page === "dashboard" ? "防詐守門員" : `${title.replace(/^\S+\s*/, "") || title} - 防詐守門員`;
     renderers[page] && renderers[page]();
     window.scrollTo(0, 0);
   }
@@ -225,7 +225,7 @@
     let msg;
     if (s === "checking") msg = "正在偵測擴充功能…";
     else if (s === "mobile") msg = `手機和平板無法安裝擴充功能，${what}需要在電腦版 Chrome / Edge 上使用。`;
-    else if (s === "unsupported") msg = `${what}需要電腦版 Chrome 或 Edge，並安裝《密碼守門員》擴充功能。`;
+    else if (s === "unsupported") msg = `${what}需要電腦版 Chrome 或 Edge，並安裝《防詐守門員》擴充功能。`;
     else if (s === "outdated") msg = `擴充功能版本太舊，請先更新，才能使用${what}。`;
     else msg = `<b>尚未連接擴充功能。</b>${what}存在擴充功能裡，請先安裝並連線。`;
     box.innerHTML = `<div class="notice notice-warn">${msg} ${s === "checking" ? "" : '<a href="#/extension">前往擴充功能連線 →</a>'}</div>`;
@@ -260,7 +260,7 @@
     const actions = [];
     if (r.host && Ext.canTalk() && !extra.trusted && r.level !== "high") actions.push(`<button class="btn btn-small btn-ghost" data-act="trust" data-host="${esc(r.host)}" data-level="${esc(r.level)}">把 ${esc(r.host)} 加入白名單</button>`);
     if (extra.copy !== false) actions.push(`<button class="btn btn-small btn-ghost" data-act="copy">複製檢查結果</button>`);
-    return `<div class="result" data-summary="${esc(`【密碼守門員】${displayUrl}\n結果：${LEVEL[r.level].label}\n${r.reasons.map((x) => "✖ " + x).join("\n")}${r.reasons.length ? "\n" : ""}${r.passed.map((x) => "✔ " + x).join("\n")}`)}">
+    return `<div class="result" data-summary="${esc(`【防詐守門員】${displayUrl}\n結果：${LEVEL[r.level].label}\n${r.reasons.map((x) => "✖ " + x).join("\n")}${r.reasons.length ? "\n" : ""}${r.passed.map((x) => "✔ " + x).join("\n")}`)}">
       <div class="result-head ${esc(r.level)}">${LEVEL[r.level].head}</div>
       <div class="result-body">
         <div class="url-box">${hostHtml}</div>
@@ -730,8 +730,8 @@
   $("recExport").addEventListener("click", () => {
     const recs = Store.records();
     if (!recs.length) { toast("沒有紀錄可以匯出"); return; }
-    const blob = new Blob([JSON.stringify({ app: "密碼守門員", exportedAt: new Date().toISOString(), records: recs }, null, 2)], { type: "application/json" });
-    saveFile(`密碼守門員-防詐紀錄-${new Date().toISOString().slice(0, 10)}.json`, blob);
+    const blob = new Blob([JSON.stringify({ app: "防詐守門員", exportedAt: new Date().toISOString(), records: recs }, null, 2)], { type: "application/json" });
+    saveFile(`防詐守門員-防詐紀錄-${new Date().toISOString().slice(0, 10)}.json`, blob);
   });
   $("recClear").addEventListener("click", async () => {
     const n = Store.records().length;

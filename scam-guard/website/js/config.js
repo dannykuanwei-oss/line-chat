@@ -1,4 +1,4 @@
-// 《密碼守門員》網站設定
+// 《防詐守門員》網站設定
 // SITE_ORIGIN 必須和擴充功能 manifest.json 裡 externally_connectable.matches 一致
 // （tests/check-config.js 會自動檢查）。
 window.MMG_CONFIG = {

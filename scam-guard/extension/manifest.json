@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
-  "name": "密碼守門員",
-  "version": "2.1.0",
+  "name": "防詐守門員",
+  "version": "2.1.1",
   "description": "在你輸入密碼前提醒你確認網址，並偵測可疑的釣魚網站。不會讀取、儲存或上傳你的密碼。",
   "homepage_url": "https://voluble-kelpie-0dd6f6.netlify.app/",
   "permissions": [
@@ -50,7 +50,7 @@
   ],
   "action": {
     "default_popup": "popup.html",
-    "default_title": "密碼守門員",
+    "default_title": "防詐守門員",
     "default_icon": {
       "16": "icons/icon16.png",
       "32": "icons/icon32.png",
