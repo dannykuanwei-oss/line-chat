@@ -58,7 +58,31 @@ window.MailScan = (() => {
       const u = m[0].replace(/[.,;:!?)\]}）」』。，、]+$/, "");
       if (!hrefs.has(u)) { hrefs.add(u); push(u, ""); }
     }
-    return { links, notes };
+    // 給「詐騙話術」檢查用的純文字（含連結上的文字）
+    const fullText = /<[a-z!]/i.test(text) ? new DOMParser().parseFromString(text, "text/html").documentElement.textContent : text;
+    return { links, notes, fullText: fullText.replace(/\s+/g, " ") };
+  }
+
+  // 常見詐騙話術（參考 165 反詐騙宣導的常見手法）
+  // strong：幾乎只有詐騙會這樣說；weak：正常信也可能出現，要搭配其他特徵
+  const SCAM_PHRASES = [
+    { re: /解除(分期|自動扣款)|重複扣款|分期(付款)?設定錯誤|誤設(為)?分期/, w: 3, why: "提到「解除分期付款／重複扣款」，這是台灣最常見的詐騙話術" },
+    { re: /驗證碼|OTP|簡訊密碼|動態密碼/i, w: 2, why: "跟你要驗證碼或簡訊密碼；銀行和正規網站絕不會跟你要" },
+    { re: /(ATM|自動櫃員機).{0,10}(操作|轉帳|解除)|遊戲點數|禮物卡|超商.{0,4}(代碼|繳費|點數)|購買點數/i, w: 3, why: "要你去 ATM 操作、或買點數／禮物卡付款，這是詐騙才會用的方法" },
+    { re: /(保證|穩賺|穩定)(獲利|收益|不賠)|高報酬|飆股|內線消息|投資老師|帶單/, w: 3, why: "保證獲利、穩賺不賠的投資，幾乎都是投資詐騙" },
+    { re: /加.{0,3}(LINE|賴|line)|LINE\s*ID|加入.{0,4}(群組|社群)/i, w: 1, why: "要你加 LINE 或加入群組私下聯絡" },
+    { re: /恭喜.{0,6}(中獎|得獎|獲得|抽中)|領取.{0,4}(獎金|獎品|贈品)|幸運得主/, w: 2, why: "說你中獎了要你領獎" },
+    { re: /(帳戶|帳號|戶頭|信用卡).{0,6}(凍結|停用|異常|鎖定|停權|盜用)/, w: 2, why: "說你的帳號出問題或被凍結，想讓你緊張" },
+    { re: /(包裹|貨件|快遞).{0,8}(無法(投遞|配送)|配送失敗|地址(錯誤|不完整))|補(繳)?運費|關稅/, w: 2, why: "說包裹配送失敗要你補運費或關稅" },
+    { re: /退稅|退款通知|補助款|紓困金|普發/, w: 1, why: "提到退稅、退款或補助（政府和公司不會用郵件連結叫你領錢）" },
+    { re: /(24|48)\s*小時內|立即(處理|驗證|更新|登入)|逾期.{0,6}(停用|凍結|註銷)|否則.{0,8}(停用|凍結|註銷|法律)/, w: 1, why: "製造時間壓力，要你馬上處理" },
+    { re: /(法院|地檢署|檢察官|警察局).{0,10}(通知|傳票|偵查|凍結)|監管帳戶|洗錢/, w: 3, why: "假冒法院、檢警說你涉案，這是假檢警詐騙" },
+    { re: /(提供|輸入|確認).{0,6}(身分證|身份證|信用卡號|卡號|安全碼|CVV)/i, w: 2, why: "要你提供身分證、信用卡號或安全碼" },
+  ];
+  function checkText(text) {
+    const hits = SCAM_PHRASES.filter((p) => p.re.test(text || ""));
+    const score = hits.reduce((n, p) => n + p.w, 0);
+    return { level: score >= 4 ? "high" : score >= 2 ? "medium" : "low", reasons: hits.map((p) => p.why) };
   }
 
   const FREE_MAIL = ["gmail.com", "yahoo.com", "yahoo.com.tw", "hotmail.com", "outlook.com", "live.com", "icloud.com", "msn.com", "qq.com", "163.com"];
@@ -103,16 +127,18 @@ window.MailScan = (() => {
 
   // 分析一封信：raw 是郵件內容（HTML / 純文字 / 原始郵件），senderRaw 是寄件人
   function scan(raw, senderRaw) {
-    const { links, notes } = extractLinks(raw);
+    const { links, notes, fullText } = extractLinks(raw);
+    const text = checkText(fullText);
     const sender = senderRaw ? checkSender(senderRaw) : null;
     const results = links.slice(0, 200).map(analyzeLink);
     const order = { high: 0, medium: 1, low: 2 };
     results.sort((a, b) => order[a.r.level] - order[b.r.level]);
     const counts = { high: 0, medium: 0, low: 0 };
     results.forEach((x) => counts[x.r.level]++);
-    const overall = counts.high || (sender && sender.r.level === "high") ? "high" : counts.medium || (sender && sender.r.level === "medium") ? "medium" : "low";
-    return { links, notes, sender, results, counts, overall, truncated: links.length > 200 };
+    const levels = [counts.high ? "high" : counts.medium ? "medium" : "low", sender ? sender.r.level : "low", text.level];
+    const overall = levels.includes("high") ? "high" : levels.includes("medium") ? "medium" : "low";
+    return { links, notes, sender, results, counts, overall, text, truncated: links.length > 200 };
   }
 
-  return { scan, extractLinks, checkSender, analyzeLink, looksLikeUrlText };
+  return { scan, checkText, extractLinks, checkSender, analyzeLink, looksLikeUrlText };
 })();

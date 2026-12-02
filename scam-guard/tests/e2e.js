@@ -153,6 +153,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   check(g.includes("找到 3 個連結"), "Gmail：找出 3 個連結（含 HTML 連結和純文字網址）");
   check(g.includes("實際會連到「cathay-verify.top」"), "Gmail：抓到「顯示網址 ≠ 實際網址」");
   check(g.includes("卻是用免費信箱"), "Gmail：抓到寄件人用免費信箱冒充銀行");
+  check(g.includes("帳號出問題或被凍結"), "Gmail：抓到內容的詐騙話術");
   await page.screenshot({ path: path.join(SHOTS, "gmail.png"), fullPage: true });
   const stored = await page.evaluate(() => localStorage.getItem("mmg.v1"));
   check(!stored.includes(SECRET) && !stored.includes("帳戶異常"), "Gmail：郵件正文沒有被存進 localStorage");
@@ -171,6 +172,8 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   const MAILS = {
     m1: { id: "m1", payload: { mimeType: "multipart/alternative", headers: [{ name: "From", value: "國泰世華 <alert@cathay-secure.xyz>" }, { name: "Subject", value: "【重要】帳戶異常通知" }, { name: "Date", value: "Tue, 1 Dec 2026 09:00:00 +0800" }],
       parts: [{ mimeType: "text/plain", body: { data: b64url("您的帳戶異常") } }, { mimeType: "text/html", body: { data: b64url('<p>您的帳戶異常，請立即</p><a href="https://cathay-secure.xyz/login">https://www.cathaybk.com.tw</a>') } }] } },
+    m3: { id: "m3", payload: { mimeType: "text/plain", headers: [{ name: "From", value: "幸運抽獎中心 <lucky@example.com>" }, { name: "Subject", value: "恭喜您中獎" }],
+      body: { data: b64url("恭喜您中獎了！請於24小時內加LINE：lucky888 領取獎金，並提供手機收到的驗證碼。") } } },
     m2: { id: "m2", payload: { mimeType: "text/plain", headers: [{ name: "From", value: "LINE <no-reply@line.me>" }, { name: "Subject", value: "LINE 通知" }], body: { data: b64url("查看訊息 https://line.me/R/abc") } } },
   };
   const FAKE_GIS = `window.google = { accounts: { oauth2: {
@@ -195,7 +198,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
     const tail = u.pathname.replace("/gmail/v1/users/me/", "");
     let body;
     if (tail === "profile") body = { emailAddress: "test@example.com" };
-    else if (tail === "messages") body = { messages: [{ id: "m1" }, { id: "m2" }] };
+    else if (tail === "messages") body = { messages: [{ id: "m1" }, { id: "m2" }, { id: "m3" }] };
     else body = MAILS[tail.replace("messages/", "")];
     r.fulfill({ status: 200, headers: cors, contentType: "application/json", body: JSON.stringify(body) });
   });
@@ -210,10 +213,11 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await gp.click("#gApiRun");
   await gp.waitForSelector("#gApiResult .mail-item");
   const gr = await gp.textContent("#gApiResult");
-  check(gr.includes("掃描了 2 封郵件") && gr.includes("高風險 1 封"), "Gmail 帳號：掃描最近郵件並統計風險");
+  check(gr.includes("掃描了 3 封郵件") && gr.includes("高風險 2 封"), "Gmail 帳號：掃描最近郵件並統計風險");
+  check(gr.includes("恭喜您中獎") && gr.includes("內容：跟你要驗證碼") && gr.includes("內容：說你中獎了要你領獎"), "Gmail 帳號：沒有連結的詐騙信，也能從內容話術抓出來");
   const first = await gp.textContent("#gApiResult .mail-item");
   check(first.includes("帳戶異常通知") && first.includes("實際會連到「cathay-secure.xyz」"), "Gmail 帳號：高風險的信排第一並列出理由");
-  check(apiCalls.length === 4 && apiCalls.every((c) => c.method === "GET" && c.auth === "Bearer fake-token"), "Gmail 帳號：只用 GET 讀取，帶正確權杖");
+  check(apiCalls.length === 5 && apiCalls.every((c) => c.method === "GET" && c.auth === "Bearer fake-token"), "Gmail 帳號：只用 GET 讀取，帶正確權杖");
   await gp.screenshot({ path: path.join(SHOTS, "gmail-connected.png"), fullPage: true });
   const ls = await gp.evaluate(() => localStorage.getItem("mmg.v1"));
   check(!ls.includes("帳戶異常") && !ls.includes("fake-token") && ls.includes('"source":"api"'), "Gmail 帳號：主旨、內容、權杖都沒有存進 localStorage，只存結果");

@@ -449,13 +449,14 @@
     const err = $("gErr"); err.hidden = true;
     if (!body.trim()) { err.textContent = "請先貼上郵件內容。"; err.hidden = false; $("gBody").focus(); return; }
 
-    const { links, notes, sender, results, counts, overall, truncated } = MailScan.scan(body, senderRaw);
+    const { links, notes, sender, results, counts, overall, truncated, text } = MailScan.scan(body, senderRaw);
     let html = "";
     html += `<div class="card"><h2>掃描結果</h2>
       <div class="summary-row">${pill(overall)}<span>找到 <b>${links.length}</b> 個連結：</span>
       <span class="pill pill-high">高風險 ${counts.high}</span><span class="pill pill-medium">可疑 ${counts.medium}</span><span class="pill pill-low">未發現異常 ${counts.low}</span></div>
       ${notes.map((n) => `<p class="muted small">ℹ ${esc(n)}</p>`).join("")}
       ${truncated ? `<p class="muted small">連結太多，只檢查前 200 個。</p>` : ""}
+      ${text.reasons.length ? `<div class="result-inline"><b>郵件內容 ${pill(text.level)}</b><ul class="reasons">${text.reasons.map((t) => `<li class="bad">${esc(t)}</li>`).join("")}</ul></div>` : `<ul class="reasons"><li class="good">郵件內容沒有發現常見的詐騙話術</li></ul>`}
       ${!links.length ? `<p>沒有在內容中找到連結。如果信裡有按鈕或文字連結，請改用「顯示原始郵件」的內容再掃描一次（見上方說明）。</p>` : ""}
       <div class="advice">💡 ${esc(LEVEL[overall].advice)}</div></div>`;
 
@@ -477,6 +478,7 @@
     Store.addRecord({
       type: "gmail", level: overall, linkCount: links.length, counts,
       sender: sender ? { domain: sender.domain, level: sender.r.level, reasons: sender.r.reasons } : null,
+      textReasons: text.reasons,
       links: results.slice(0, 50).map((x) => ({ host: x.r.host, level: x.r.level, reasons: x.r.reasons })),
     });
     $("gResult").scrollIntoView({ behavior: "smooth", block: "start" });
@@ -522,18 +524,20 @@
         ${!scanned.length ? "<p>這個範圍裡沒有郵件。</p>" : ""}
         <ul class="list">${scanned.map(({ m, s }) => {
           const bad = [];
+          s.text.reasons.forEach((x) => bad.push(`內容：${x}`));
           if (s.sender) s.sender.r.reasons.forEach((x) => bad.push(`寄件人：${x}`));
           s.results.filter((x) => x.r.level !== "low").forEach((x) => x.r.reasons.forEach((y) => bad.push(`${x.r.host || x.url}：${y}`)));
           return `<li class="item mail-item"><div class="item-main">
             <div class="item-title">${esc(m.subject)}</div>
             <div class="item-meta">${pill(s.overall)} ${esc(m.from)}${m.date ? "・" + esc(m.date) : ""}・${s.links.length} 個連結</div>
-            <details ${s.overall === "high" ? "open" : ""}><summary>判斷理由</summary><ul class="reasons">${bad.length ? bad.map((x) => `<li class="bad">${esc(x)}</li>`).join("") : `<li class="good">寄件人和 ${s.links.length} 個連結都沒有發現可疑特徵</li>`}</ul></details>
+            <details ${s.overall === "high" ? "open" : ""}><summary>判斷理由</summary><ul class="reasons">${bad.length ? bad.map((x) => `<li class="bad">${esc(x)}</li>`).join("") : `<li class="good">內容、寄件人和 ${s.links.length} 個連結都沒有發現可疑特徵</li>`}</ul></details>
           </div></li>`;
         }).join("")}</ul></div>`;
       $("gApiResult").innerHTML = html;
       // 紀錄只留數量和可疑網域，不留主旨和內容
       Store.addRecord({
         type: "gmail", source: "api", level: worst, mailCount: scanned.length, linkCount, counts: total, sender: null,
+        textReasons: [...new Set(scanned.flatMap(({ s }) => s.text.reasons))],
         links: scanned.flatMap(({ s }) => s.results.filter((x) => x.r.level !== "low").map((x) => ({ host: x.r.host, level: x.r.level, reasons: x.r.reasons }))).slice(0, 50),
       });
       prog.hidden = true;
@@ -686,6 +690,7 @@
     if (r.type === "gmail") {
       const c = r.counts || {};
       const reasons = [];
+      (r.textReasons || []).forEach((x) => reasons.push(`內容：${x}`));
       if (r.sender) reasons.push(...(r.sender.reasons || []).map((x) => `寄件人 ${r.sender.domain}：${x}`));
       (r.links || []).filter((l) => l.level !== "low").forEach((l) => l.reasons.forEach((x) => reasons.push(`${l.host}：${x}`)));
       return `<li class="item"><div class="item-main">
