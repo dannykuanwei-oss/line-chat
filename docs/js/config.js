@@ -14,8 +14,8 @@ window.MMG_CONFIG = {
   GOOGLE_CLIENT_ID: "",
 
   // 網站是否顯示擴充功能相關的頁面與按鈕（設定精靈、擴充功能連線、白名單、警報中心、下載）。
-  // 目前不提供擴充功能 → false。擴充功能上架後改成 true 就會全部回來。
-  EXTENSION_ENABLED: false,
+  // true = 顯示；false = 全部藏起來。
+  EXTENSION_ENABLED: true,
 
   // 擴充功能的最低相容版本（低於這個版本要請使用者更新）
   EXTENSION_MIN_VERSION: "2.0.0",

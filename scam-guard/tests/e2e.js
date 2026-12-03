@@ -52,6 +52,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
 
   // 這個瀏覽器測的是「有擴充功能」的完整版：把網站設定的 EXTENSION_ENABLED 打開
   const extOnConfig = () => fs.readFileSync(path.join(SITE, "js/config.js"), "utf8").replace("EXTENSION_ENABLED: false", "EXTENSION_ENABLED: true");
+  const extOffConfig = () => fs.readFileSync(path.join(SITE, "js/config.js"), "utf8").replace("EXTENSION_ENABLED: true", "EXTENSION_ENABLED: false");
   await ctx.route("**/js/config.js", (r) => r.fulfill({ contentType: "text/javascript", body: extOnConfig() }));
   let [sw] = ctx.serviceWorkers();
   if (!sw) sw = await ctx.waitForEvent("serviceworker");
@@ -399,6 +400,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   const { devices } = require("playwright");
   const phoneBrowser = await chromium.launch();
   const android = await phoneBrowser.newContext({ ...devices["Pixel 7"] });
+  await android.route("**/js/config.js", (r) => r.fulfill({ contentType: "text/javascript", body: extOffConfig() }));
   const ap = await android.newPage();
   ap.on("pageerror", (e) => errors.push(`android: ${e.message}`));
   await ap.goto(BASE + "#/dashboard");
