@@ -93,9 +93,8 @@ node scam-guard/tests/e2e.js             # 端對端（需要 Playwright + Chrom
 
 用戶端 ID 不是秘密，可以放在網頁程式碼裡；這個網站不需要「用戶端密碼」，也絕對不要把用戶端密碼放進網站。
 
-## 部署到 Netlify
+## 部署
 
-### 方法 A：拖曳上傳（最簡單，沿用現在的網址）
 ### GitHub Pages（現在用的）
 1. `bash scam-guard/build.sh` 會把 `scam-guard/website/` 複製到 repo 根目錄的 `docs/`（`tests/check-config.js` 會檢查兩邊一樣）。
 2. 第一次要開啟：GitHub 專案 → **Settings** → **Pages** → Source 選 **Deploy from a branch** → 選分支、資料夾選 **/docs** → **Save**。
