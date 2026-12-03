@@ -776,15 +776,18 @@
   renderers.settings = async () => {
     $("siteOrigin").textContent = (MMG_CONFIG.SITE_URL || MMG_CONFIG.SITE_ORIGIN).replace(/^https?:\/\//, "");
     $("setKeepRecords").checked = Store.keepRecords;
-    const blocked = needExt("setNeedExt", "擴充功能設定");
-    $("setExt").hidden = blocked;
-    if (blocked) return;
+    // 開關永遠顯示；還沒連上擴充功能時變成灰色不能按，上面寫原因
+    const blocked = needExt("setNeedExt", "密碼提醒的開關");
+    $("setExt").hidden = false;
+    $("setExt").classList.toggle("is-disabled", blocked);
+    ["setEnabled", "setMode", "setRecord"].forEach((id) => { $(id).disabled = blocked; });
+    if (blocked) { $("setEnabled").checked = false; return; }
     try {
       const { settings } = await Ext.send({ type: "getSettings" });
       $("setEnabled").checked = settings.enabled;
       $("setMode").value = settings.mode;
       $("setRecord").checked = settings.recordAlerts;
-    } catch (e) { $("setNeedExt").innerHTML = `<p class="err">${esc(errText(e))}</p>`; $("setExt").hidden = true; }
+    } catch (e) { $("setNeedExt").innerHTML = `<p class="err">${esc(errText(e))}</p>`; ["setEnabled", "setMode", "setRecord"].forEach((id) => { $(id).disabled = true; }); }
   };
   async function saveExt(patch, msg) {
     try { await Ext.send({ type: "setSettings", settings: patch }); toast(msg); if ("enabled" in patch) Ext.connect(); }

@@ -480,6 +480,10 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await ip.waitForTimeout(300);
   check((await ip.textContent("#dInstall")).includes("加入主畫面"), "iPhone：顯示「分享 → 加入主畫面」兩步驟");
   await ip.screenshot({ path: path.join(SHOTS, "iphone-install.png") });
+  await ip.evaluate(() => { location.hash = "#/settings"; });
+  await ip.waitForTimeout(300);
+  check(await ip.isVisible("#setEnabled") && await ip.isDisabled("#setEnabled") && /手機/.test(await ip.textContent("#setNeedExt")), "設定頁：沒有擴充功能時，開關仍然看得到（灰色）並寫出原因");
+  await ip.screenshot({ path: path.join(SHOTS, "settings-no-ext.png"), fullPage: true });
   await phoneBrowser.close();
 
   // ---- 擴充功能小視窗 ----
