@@ -8,6 +8,10 @@ window.MMG_CONFIG = {
   // 上架 Chrome 線上應用程式商店後填入商店網址，安裝頁就會改成一鍵安裝。
   CHROME_STORE_URL: "",
 
+  // 上架 Microsoft Edge 附加元件商店（免費）後填入網址，用 Edge 的人就能一鍵安裝。
+  // 範例："https://microsoftedge.microsoft.com/addons/detail/xxxxxxxx"
+  EDGE_STORE_URL: "",
+
   // Google OAuth 用戶端 ID（「網頁應用程式」類型），用來連結 Gmail。
   // 留空 = 網站會明確顯示「尚未設定」，只提供手動貼上掃描。設定方法見 scam-guard/README.md。
   // 範例："1234567890-abcdefg.apps.googleusercontent.com"

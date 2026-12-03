@@ -89,6 +89,15 @@
     });
   }
 
+  // 依照瀏覽器挑商店：Edge 用 Edge 附加元件商店，Chrome 用 Chrome 線上應用程式商店；沒有就回傳 null（手動安裝）
+  function storeInfo() {
+    const isEdge = /Edg\//.test(navigator.userAgent);
+    if (isEdge && MMG_CONFIG.EDGE_STORE_URL) return { url: MMG_CONFIG.EDGE_STORE_URL, name: "Edge 附加元件商店", add: "取得" };
+    if (!isEdge && MMG_CONFIG.CHROME_STORE_URL) return { url: MMG_CONFIG.CHROME_STORE_URL, name: "Chrome 線上應用程式商店", add: "加到 Chrome" };
+    if (isEdge && MMG_CONFIG.CHROME_STORE_URL) return { url: MMG_CONFIG.CHROME_STORE_URL, name: "Chrome 線上應用程式商店", add: "加到 Chrome" };
+    return null;
+  }
+
   // 所有「下載擴充功能」與「前往商店」按鈕：先確認隱私權，同意後才自動下載／前往
   document.addEventListener("click", async (e) => {
     const a = e.target.closest('a[download][href$=".zip"], a[data-store]');
@@ -97,7 +106,7 @@
     if (!(await privacyGate())) { toast("已取消安裝"); return; }
     if (a.hasAttribute("data-store")) {
       window.open(a.href, "_blank", "noopener");
-      toast("在商店頁按「加到 Chrome」就完成了");
+      toast(`在商店頁按「${(storeInfo() || { add: "加到 Chrome" }).add}」就完成了`);
     } else {
       await downloadLink(a.getAttribute("href"));
       toast("下載好了！接著照畫面上的步驟把它加到 Chrome");
@@ -322,7 +331,7 @@
   let setupPoll = null;
   renderers.setup = () => {
     const s = Ext.status.state;
-    const store = MMG_CONFIG.CHROME_STORE_URL;
+    const si = storeInfo(), store = si && si.url;
     const installed = ["no-consent", "disabled", "ready", "outdated"].includes(s);
     const step = (id, cls) => { $(id).className = "step " + cls; };
 
@@ -334,7 +343,7 @@
     else if (s === "unsupported") { t1 = "請用電腦版 Google Chrome 或 Microsoft Edge 打開這個網站。"; step("stepInstall", "blocked"); }
     else if (s === "missing") {
       step("stepInstall", "current");
-      if (store) { t1 = "按下面的按鈕，在 Chrome 線上應用程式商店按「加到 Chrome」就裝好了。裝好後這裡會自動打勾。"; b1 = `<a class="btn" data-store href="${esc(store)}" target="_blank" rel="noopener">加到 Chrome（一鍵安裝）</a>`; }
+      if (store) { t1 = `按下面的按鈕，在${si.name}按「${si.add}」就裝好了。裝好後這裡會自動打勾。`; b1 = `<a class="btn" data-store href="${esc(store)}" target="_blank" rel="noopener">${esc(si.add)}（一鍵安裝）</a>`; }
       else { t1 = "擴充功能還沒上架商店，請下載安裝檔手動安裝（步驟在下面）。裝好後這裡會自動打勾。"; b1 = `<a class="btn" href="password-gatekeeper-extension.zip" download>下載安裝檔</a>`; $("stepInstallHelp").hidden = false; $("stepInstallHelp").open = true; }
     } else if (s === "outdated") { t1 = `已安裝的版本（${Ext.status.version}）太舊，請安裝新版。`; b1 = store ? `<a class="btn" data-store href="${esc(store)}" target="_blank" rel="noopener">前往商店更新</a>` : `<a class="btn" href="password-gatekeeper-extension.zip" download>下載新版</a>`; step("stepInstall", "current"); }
     else if (s === "error") { t1 = "偵測到擴充功能，但連線失敗：" + errText({ message: Ext.status.error }); b1 = `<button class="btn" id="wReload">重新整理頁面</button>`; step("stepInstall", "current"); }
@@ -580,9 +589,9 @@
   // ---------- 4. 擴充功能連線 ----------
   renderers.extension = () => {
     const s = Ext.status;
-    const store = MMG_CONFIG.CHROME_STORE_URL;
+    const si = storeInfo(), store = si && si.url;
     $("installStore").hidden = !store; $("installManual").hidden = !!store;
-    if (store) $("storeLink").href = store;
+    if (si) { $("storeLink").href = si.url; $("storeLink").textContent = "前往" + si.name; $("storeAdd").textContent = si.add; }
 
     const box = $("extStatus"), act = $("extActions");
     const dl = (rows) => `<dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join("")}</dl>`;

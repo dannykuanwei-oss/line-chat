@@ -91,12 +91,14 @@
       const real = mainLabel(domain);
       if (real.length < 4 || /^\d+$/.test(real)) continue;
       let how = null;
-      if (host.startsWith(domain + ".") || host.includes("." + domain + ".") || host.includes(domain.replace(/\./g, "-"))) how = "prefix";
+      if (host.startsWith(domain + ".") || host.includes("." + domain + ".")) how = "prefix";
+      else if (host.includes(domain.replace(/\./g, "-"))) how = "affix";
       else if (mine === real) how = "tld";
       else if (mineFixed === real) how = "homoglyph";
       else if (real.length >= 6 && editDistance(mine, real) === 1) how = "typo";
       else if (real.length >= 10 && editDistance(mine, real) === 2) how = "typo";
       else if (real.length >= 4 && mine !== real && mine.includes(real) && isAffix(mine.replace(real, "-"), real.length)) how = "affix";
+      else if (real.length >= 4 && mineFixed !== real && mineFixed.includes(real) && isAffix(mineFixed.replace(real, "-"), real.length)) how = "homoglyph";
       if (how) return { name, domain, how, user: !!user };
     }
     return null;
