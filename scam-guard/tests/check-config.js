@@ -9,14 +9,16 @@ const ok = (cond, msg) => { console.log((cond ? "✔ " : "✖ ") + msg); if (!co
 const manifest = JSON.parse(fs.readFileSync(path.join(root, "extension/manifest.json"), "utf8"));
 const cfgSrc = fs.readFileSync(path.join(root, "website/js/config.js"), "utf8");
 const siteOrigin = cfgSrc.match(/SITE_ORIGIN:\s*"([^"]+)"/)[1];
-const pattern = siteOrigin + "/*";
+const siteUrl = (cfgSrc.match(/SITE_URL:\s*"([^"]+)"/) || [])[1] || siteOrigin + "/";
+ok(siteUrl.startsWith(siteOrigin + "/"), "SITE_URL 在 SITE_ORIGIN 底下");
+const pattern = siteUrl + "*";
 
 const ec = manifest.externally_connectable.matches;
 const bridge = manifest.content_scripts.find((c) => c.js.includes("site-bridge.js")).matches;
 ok(ec.includes(pattern), `externally_connectable 包含網站來源 ${pattern}`);
 ok(JSON.stringify(ec) === JSON.stringify(manifest.host_permissions), "host_permissions 只有網站來源（和 externally_connectable 相同），沒有要求所有網站");
 ok(JSON.stringify(ec) === JSON.stringify(bridge), "site-bridge.js 的 matches 與 externally_connectable 完全相同");
-ok(new URL(manifest.homepage_url).origin === siteOrigin, "manifest homepage_url 與網站來源相同");
+ok(manifest.homepage_url === siteUrl, "manifest homepage_url 就是網站網址");
 ok(ec.every((p) => p === pattern || /^http:\/\/(localhost|127\.0\.0\.1)\//.test(p)), "除了網站本身，只有 localhost 測試來源");
 
 const a = fs.readFileSync(path.join(root, "extension/risk.js"), "utf8");
@@ -50,6 +52,11 @@ ok(/gmail\.readonly/.test(gm) && !/gmail\.(modify|send|compose)|mail\.google\.co
 ok(!/localStorage|sessionStorage|indexedDB/.test(gm.replace(/\/\/.*$/gm, "")), "Gmail 權杖和郵件不會存進瀏覽器儲存空間");
 const hdr = fs.readFileSync(path.join(root, "website/_headers"), "utf8");
 ok(/connect-src 'self' https:\/\/gmail\.googleapis\.com https:\/\/accounts\.google\.com\/gsi\/;/.test(hdr), "CSP 只允許連到本網站、Gmail API 和 Google 登入");
+
+// GitHub Pages 發布的 docs/ 必須和 website/ 一模一樣（不一樣請執行 build.sh）
+let same = false;
+try { execSync(`diff -r -x .nojekyll "${path.join(root, "website")}" "${path.join(root, "..", "docs")}"`); same = true; } catch {}
+ok(same && fs.existsSync(path.join(root, "..", "docs", ".nojekyll")), "GitHub Pages 用的 docs/ 是最新的網站");
 
 console.log(fail ? `\n${fail} 項失敗` : "\n全部通過");
 process.exit(fail ? 1 : 0);

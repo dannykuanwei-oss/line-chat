@@ -774,7 +774,7 @@
 
   // ---------- 8. 安全設定 ----------
   renderers.settings = async () => {
-    $("siteOrigin").textContent = MMG_CONFIG.SITE_ORIGIN.replace(/^https?:\/\//, "");
+    $("siteOrigin").textContent = (MMG_CONFIG.SITE_URL || MMG_CONFIG.SITE_ORIGIN).replace(/^https?:\/\//, "");
     $("setKeepRecords").checked = Store.keepRecords;
     const blocked = needExt("setNeedExt", "擴充功能設定");
     $("setExt").hidden = blocked;

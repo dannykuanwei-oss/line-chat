@@ -1,8 +1,9 @@
 // 《防詐守門員》網站設定
-// SITE_ORIGIN 必須和擴充功能 manifest.json 裡 externally_connectable.matches 一致
+// 網站放在 GitHub Pages：SITE_URL 加上「*」必須和擴充功能 manifest.json 裡 externally_connectable.matches 一致
 // （tests/check-config.js 會自動檢查）。
 window.MMG_CONFIG = {
-  SITE_ORIGIN: "https://voluble-kelpie-0dd6f6.netlify.app",
+  SITE_ORIGIN: "https://dannykuanwei-oss.github.io",
+  SITE_URL: "https://dannykuanwei-oss.github.io/line-chat/",
 
   // 上架 Chrome 線上應用程式商店後填入商店網址，安裝頁就會改成一鍵安裝。
   CHROME_STORE_URL: "",

@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>防詐守門員</title>
+<meta name="description" content="繁體中文防詐安全網站：網址風險檢查、郵件連結掃描、輸入密碼前提醒。不保存、不傳送你的密碼。">
+<meta name="theme-color" content="#16804a">
+<link rel="icon" href="icon128.png">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="防詐守門員">
+<meta name="mobile-web-app-capable" content="yes">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <a class="skip" href="#main">跳到主要內容</a>
+
+  <header class="topbar">
+    <button id="menuBtn" class="icon-btn" aria-label="開啟選單" aria-expanded="false" aria-controls="sidebar">☰</button>
+    <a href="#/dashboard" class="brand"><img src="icon128.png" alt="" width="28" height="28"><span>防詐守門員</span></a>
+    <span id="topStatus" class="pill pill-muted" data-ext>偵測中…</span>
+  </header>
+
+  <nav id="sidebar" class="sidebar" aria-label="主選單">
+    <a href="#/dashboard" class="brand side-brand"><img src="icon128.png" alt="" width="32" height="32"><span>防詐守門員</span></a>
+    <a href="#/setup" data-page="setup" class="nav-setup" data-ext><span class="ni">🚀</span>一鍵開始設定<span id="navSetupBadge" class="badge badge-soft" hidden></span></a>
+    <a href="#/dashboard" data-page="dashboard"><span class="ni">🏠</span>安全總部</a>
+    <a href="#/check" data-page="check"><span class="ni">🔍</span>網址風險檢查</a>
+    <a href="#/gmail" data-page="gmail"><span class="ni">✉️</span>Gmail 連結掃描</a>
+    <a href="#/extension" data-page="extension" data-ext><span class="ni">🧩</span>擴充功能連線</a>
+    <a href="#/whitelist" data-page="whitelist"><span class="ni">✅</span>網站白名單</a>
+    <a href="#/alerts" data-page="alerts" data-ext><span class="ni">🚨</span>安全警報中心<span id="navAlertBadge" class="badge" hidden></span></a>
+    <a href="#/records" data-page="records"><span class="ni">📒</span>防詐紀錄</a>
+    <a href="#/settings" data-page="settings"><span class="ni">⚙️</span>安全設定</a>
+    <div class="side-foot">有疑慮請撥 <b>165</b> 反詐騙專線</div>
+  </nav>
+  <div id="scrim" class="scrim" hidden></div>
+
+  <main id="main" tabindex="-1">
+
+    <!-- 0. 一鍵開始設定 -->
+    <section id="page-setup" class="page" hidden>
+      <h1>一鍵開始設定</h1>
+      <p class="sub">照著下面的步驟按按鈕，每一步完成後會自動打勾，不用重新整理頁面。</p>
+      <div id="sInstall" class="card install-card" hidden></div>
+      <ol class="wizard">
+        <li id="stepInstall" class="step">
+          <div class="step-num">1</div>
+          <div class="step-main">
+            <h2>安裝擴充功能</h2>
+            <p id="stepInstallText" class="muted"></p>
+            <div id="stepInstallBtns" class="btn-row"></div>
+            <details id="stepInstallHelp" class="howto" hidden>
+              <summary>手動安裝步驟（約 1 分鐘）</summary>
+              <ol>
+                <li>按上面的「下載安裝檔」，下載後在檔案上按右鍵 →「<b>解壓縮全部</b>」。</li>
+                <li>在網址列輸入 <kbd>chrome://extensions</kbd>（Edge 是 <kbd>edge://extensions</kbd>），打開右上角「<b>開發人員模式</b>」。</li>
+                <li>按「<b>載入未封裝項目</b>」，選剛剛解壓縮出來的資料夾。</li>
+              </ol>
+            </details>
+          </div>
+        </li>
+        <li id="stepConsent" class="step">
+          <div class="step-num">2</div>
+          <div class="step-main">
+            <h2>同意授權</h2>
+            <p id="stepConsentText" class="muted"></p>
+            <div id="stepConsentBtns" class="btn-row"></div>
+          </div>
+        </li>
+        <li id="stepGmail" class="step">
+          <div class="step-num">3</div>
+          <div class="step-main">
+            <h2>連結 Gmail <span class="muted small">（選用）</span></h2>
+            <p id="stepGmailText" class="muted"></p>
+            <div id="stepGmailBtns" class="btn-row"></div>
+          </div>
+        </li>
+      </ol>
+      <div id="setupDone" class="notice notice-ok" hidden>🎉 <b>設定完成！</b>之後在任何網站輸入密碼前都會先提醒你。 <a href="#/dashboard">前往安全總部 →</a></div>
+    </section>
+
+    <!-- 1. 安全總部儀表板 -->
+    <section id="page-dashboard" class="page" hidden>
+      <h1>安全總部</h1>
+      <p class="sub">你的防詐狀態一覽。所有數字都是真實資料，沒有資料就顯示「—」。</p>
+      <div id="dInstall" class="card install-card" hidden></div>
+      <div class="stats">
+        <a class="stat" href="#/extension" data-ext><div class="stat-label">擴充功能</div><div id="dExt" class="stat-value">—</div><div id="dExtSub" class="stat-sub"></div></a>
+        <a class="stat" href="#/alerts" data-ext><div class="stat-label">未讀警報</div><div id="dAlerts" class="stat-value">—</div><div id="dAlertsSub" class="stat-sub"></div></a>
+        <a class="stat" href="#/whitelist"><div class="stat-label">白名單網站</div><div id="dTrusted" class="stat-value">—</div><div id="dTrustedSub" class="stat-sub"></div></a>
+        <a class="stat" href="#/records"><div class="stat-label">今日檢查</div><div id="dToday" class="stat-value">0</div><div id="dTodaySub" class="stat-sub"></div></a>
+        <a class="stat" href="#/gmail"><div class="stat-label">Gmail</div><div id="dGmail" class="stat-value stat-small">—</div><div id="dGmailSub" class="stat-sub"></div></a>
+      </div>
+
+      <div id="dDownload" class="card">
+        <div class="card-head"><h2>🧩 下載擴充功能</h2><a class="btn" href="password-gatekeeper-extension.zip" download>下載擴充功能檔案</a></div>
+        <ol class="steps small">
+          <li>在<b>電腦</b>上按「下載擴充功能檔案」，下載後在檔案上按右鍵 →「<b>解壓縮全部</b>」。</li>
+          <li>Chrome 網址列輸入 <kbd>chrome://extensions</kbd>（Edge 是 <kbd>edge://extensions</kbd>），打開右上角「<b>開發人員模式</b>」。</li>
+          <li>按「<b>載入未封裝項目</b>」，選剛剛解壓縮的資料夾。</li>
+          <li>自動跳出的授權頁勾選同意，按「<b>同意並啟用</b>」，完成。</li>
+        </ol>
+      </div>
+
+      <div class="card">
+        <h2>快速檢查網址</h2>
+        <form id="quickCheck" class="row-form">
+          <input id="quickUrl" type="text" inputmode="url" autocomplete="off" placeholder="貼上可疑網址，例如簡訊裡的連結" aria-label="要檢查的網址">
+          <button class="btn">檢查</button>
+        </form>
+      </div>
+
+      <div id="dSetup" class="notice notice-warn" hidden>還沒設定完成。<a href="#/setup">按這裡一鍵開始設定 →</a></div>
+
+      <div id="dTodo" class="card" hidden>
+        <h2>建議你做的事</h2>
+        <ul id="dTodoList" class="todo"></ul>
+      </div>
+
+      <div class="card">
+        <div class="card-head"><h2>最近紀錄</h2><a href="#/records" class="link">看全部 →</a></div>
+        <ul id="dRecent" class="list"></ul>
+      </div>
+    </section>
+
+    <!-- 2. 網址風險檢查 -->
+    <section id="page-check" class="page" hidden>
+      <h1>網址風險檢查</h1>
+      <p class="sub">貼上網址，馬上告訴你可不可疑、為什麼。只分析網址文字，不會幫你打開那個網站。</p>
+      <div class="card">
+        <form id="checkForm" class="row-form">
+          <input id="checkUrl" type="text" inputmode="url" autocomplete="off" placeholder="https://..." aria-label="要檢查的網址">
+          <button class="btn">檢查</button>
+        </form>
+        <p id="checkErr" class="err" hidden></p>
+      </div>
+      <div id="checkResult"></div>
+    </section>
+
+    <!-- 3. Gmail 手動連結掃描 -->
+    <section id="page-gmail" class="page" hidden>
+      <h1>Gmail 連結掃描</h1>
+      <p class="sub">連結 Gmail 帳號自動掃描最近的郵件，或手動貼上一封信的內容。每個連結都會逐一檢查並列出理由。</p>
+
+      <div class="card">
+        <div class="card-head"><h2>Gmail 帳號連線</h2><span id="gStatePill" class="pill pill-muted">—</span></div>
+        <div id="gConn"></div>
+        <div id="gApiScan" hidden>
+          <div class="toolbar">
+            <label class="small">範圍
+              <select id="gQuery">
+                <option value="in:inbox">收件匣</option>
+                <option value="in:spam">垃圾郵件</option>
+                <option value="in:anywhere newer_than:7d">最近 7 天所有郵件</option>
+              </select></label>
+            <label class="small">數量
+              <select id="gMax"><option>10</option><option selected>20</option><option>50</option></select></label>
+          </div>
+          <div class="btn-row">
+            <button id="gApiRun" class="btn">掃描最近的郵件</button>
+            <button id="gDisconnect" class="btn btn-ghost">中斷 Gmail 連線</button>
+          </div>
+          <p id="gProgress" class="muted" hidden></p>
+          <p id="gApiErr" class="err" hidden></p>
+        </div>
+      </div>
+      <div id="gApiResult"></div>
+
+      <div class="card">
+        <h2>手動貼上郵件掃描</h2>
+        <label class="lbl" for="gSender">寄件人（選填）</label>
+        <input id="gSender" type="text" autocomplete="off" placeholder="例如：國泰世華 &lt;service@cathay-bk.xyz&gt;">
+        <label class="lbl" for="gBody">郵件內容</label>
+        <textarea id="gBody" rows="9" placeholder="在這裡貼上郵件內容"></textarea>
+        <details class="howto">
+          <summary>怎麼拿到「連結的真正網址」？（建議）</summary>
+          <p>直接複製郵件文字時，按鈕或文字連結背後的網址可能不會被複製到。最準確的方法：</p>
+          <ol>
+            <li>電腦版 Gmail 打開那封信，按右上角「⋮」→「<b>顯示原始郵件</b>」。</li>
+            <li>按「<b>複製到剪貼簿</b>」，整段貼到上面的框框。</li>
+          </ol>
+        </details>
+        <div class="btn-row">
+          <button id="gScan" class="btn">掃描連結</button>
+          <button id="gClear" class="btn btn-ghost">清除內容</button>
+        </div>
+        <p class="privacy">🔒 郵件內容只在你的瀏覽器裡分析，<b>不會儲存、不會上傳</b>。防詐紀錄只會記下找到的網域和判斷結果。</p>
+        <p id="gErr" class="err" hidden></p>
+      </div>
+      <div id="gResult"></div>
+    </section>
+
+    <!-- 4. Chrome 擴充功能連線 -->
+    <section id="page-extension" class="page" hidden>
+      <h1>擴充功能連線</h1>
+      <p class="sub">安裝《防詐守門員》擴充功能後，在任何網站點進密碼欄位都會先提醒你確認網址。</p>
+
+      <div class="card">
+        <div class="card-head"><h2>連線狀態</h2><button id="extRefresh" class="btn btn-small btn-ghost">重新偵測</button></div>
+        <div id="extStatus" class="status-box"></div>
+        <div id="extActions" class="btn-row"></div>
+      </div>
+
+      <div class="card">
+        <h2>安裝方式</h2>
+        <div id="installStore" hidden>
+          <ol class="steps">
+            <li><a id="storeLink" class="btn" data-store target="_blank" rel="noopener">前往 Chrome 線上應用程式商店</a></li>
+            <li>按「<b>加到 Chrome</b>」，再按「<b>新增擴充功能</b>」。</li>
+            <li>自動打開的授權頁中，看完說明後勾選同意、按「<b>同意並啟用</b>」。</li>
+            <li>回到這頁按「重新偵測」。</li>
+          </ol>
+        </div>
+        <div id="installManual">
+          <p class="muted">擴充功能尚未上架 Chrome 線上應用程式商店，目前請用手動安裝（約 1 分鐘）：</p>
+          <ol class="steps">
+            <li><a id="zipLink" class="btn" href="password-gatekeeper-extension.zip" download>下載擴充功能安裝檔（.zip）</a><br>下載後在檔案上按右鍵 →「<b>解壓縮全部</b>」。</li>
+            <li>在網址列輸入 <kbd>chrome://extensions</kbd>（Edge 是 <kbd>edge://extensions</kbd>），打開右上角的「<b>開發人員模式</b>」。</li>
+            <li>按「<b>載入未封裝項目</b>」，選剛剛解壓縮出來的資料夾。</li>
+            <li>自動打開的授權頁中，勾選同意、按「<b>同意並啟用</b>」。</li>
+            <li>回到這頁，按上面的「重新偵測」。</li>
+          </ol>
+        </div>
+        <p class="muted small">手機和平板的瀏覽器不支援擴充功能，請在電腦上安裝。手機上仍可使用網址檢查和 Gmail 掃描。</p>
+      </div>
+
+      <div class="card">
+        <h2>安裝後，在可疑網站輸入密碼時會看到</h2>
+        <div class="demo">
+          <div class="demo-h">⛔ 危險！這很可能是詐騙網站</div>
+          <div class="demo-b">你正要在這個網站輸入密碼：
+            <code>https://<b>line-account-verify.xyz</b></code>
+            • 網址裡有「LINE」的名字，但不是官方網站（官方是 line.me）<br>
+            • 網址結尾是「.xyz」，常被詐騙網站使用
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 5. 個人白名單管理 -->
+    <section id="page-whitelist" class="page" hidden>
+      <h1>網站白名單</h1>
+      <p class="sub">白名單裡放的是<b>真正的網址</b>。如果有網站長得很像、名字很像，但網址和白名單裡的不一樣（例如 g00gle.com、shopee-tw.com），檢查時就會判斷為<b>高風險的假冒網站</b>。</p>
+      <div id="wlNeedExt"></div>
+      <div id="wlBody">
+        <div class="card">
+          <h2>加入你自己的真正網址</h2>
+          <p class="small muted">例如學校、常用的遊戲或購物網站。請先確認網址是真的（從官方 App、課本或家人給的網址），再加進來。</p>
+          <form id="wlForm" class="row-form">
+            <input id="wlInput" type="text" autocomplete="off" placeholder="輸入網域或網址，例如 myschool.edu.tw" aria-label="要加入白名單的網域">
+            <button class="btn">加入白名單</button>
+          </form>
+          <p id="wlErr" class="err" hidden></p>
+          <div id="wlPreview"></div>
+          <p id="wlWhere" class="small muted"></p>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>我的白名單 <span id="wlCount" class="muted"></span></h2><button id="wlRefresh" class="btn btn-small btn-ghost">重新整理</button></div>
+          <ul id="wlList" class="list"></ul>
+        </div>
+        <div class="card">
+          <div class="card-head"><h2>內建的真正網址 <span id="wlBuiltinCount" class="muted"></span></h2></div>
+          <p class="small muted">這些是常被詐騙集團假冒的網站，已經內建好，不用自己加。</p>
+          <input id="wlSearch" type="search" placeholder="搜尋，例如 銀行、LINE、shopee" aria-label="搜尋內建白名單">
+          <ul id="wlBuiltin" class="chips"></ul>
+        </div>
+      </div>
+    </section>
+
+    <!-- 6. 安全警報中心 -->
+    <section id="page-alerts" class="page" hidden>
+      <h1>安全警報中心</h1>
+      <p class="sub">擴充功能在你輸入密碼前跳出的每一次提醒，都會記在這裡（只記網域、風險、理由和你的選擇）。</p>
+      <div id="alNeedExt"></div>
+      <div id="alBody" hidden>
+        <div class="toolbar">
+          <select id="alFilter" aria-label="篩選風險">
+            <option value="all">全部風險等級</option>
+            <option value="high">只看高風險</option>
+            <option value="medium">只看可疑</option>
+            <option value="low">只看低風險</option>
+          </select>
+          <button id="alRefresh" class="btn btn-small btn-ghost">重新整理</button>
+          <button id="alRead" class="btn btn-small btn-ghost">全部標為已讀</button>
+          <button id="alClear" class="btn btn-small btn-danger">清除全部警報</button>
+        </div>
+        <ul id="alList" class="list"></ul>
+      </div>
+    </section>
+
+    <!-- 7. 防詐紀錄 -->
+    <section id="page-records" class="page" hidden>
+      <h1>防詐紀錄</h1>
+      <p class="sub">你在本網站做過的檢查。存在這台電腦的瀏覽器裡（localStorage），不會上傳。</p>
+      <div class="toolbar">
+        <select id="recFilter" aria-label="篩選類型">
+          <option value="all">全部類型</option>
+          <option value="url">網址檢查</option>
+          <option value="gmail">Gmail 掃描</option>
+        </select>
+        <button id="recExport" class="btn btn-small btn-ghost">匯出（JSON）</button>
+        <button id="recClear" class="btn btn-small btn-danger">清除全部紀錄</button>
+      </div>
+      <p id="recOff" class="notice notice-warn" hidden>「保存防詐紀錄」目前是關閉的，新的檢查不會被記錄。可到 <a href="#/settings">安全設定</a> 開啟。</p>
+      <ul id="recList" class="list"></ul>
+    </section>
+
+    <!-- 8. 安全設定 -->
+    <section id="page-settings" class="page" hidden>
+      <h1>安全設定</h1>
+
+      <div class="card" data-ext>
+        <h2>擴充功能設定</h2>
+        <div id="setNeedExt"></div>
+        <div id="setExt" hidden>
+          <label class="setting"><span><b>密碼提醒</b><small>關閉後點密碼欄位不會跳提醒</small></span><input type="checkbox" id="setEnabled"></label>
+          <label class="setting"><span><b>提醒時機</b><small>「每次」最安全；「只在可疑時」比較不打擾</small></span>
+            <select id="setMode"><option value="always">每次輸入密碼都提醒</option><option value="risky">只在網址可疑時提醒</option></select></label>
+          <label class="setting"><span><b>記錄安全警報</b><small>關閉後，提醒事件不會出現在安全警報中心</small></span><input type="checkbox" id="setRecord"></label>
+          <p id="setMsg" class="ok" hidden></p>
+        </div>
+      </div>
+
+      <div class="card">
+        <h2>本網站設定</h2>
+        <label class="setting"><span><b>保存防詐紀錄</b><small>記錄你在本網站做過的網址檢查和 Gmail 掃描結果</small></span><input type="checkbox" id="setKeepRecords"></label>
+        <div class="setting"><span><b>清除本網站的所有資料</b><small>防詐紀錄和網站設定</small></span><button id="setWipe" class="btn btn-small btn-danger">清除</button></div>
+      </div>
+
+      <div class="card">
+        <h2>隱私承諾</h2>
+        <ul class="plain">
+          <li>🔒 不保存、不傳送任何密碼。</li>
+          <li>✉️ 不保存 Gmail 郵件正文，只在瀏覽器記憶體中分析。</li>
+          <li>🖥️ 本網站沒有後端伺服器，所有資料都留在你的電腦上。</li>
+          <li data-ext>🧩 擴充功能只接受本網站（<span id="siteOrigin"></span>）的訊息，其他網站無法讀取你的白名單和警報。</li>
+        </ul>
+      </div>
+    </section>
+
+  </main>
+
+  <div id="privacy" class="ask" role="dialog" aria-modal="true" aria-labelledby="privacyTitle" hidden>
+    <div class="ask-card privacy-card">
+      <h2 id="privacyTitle">安裝前，請先確認隱私權</h2>
+      <ul class="plain">
+        <li>🔒 <b>不讀取、不儲存、不上傳你的密碼。</b>只在你點進密碼欄位時跳出提醒。</li>
+        <li>🌐 會檢查你正在看的網站<b>網址</b>是否可疑，判斷全部在你的電腦上完成。</li>
+        <li>📝 只記錄提醒過的<b>網域名稱、風險和你的選擇</b>，可隨時清除或關閉。</li>
+        <li>✉️ 不保存任何郵件內容。</li>
+        <li>🚫 沒有任何資料會傳到我們或其他人的伺服器。</li>
+      </ul>
+      <label class="agree-row"><input type="checkbox" id="privacyAgree"><span>我已閱讀並同意以上隱私權說明</span></label>
+      <div class="btn-row">
+        <button id="privacyCancel" class="btn btn-ghost">取消</button>
+        <button id="privacyOk" class="btn" disabled>同意並開始安裝</button>
+      </div>
+    </div>
+  </div>
+
+  <div id="ask" class="ask" role="dialog" aria-modal="true" aria-labelledby="askMsg" hidden>
+    <div class="ask-card">
+      <p id="askMsg"></p>
+      <div class="btn-row">
+        <button id="askCancel" class="btn btn-ghost">取消</button>
+        <button id="askOk" class="btn btn-danger-solid">確定</button>
+      </div>
+    </div>
+  </div>
+  <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+  <script src="js/config.js"></script>
+  <script src="js/risk.js"></script>
+  <script src="js/ext.js"></script>
+  <script src="js/mail.js"></script>
+  <script src="js/gmail-api.js"></script>
+  <script src="js/store.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

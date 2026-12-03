@@ -1,6 +1,6 @@
 # 《防詐守門員》🛡️
 
-繁體中文防詐安全網站 + Chrome 擴充功能。網站：https://voluble-kelpie-0dd6f6.netlify.app
+繁體中文防詐安全網站 + Chrome 擴充功能。網站：https://dannykuanwei-oss.github.io/line-chat/（GitHub Pages，從 repo 的 `docs/` 發布）
 
 ## 功能
 
@@ -84,7 +84,7 @@ node scam-guard/tests/e2e.js             # 端對端（需要 Playwright + Chrom
    - **資料存取**：新增範圍 `https://www.googleapis.com/auth/gmail.readonly`。
    - **目標對象**：在「測試使用者」加入要使用的 Gmail 帳號（測試階段最多 100 個）。
 4. **用戶端 → 建立用戶端**：類型選「**網頁應用程式**」，「已授權的 JavaScript 來源」填
-   `https://voluble-kelpie-0dd6f6.netlify.app`（不需要填重新導向 URI）。
+   `https://dannykuanwei-oss.github.io`（不需要填重新導向 URI）。
 5. 複製「用戶端 ID」（`xxxx.apps.googleusercontent.com`），貼到 `website/js/config.js` 的 `GOOGLE_CLIENT_ID`，重新部署網站。
 
 **限制（Google 的規定，不是程式的問題）**：
@@ -96,29 +96,12 @@ node scam-guard/tests/e2e.js             # 端對端（需要 Playwright + Chrom
 ## 部署到 Netlify
 
 ### 方法 A：拖曳上傳（最簡單，沿用現在的網址）
-1. 登入 https://app.netlify.com → 點你的網站 **voluble-kelpie-0dd6f6**。
-2. 上方選 **Deploys**。
-3. 把電腦上的 `scam-guard/website` **整個資料夾**拖進頁面下方的「Drag and drop your site output folder here」框框。
-4. 等幾秒顯示 **Published**，打開 https://voluble-kelpie-0dd6f6.netlify.app 確認。
+### GitHub Pages（現在用的）
+1. `bash scam-guard/build.sh` 會把 `scam-guard/website/` 複製到 repo 根目錄的 `docs/`（`tests/check-config.js` 會檢查兩邊一樣）。
+2. 第一次要開啟：GitHub 專案 → **Settings** → **Pages** → Source 選 **Deploy from a branch** → 選分支、資料夾選 **/docs** → **Save**。
+3. 之後每次 push，網站約 1～2 分鐘自動更新。
 
-### 方法 B：連結 GitHub（之後 push 就會自動更新）
-1. 網站的 **Site configuration → Build & deploy → Continuous deployment → Link repository**，選這個 repo 和要部署的分支。
-2. Repo 根目錄的 `netlify.toml` 已經設好：Base directory `scam-guard/website`、不需要建置指令。直接按 Deploy。
+### Netlify（舊的，已不再更新）
+Repo 根目錄的 `netlify.toml` 仍然可用：Base directory `scam-guard/website`、不需要建置指令。
 
-> 如果以後換了網址（例如綁自己的網域），要同時改：`extension/manifest.json` 的 `homepage_url`、`externally_connectable.matches`、`site-bridge.js` 那組 `matches`，和 `website/js/config.js` 的 `SITE_ORIGIN`，然後跑 `build.sh` 和測試、重新部署。
-
-## 安裝擴充功能
-
-**手動安裝（現在就能用）**：網站「擴充功能連線」頁下載 zip → 解壓縮 → `chrome://extensions` 打開開發人員模式 → 載入未封裝項目 → 在授權頁按同意。
-
-**上架 Chrome 線上應用程式商店（之後變一鍵安裝）**：
-1. https://chrome.google.com/webstore/devconsole 註冊開發者（一次性 5 美元）。
-2. 上傳 `website/password-gatekeeper-extension.zip`，填寫說明、截圖、隱私權政策（可以直接用網站「安全設定 → 隱私承諾」的內容）。
-3. 審核通過後，把商店網址填進 `website/js/config.js` 的 `CHROME_STORE_URL`，重新部署網站。
-
-## 隱私原則
-- 不監聽按鍵、不讀取密碼欄位內容、不保存或傳送密碼。
-- 不保存 Gmail 郵件正文、主旨或存取權杖；Gmail 只要求唯讀權限，權杖只放在記憶體，關閉分頁就消失，也可以按「中斷連線」立即撤銷。
-- 網站沒有後端。唯一的對外連線是向 Google 讀取 Gmail（只用 GET），沒有任何上傳資料的程式碼（`check-config.js` 會檢查）。
-- 擴充功能只對《防詐守門員》網站本身有注入權限（`host_permissions`），用來在剛安裝時通知已開著的網站分頁。
-- 擴充功能在使用者於授權頁按同意之前不會運作，可隨時撤回。
+> 如果以後換了網址（例如綁自己的網域），要同時改：`extension/manifest.json` 的 `homepage_url`、`externally_connectable.matches`、`host_permissions`、`site-bridge.js` 那組 `matches`，和 `website/js/config.js` 的 `SITE_ORIGIN` / `SITE_URL`，然後跑 `build.sh` 和測試。

@@ -1,0 +1,16 @@
+{
+  "name": "防詐守門員",
+  "short_name": "防詐守門員",
+  "description": "防詐安全工具：網址風險檢查、郵件連結掃描、防詐紀錄。",
+  "lang": "zh-Hant-TW",
+  "start_url": "./#/dashboard",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f5f7f6",
+  "theme_color": "#16804a",
+  "icons": [
+    { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "icons/icon-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "icons/maskable-512.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
