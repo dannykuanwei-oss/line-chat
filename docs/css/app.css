@@ -223,3 +223,4 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--green); fl
 .chip { background: var(--soft); border-radius: 999px; padding: 6px 12px; font-size: 14px; overflow-wrap: anywhere; }
 .chip b { margin-right: 4px; }
 .is-disabled .setting { opacity: .5; }
+.paste-btn { width: 100%; margin-top: 10px; }

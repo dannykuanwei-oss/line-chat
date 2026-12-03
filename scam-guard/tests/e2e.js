@@ -452,6 +452,18 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await ap.click("#askOk");
   await ap.waitForFunction(() => !document.getElementById("wlList").textContent.includes("myschool"));
   check(true, "白名單（無擴充功能）：可以移除");
+  // 從 LINE 等 App「分享」進來
+  await ap.goto(BASE + "?text=" + encodeURIComponent("快來領獎 https://faceb00k-login.xyz/gift 限時"));
+  await ap.waitForSelector("#checkResult .result");
+  check(ap.url().endsWith("#/check") && !ap.url().includes("?") && (await ap.textContent("#checkResult")).includes("faceb00k-login.xyz") && (await ap.textContent("#checkResult")).includes("高風險"), "分享進來：自動找出網址並檢查，網址列不留分享內容");
+  const shareMani = await ap.evaluate(async () => (await fetch(document.querySelector("link[rel=manifest]").href)).json());
+  check(shareMani.share_target && shareMani.share_target.method === "GET" && shareMani.share_target.params.text === "text", "手機 App 設定有「分享到防詐守門員」");
+  // 貼上並檢查
+  await android.grantPermissions(["clipboard-read", "clipboard-write"], { origin: BASE.replace(/\/$/, "") });
+  await ap.evaluate(() => navigator.clipboard.writeText("你的包裹地址有誤，請點 shopee-tw.com/fix 更新"));
+  await ap.click("#pasteCheck");
+  await ap.waitForFunction(() => document.getElementById("checkResult").textContent.includes("shopee-tw.com"));
+  check((await ap.textContent("#checkResult")).includes("高風險") && (await ap.inputValue("#checkUrl")) === "shopee-tw.com/fix", "「貼上並檢查」：從剪貼簿的文字找出網址並檢查");
   await ap.goto(BASE + "#/dashboard");
   check(await ap.isHidden("#topStatus") && await ap.locator('.stat[href="#/extension"]').isHidden() && await ap.locator('.stat[href="#/alerts"]').isHidden(), "不顯示擴充功能：首頁沒有擴充功能、警報的卡片");
   await ap.goto(BASE + "#/extension");

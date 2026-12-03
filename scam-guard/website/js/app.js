@@ -451,6 +451,23 @@
 
   // ---------- 2. 網址風險檢查 ----------
   let pendingCheck = false;
+
+  // 從一段文字（分享內容、剪貼簿）裡找出第一個網址
+  function extractUrl(text) {
+    const t = String(text || "");
+    const m = t.match(/https?:\/\/[^\s<>"'，。、）)]+/i) || t.match(/(?:^|\s)((?:[a-z0-9-]+\.)+[a-z]{2,}(?:\/[^\s<>"'，。、）)]*)?)/i);
+    return m ? (m[1] || m[0]).trim() : "";
+  }
+
+  $("pasteCheck").addEventListener("click", async () => {
+    let text = "";
+    try { text = await navigator.clipboard.readText(); }
+    catch { toast("瀏覽器不讓網站讀剪貼簿，請長按上面的輸入框，選「貼上」再按檢查"); $("checkUrl").focus(); return; }
+    const u = extractUrl(text);
+    if (!u) { toast("剪貼簿裡沒有找到網址，請先複製可疑的網址"); return; }
+    $("checkUrl").value = u;
+    runCheck();
+  });
   renderers.check = () => {
     if (pendingCheck) { pendingCheck = false; runCheck(); }
     else $("checkUrl").focus();
@@ -812,6 +829,13 @@
   });
 
   // ---------- 啟動 ----------
+  // 從其他 App「分享」進來（?url= / ?text= / ?title=）：直接檢查分享的網址
+  {
+    const q = new URLSearchParams(location.search);
+    const shared = extractUrl([q.get("url"), q.get("text"), q.get("title")].filter(Boolean).join(" "));
+    if (q.toString()) history.replaceState(null, "", location.pathname + "#/check");
+    if (shared) { $("checkUrl").value = shared; pendingCheck = true; if (location.hash !== "#/check") history.replaceState(null, "", location.pathname + "#/check"); }
+  }
   renderInstall();
   route();
   if (EXT_ON) Ext.connect();
