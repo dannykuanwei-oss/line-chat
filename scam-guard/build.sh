@@ -8,6 +8,7 @@ cd "$(dirname "$0")"
 
 mkdir -p website/js
 cp extension/risk.js website/js/risk.js
+cp extension/risk.js android/app/src/main/assets/risk.js
 cp extension/icons/icon128.png website/icon128.png
 
 TMP="$(mktemp -d)"
