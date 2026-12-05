@@ -58,5 +58,17 @@ let same = false;
 try { execSync(`diff -r -x .nojekyll "${path.join(root, "website")}" "${path.join(root, "..", "docs")}"`); same = true; } catch {}
 ok(same && fs.existsSync(path.join(root, "..", "docs", ".nojekyll")), "GitHub Pages 用的 docs/ 是最新的網站");
 
+// 網站要用到的檔案都必須真的上傳到 GitHub（之前 .gitignore 的 *.zip 擋掉了 docs 裡的安裝檔，網站上下載會失敗）
+{
+  const repo = path.join(root, "..");
+  const notTracked = [];
+  for (const dir of ["docs", "scam-guard/website"]) {
+    const files = execSync(`find "${path.join(repo, dir)}" -type f`).toString().trim().split("\n");
+    const tracked = new Set(execSync(`git -C "${repo}" ls-files --cached --others --exclude-standard "${dir}"`).toString().trim().split("\n").map((f) => path.join(repo, f)));
+    for (const f of files) if (!tracked.has(f)) notTracked.push(path.relative(repo, f));
+  }
+  ok(notTracked.length === 0, "網站的每個檔案都會上傳到 GitHub（沒有被 .gitignore 擋掉）" + (notTracked.length ? "：" + notTracked.join("、") : ""));
+}
+
 console.log(fail ? `\n${fail} 項失敗` : "\n全部通過");
 process.exit(fail ? 1 : 0);
