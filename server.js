@@ -13,6 +13,7 @@ const TYPES = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '
 // ---------- 資料（存在 data.json） ----------
 let db = { accounts: {}, chats: {} }; // accounts: name -> {salt, hash}; chats: "a|b" -> [msg]
 try { db = JSON.parse(fs.readFileSync(DATA_FILE, 'utf8')); } catch {}
+db.games ||= {}; // "a|b" -> 目前（或最後一場）的小遊戲
 let saveTimer = null;
 const save = () => {
   clearTimeout(saveTimer);
@@ -76,6 +77,110 @@ function addMessage(from, to, text, kind = 'text') {
   sendUsers();
 }
 
+// ---------- 小遊戲：猜拳 / 井字遊戲 / 五子棋（伺服器判定，不能作弊） ----------
+const GAMES = { rps: '猜拳', ttt: '井字遊戲', gomoku: '五子棋' };
+const BOARD = { ttt: { n: 3, win: 3 }, gomoku: { n: 15, win: 5 } };
+const RPS = { rock: '✊ 石頭', paper: '✋ 布', scissors: '✌️ 剪刀' };
+const BEATS = { rock: 'scissors', paper: 'rock', scissors: 'paper' };
+const other = (g, name) => (g.players[0] === name ? g.players[1] : g.players[0]);
+
+// 給某位玩家看的版本：猜拳在揭曉前看不到對方出什麼
+function gameView(g, viewer) {
+  if (!g) return null;
+  const v = { ...g };
+  if (g.type === 'rps' && g.status !== 'over') {
+    v.picks = {};
+    for (const p of g.players) if (g.picks[p]) v.picks[p] = p === viewer ? g.picks[p] : 'hidden';
+  }
+  return v;
+}
+function sendGame(g, k) {
+  const [a, b] = k.split('|');
+  send(online.get(a), { type: 'game', with: b, game: gameView(g, a) });
+  send(online.get(b), { type: 'game', with: a, game: gameView(g, b) });
+}
+
+// 從剛下的位置往四個方向數，連成一線就回傳那條線的格子
+function findLine(board, n, len, idx) {
+  const who = board[idx], r = Math.floor(idx / n), c = idx % n;
+  for (const [dr, dc] of [[0, 1], [1, 0], [1, 1], [1, -1]]) {
+    const line = [idx];
+    for (const s of [1, -1]) {
+      let rr = r + dr * s, cc = c + dc * s;
+      while (rr >= 0 && rr < n && cc >= 0 && cc < n && board[rr * n + cc] === who) {
+        line.push(rr * n + cc); rr += dr * s; cc += dc * s;
+      }
+    }
+    if (line.length >= len) return line;
+  }
+  return null;
+}
+
+function finishGame(g, k, winner, text) {
+  g.status = 'over'; g.winner = winner; g.turn = null;
+  save(); sendGame(g, k);
+  const [a, b] = g.players;
+  addMessage(a, b, text, 'game');
+}
+
+function handleGame(me, msg) {
+  const to = msg.to;
+  if (!to || to === me || !db.accounts[to]) return;
+  const k = key(me, to);
+  let g = db.games[k];
+  const active = g && (g.status === 'invite' || g.status === 'playing');
+
+  switch (msg.type) {
+    case 'game-invite': {
+      if (!GAMES[msg.game]) return;
+      if (active) return send(online.get(me), { type: 'toast', text: '已經有一場遊戲進行中了' });
+      g = db.games[k] = {
+        id: crypto.randomUUID(), type: msg.game, players: [me, to], inviter: me, status: 'invite',
+        board: BOARD[msg.game] ? Array(BOARD[msg.game].n ** 2).fill(null) : null,
+        picks: {}, first: null, turn: null, last: null, line: null, winner: null, time: Date.now(),
+      };
+      save(); sendGame(g, k);
+      return addMessage(me, to, `🎮 ${me} 發起了「${GAMES[g.type]}」挑戰！`, 'game');
+    }
+    case 'game-accept': {
+      if (!g || g.status !== 'invite' || g.inviter === me) return;
+      g.status = 'playing';
+      if (g.board) g.turn = g.first = Math.random() < 0.5 ? me : to; // 隨機決定誰先
+      save(); return sendGame(g, k);
+    }
+    case 'game-decline': { // 被邀請的人拒絕，或邀請的人取消
+      if (!g || g.status !== 'invite') return;
+      delete db.games[k]; save(); sendGame(null, k);
+      return addMessage(me, to, g.inviter === me ? `🎮 ${me} 取消了「${GAMES[g.type]}」挑戰` : `🎮 ${me} 拒絕了「${GAMES[g.type]}」挑戰`, 'game');
+    }
+    case 'game-quit': {
+      if (!g || g.status !== 'playing') return;
+      return finishGame(g, k, to, `🏳️ ${GAMES[g.type]}：${me} 認輸，${to} 獲勝！`);
+    }
+    case 'game-move': {
+      if (!g || g.status !== 'playing') return;
+      if (g.type === 'rps') {
+        if (!RPS[msg.pick] || g.picks[me]) return;
+        g.picks[me] = msg.pick;
+        const [a, b] = g.players, pa = g.picks[a], pb = g.picks[b];
+        if (!pa || !pb) { save(); return sendGame(g, k); }
+        const winner = pa === pb ? null : BEATS[pa] === pb ? a : b;
+        return finishGame(g, k, winner, `✊ 猜拳：${a} 出${RPS[pa]}、${b} 出${RPS[pb]} → ${winner ? winner + ' 獲勝！' : '平手！'}`);
+      }
+      const { n, win } = BOARD[g.type];
+      const i = msg.index;
+      if (g.turn !== me || !Number.isInteger(i) || i < 0 || i >= n * n || g.board[i] !== null) return;
+      g.board[i] = me === g.first ? 0 : 1; // 0 = 先手（❌ / 黑子），1 = 後手
+      g.last = i;
+      const line = findLine(g.board, n, win, i);
+      if (line) { g.line = line; return finishGame(g, k, me, `🏆 ${GAMES[g.type]}：${me} 獲勝！`); }
+      if (g.board.every((x) => x !== null)) return finishGame(g, k, null, `🤝 ${GAMES[g.type]}：平手！`);
+      g.turn = to;
+      save(); return sendGame(g, k);
+    }
+  }
+}
+
 wss.on('connection', (ws) => {
   let me = null;
   ws.isAlive = true;
@@ -111,7 +216,10 @@ wss.on('connection', (ws) => {
         if (msg.to && db.accounts[msg.to] && msg.text) addMessage(me, msg.to, msg.text);
         return;
       case 'history':
-        return send(ws, { type: 'history', with: msg.with, messages: db.chats[key(me, msg.with)] || [] });
+        send(ws, { type: 'history', with: msg.with, messages: db.chats[key(me, msg.with)] || [] });
+        return send(ws, { type: 'game', with: msg.with, game: gameView(db.games[key(me, msg.with)], me) });
+      case 'game-invite': case 'game-accept': case 'game-decline': case 'game-quit': case 'game-move':
+        return handleGame(me, msg);
       case 'call-log': // 通話紀錄寫進聊天室（只由撥打方送出）
         if (msg.to && db.accounts[msg.to]) addMessage(me, msg.to, msg.text, 'call');
         return;

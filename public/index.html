@@ -38,7 +38,7 @@
   .hint { padding:20px 16px; color:#888; line-height:1.6; }
 
   #main { flex:1; display:flex; flex-direction:column; background:var(--bg); min-width:0; }
-  #chatHead { background:#fff; padding:8px 12px; padding-top:max(8px, env(safe-area-inset-top)); display:flex; align-items:center; gap:8px; border-bottom:1px solid #ddd; min-height:58px; }
+  #chatHead { position:relative; background:#fff; padding:8px 12px; padding-top:max(8px, env(safe-area-inset-top)); display:flex; align-items:center; gap:8px; border-bottom:1px solid #ddd; min-height:58px; }
   #chatHead .name { font-weight:bold; flex:1; min-width:0; }
   #chatHead .status { font-size:12px; color:#888; font-weight:normal; }
   #chatHead button { background:#f2f2f2; font-size:20px; padding:8px 12px; }
@@ -51,6 +51,50 @@
   .msg.me { align-self:flex-end; flex-direction:row-reverse; }
   .msg.me .bubble { background:var(--me); }
   .msg.call .bubble { background:#fff; color:#333; }
+  .msg.game { align-self:center; max-width:92%; }
+  .msg.game .bubble { background:rgba(0,0,0,.22); color:#fff; font-size:13px; padding:5px 14px; text-align:center; }
+  .msg.game .time { display:none; }
+
+  /* ---------- 小遊戲 ---------- */
+  #gameMenu { position:absolute; right:12px; top:58px; background:#fff; border-radius:14px; box-shadow:0 6px 24px rgba(0,0,0,.25); padding:6px; z-index:5; display:none; flex-direction:column; min-width:180px; }
+  #gameMenu button { background:none; text-align:left; border-radius:10px; padding:11px 14px; }
+  #gameMenu button:hover { background:#eefaf2; }
+  #gameMenu small { color:#888; display:block; font-size:12px; }
+  #gamePanel { background:#fdf6e3; border-bottom:1px solid #e0d6bd; display:none; flex-direction:column; align-items:center; padding:10px; gap:8px; max-height:72%; overflow-y:auto; flex-shrink:0; }
+  #gamePanel.min #gameBody, #gamePanel.min #gameActions { display:none; }
+  .gtop { width:100%; display:flex; align-items:center; gap:8px; font-weight:bold; }
+  .gtop #gameStatus { flex:1; text-align:center; font-weight:normal; }
+  .gtop button { background:rgba(0,0,0,.07); padding:4px 10px; font-size:14px; }
+  #gameActions { display:flex; gap:10px; flex-wrap:wrap; justify-content:center; }
+  #gameActions button { background:var(--green); color:#fff; }
+  #gameActions button.ghost { background:#ddd; color:#333; }
+  .turn-me { color:#e2574c; font-weight:bold; animation:pulse 1s infinite alternate; }
+  @keyframes pulse { to { opacity:.55; } }
+  .board { display:grid; user-select:none; }
+  .ttt { grid-template-columns:repeat(3, 76px); gap:6px; }
+  .ttt button { width:76px; height:76px; border-radius:12px; background:#fff; font-size:42px; padding:0; box-shadow:0 2px 0 #d8ccb0; }
+  .ttt button.win { background:#ffe27a; }
+  .gomoku { --c:min(calc((100vw - 40px) / 15), 28px); grid-template-columns:repeat(15, var(--c)); background:#e3b866; padding:6px; border-radius:6px; box-shadow:0 2px 6px rgba(0,0,0,.2); }
+  .gomoku .pt { width:var(--c); height:var(--c); position:relative; cursor:pointer; }
+  .gomoku .pt::before, .gomoku .pt::after { content:''; position:absolute; background:#8a6420; }
+  .gomoku .pt::before { left:0; right:0; top:50%; height:1px; }
+  .gomoku .pt::after { top:0; bottom:0; left:50%; width:1px; }
+  .gomoku .pt.l::before { left:50%; } .gomoku .pt.r::before { right:50%; }
+  .gomoku .pt.t::after { top:50%; } .gomoku .pt.b::after { bottom:50%; }
+  .stone { position:absolute; inset:8%; border-radius:50%; z-index:1; }
+  .stone.s0 { background:radial-gradient(circle at 35% 30%, #666, #000); }
+  .stone.s1 { background:radial-gradient(circle at 35% 30%, #fff, #ccc); box-shadow:0 0 0 1px #aaa; }
+  .stone.last::after { content:''; position:absolute; inset:36%; border-radius:50%; background:#e2574c; }
+  .stone.win { box-shadow:0 0 0 3px #ff3b30; }
+  .rps { display:flex; gap:12px; }
+  .rps button { font-size:40px; width:84px; height:84px; border-radius:50%; background:#fff; padding:0; box-shadow:0 3px 0 #d8ccb0; transition:transform .1s; }
+  .rps button:active { transform:scale(.92); }
+  .rps-show { display:flex; gap:28px; align-items:center; font-size:15px; text-align:center; }
+  .rps-show .big { font-size:52px; display:block; }
+  .rps-show .hidden { animation:shake .4s infinite alternate; display:inline-block; }
+  @keyframes shake { from { transform:rotate(-15deg); } to { transform:rotate(15deg); } }
+  .confetti { position:fixed; top:-30px; z-index:40; pointer-events:none; font-size:22px; animation:fall linear forwards; }
+  @keyframes fall { to { transform:translateY(110vh) rotate(720deg); } }
   .empty { margin:auto; color:#fff; font-size:17px; text-align:center; }
   #inputBar { display:flex; gap:8px; padding:8px 10px; padding-bottom:max(8px, env(safe-area-inset-bottom)); background:#fff; }
   #inputBar textarea { flex:1; padding:10px 14px; border:1px solid #ccc; border-radius:20px; font-size:16px; resize:none; height:42px; max-height:120px; font-family:inherit; }
@@ -101,6 +145,17 @@
     <div class="name"><div id="chatName">選擇一位好友</div><div class="status" id="chatStatus"></div></div>
     <button id="voiceBtn" title="語音通話" disabled>📞</button>
     <button id="videoBtn" title="視訊通話" disabled>📹</button>
+    <button id="gameBtn" title="小遊戲" disabled>🎮</button>
+    <div id="gameMenu">
+      <button data-game="rps">✊ 猜拳<small>一拳定勝負</small></button>
+      <button data-game="ttt">❌ 井字遊戲<small>先連成 3 個就贏</small></button>
+      <button data-game="gomoku">⚫ 五子棋<small>先連成 5 子就贏</small></button>
+    </div>
+  </div>
+  <div id="gamePanel">
+    <div class="gtop"><span id="gameTitle"></span><span id="gameStatus"></span><button id="gameMinBtn" title="縮小">–</button></div>
+    <div id="gameBody"></div>
+    <div id="gameActions"></div>
   </div>
   <div id="messages"><div class="empty">👈 選擇好友開始聊天</div></div>
   <form id="inputBar">
@@ -210,18 +265,19 @@ function openChat(u) {
   $('chatName').textContent = u;
   $('msgInput').disabled = $('sendBtn').disabled = false;
   $('messages').innerHTML = ''; lastDay = null;
+  $('gameBtn').disabled = false; renderGame();
   send({ type: 'history', with: u });
   updateHead(); renderUsers();
   if (matchMedia('(min-width:701px)').matches) $('msgInput').focus();
 }
-$('backBtn').onclick = () => { document.body.classList.remove('chatting'); current = null; renderUsers(); };
+$('backBtn').onclick = () => { document.body.classList.remove('chatting'); current = null; renderUsers(); renderGame(); };
 
 // ---------- 訊息 ----------
 function addMessage(m) {
   const day = new Date(m.time).toDateString();
   if (day !== lastDay) { lastDay = day; const d = document.createElement('div'); d.className = 'day'; d.textContent = fmtDay(m.time); $('messages').appendChild(d); }
   const d = document.createElement('div');
-  d.className = 'msg' + (m.from === me ? ' me' : '') + (m.kind === 'call' ? ' call' : '');
+  d.className = 'msg' + (m.kind === 'game' ? ' game' : (m.from === me ? ' me' : '') + (m.kind === 'call' ? ' call' : ''));
   d.innerHTML = '<div class="bubble"></div><div class="time"></div>';
   d.querySelector('.bubble').textContent = m.text;
   d.querySelector('.time').textContent = fmtTime(m.time);
@@ -418,6 +474,156 @@ function endCall(reason, log) {
   else $('callScreen').style.display = 'none';
 }
 
+// ---------- 小遊戲 ----------
+const GAME_NAMES = { rps: '✊ 猜拳', ttt: '❌ 井字遊戲', gomoku: '⚫ 五子棋' };
+const RPS_ICON = { rock: '✊', paper: '✋', scissors: '✌️', hidden: '✊' };
+const games = {};          // 好友名字 -> 遊戲狀態
+const hiddenGames = new Set(); // 按了「關閉」的已結束遊戲
+
+$('gameBtn').onclick = (e) => { e.stopPropagation(); const m = $('gameMenu'); m.style.display = m.style.display === 'flex' ? 'none' : 'flex'; };
+document.addEventListener('click', () => ($('gameMenu').style.display = 'none'));
+for (const b of $('gameMenu').querySelectorAll('button')) b.onclick = () => current && send({ type: 'game-invite', to: current, game: b.dataset.game });
+$('gameMinBtn').onclick = () => { $('gamePanel').classList.toggle('min'); $('gameMinBtn').textContent = $('gamePanel').classList.contains('min') ? '＋' : '–'; };
+
+function tone(freqs, dur = 0.12) {
+  try {
+    const ctx = new (window.AudioContext || window.webkitAudioContext)();
+    freqs.forEach((f, i) => {
+      const o = ctx.createOscillator(), g = ctx.createGain();
+      o.frequency.value = f; g.gain.setValueAtTime(0.12, ctx.currentTime + i * dur);
+      g.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + (i + 1) * dur);
+      o.connect(g).connect(ctx.destination); o.start(ctx.currentTime + i * dur); o.stop(ctx.currentTime + (i + 1) * dur);
+    });
+    setTimeout(() => ctx.close(), (freqs.length + 1) * dur * 1000);
+  } catch {}
+}
+function confetti() {
+  const icons = ['🎉', '🎊', '⭐', '✨', '🏆', '💚'];
+  for (let i = 0; i < 40; i++) {
+    const c = document.createElement('div');
+    c.className = 'confetti'; c.textContent = icons[i % icons.length];
+    c.style.left = Math.random() * 100 + 'vw';
+    c.style.animationDuration = 2 + Math.random() * 2 + 's';
+    c.style.animationDelay = Math.random() * 0.8 + 's';
+    document.body.appendChild(c); setTimeout(() => c.remove(), 5000);
+  }
+}
+
+function onGame(m) {
+  const prev = games[m.with];
+  games[m.with] = m.game;
+  const g = m.game;
+  if (g && prev && prev.id === g.id && prev.status !== g.status && g.status === 'over') {
+    if (g.winner === me) { confetti(); tone([523, 659, 784, 1047]); }
+    else if (g.winner) tone([392, 330, 262], 0.18);
+    else tone([440, 440]);
+  } else if (g && prev && prev.id === g.id && g.turn === me && prev.turn !== me) tone([880]);
+  else if (g && g.status === 'invite' && g.inviter !== me && (!prev || prev.id !== g.id)) {
+    tone([660, 880]);
+    if (m.with !== current) toast(`🎮 ${m.with} 邀請你玩${GAME_NAMES[g.type]}`);
+    notify(`${m.with} 邀請你玩遊戲`, GAME_NAMES[g.type]);
+  }
+  if (m.with === current) renderGame();
+}
+
+function actionBtn(label, fn, ghost) {
+  const b = document.createElement('button'); b.textContent = label; b.onclick = fn;
+  if (ghost) b.className = 'ghost';
+  $('gameActions').appendChild(b);
+}
+
+function renderGame() {
+  const g = current && games[current];
+  const panel = $('gamePanel');
+  if (!g || hiddenGames.has(g.id)) { panel.style.display = 'none'; return; }
+  panel.style.display = 'flex';
+  const opp = current, body = $('gameBody'), status = $('gameStatus');
+  $('gameTitle').textContent = GAME_NAMES[g.type];
+  body.innerHTML = ''; $('gameActions').innerHTML = ''; status.className = '';
+  const to = opp;
+
+  if (g.status === 'invite') {
+    if (g.inviter === me) {
+      status.textContent = `等待 ${opp} 接受挑戰…`;
+      actionBtn('取消邀請', () => send({ type: 'game-decline', to }), true);
+    } else {
+      status.textContent = `${opp} 向你發起挑戰！`;
+      actionBtn('✔ 接受', () => send({ type: 'game-accept', to }));
+      actionBtn('拒絕', () => send({ type: 'game-decline', to }), true);
+    }
+    return;
+  }
+
+  const over = g.status === 'over';
+  if (over) {
+    status.textContent = g.winner === me ? '🎉 你贏了！' : g.winner ? `😢 ${g.winner} 贏了` : '🤝 平手！';
+    actionBtn('🔁 再玩一次', () => send({ type: 'game-invite', to, game: g.type }));
+    actionBtn('關閉', () => { hiddenGames.add(g.id); renderGame(); }, true);
+  }
+
+  if (g.type === 'rps') {
+    const mine = g.picks[me], theirs = g.picks[opp];
+    if (!mine && !over) {
+      status.textContent = theirs ? `${opp} 已經出好了，換你！` : '出拳吧！';
+      const row = document.createElement('div'); row.className = 'rps';
+      for (const k of ['rock', 'paper', 'scissors']) {
+        const b = document.createElement('button'); b.textContent = RPS_ICON[k];
+        b.onclick = () => send({ type: 'game-move', to, pick: k });
+        row.appendChild(b);
+      }
+      body.appendChild(row);
+    } else {
+      if (!over) status.textContent = `等待 ${opp} 出拳…`;
+      const show = document.createElement('div'); show.className = 'rps-show';
+      const side = (name, pick) => {
+        const d = document.createElement('div');
+        const big = document.createElement('span'); big.className = 'big';
+        const ic = document.createElement('span'); ic.textContent = pick ? RPS_ICON[pick] : '🤔';
+        if (pick === 'hidden' || !pick) ic.className = 'hidden';
+        big.appendChild(ic); d.append(big, name === me ? '你' : name);
+        return d;
+      };
+      show.append(side(me, mine), 'VS', side(opp, theirs));
+      body.appendChild(show);
+    }
+    return;
+  }
+
+  // 井字遊戲 / 五子棋
+  const n = g.type === 'ttt' ? 3 : 15;
+  const myMark = g.first === me ? 0 : 1;
+  const win = new Set(g.line || []);
+  if (!over) {
+    const mark = g.type === 'ttt' ? (myMark === 0 ? '❌' : '⭕') : (myMark === 0 ? '黑子⚫' : '白子⚪');
+    if (g.turn === me) { status.textContent = `輪到你了！（你是 ${mark}）`; status.className = 'turn-me'; }
+    else status.textContent = `等待 ${opp} 下…（你是 ${mark}）`;
+    actionBtn('🏳️ 認輸', () => confirm('確定要認輸嗎？') && send({ type: 'game-quit', to }), true);
+  }
+  const board = document.createElement('div');
+  board.className = 'board ' + g.type;
+  const canPlay = !over && g.turn === me;
+  g.board.forEach((v, i) => {
+    let cell;
+    if (g.type === 'ttt') {
+      cell = document.createElement('button');
+      cell.textContent = v === null ? '' : v === 0 ? '❌' : '⭕';
+      if (win.has(i)) cell.classList.add('win');
+    } else {
+      cell = document.createElement('div');
+      const r = Math.floor(i / n), c = i % n;
+      cell.className = 'pt' + (c === 0 ? ' l' : '') + (c === n - 1 ? ' r' : '') + (r === 0 ? ' t' : '') + (r === n - 1 ? ' b' : '');
+      if (v !== null) {
+        const s = document.createElement('span');
+        s.className = `stone s${v}` + (i === g.last && !over ? ' last' : '') + (win.has(i) ? ' win' : '');
+        cell.appendChild(s);
+      }
+    }
+    if (canPlay && v === null) cell.onclick = () => send({ type: 'game-move', to, index: i });
+    board.appendChild(cell);
+  });
+  body.appendChild(board);
+}
+
 // ---------- 伺服器訊息 ----------
 function handle(m) {
   switch (m.type) {
@@ -439,6 +645,8 @@ function handle(m) {
       if (m.from !== me && m.kind !== 'call') notify(m.from, m.text);
       break;
     }
+    case 'game': onGame(m); break;
+    case 'toast': toast(m.text); break;
     case 'call': onIncoming(m); break;
     case 'accept': if (m.from === peer) onAccepted(); break;
     case 'reject': if (m.from === peer) endCall(m.reason || '對方拒絕了通話', m.offline ? '對方不在線上' : '對方拒絕'); break;
