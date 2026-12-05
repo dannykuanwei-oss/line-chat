@@ -1,0 +1,139 @@
+package com.guardian.app.scan
+
+import android.content.Context
+import android.content.pm.ApplicationInfo
+import android.content.pm.PackageInfo
+import android.content.pm.PackageManager
+import android.os.Build
+
+/**
+ * 真正掃描手機上已安裝的 App。
+ *
+ * 作法:透過 PackageManager 取得每個 App「宣告要求的權限」與「安裝來源」,
+ * 依照常見惡意程式的特徵加權算出風險分數。全部在本機離線完成,不上傳任何資料。
+ */
+object AppScanner {
+
+    // 高風險權限:竊取簡訊/通話、偷裝程式、畫面覆蓋(常用於詐騙覆蓋層)
+    private val HIGH = mapOf(
+        "android.permission.READ_SMS" to "可讀取你的簡訊(常用來竊取驗證碼 OTP)",
+        "android.permission.RECEIVE_SMS" to "可攔截收到的簡訊",
+        "android.permission.SEND_SMS" to "可自動發送簡訊(可能產生費用)",
+        "android.permission.READ_CALL_LOG" to "可讀取通話紀錄",
+        "android.permission.PROCESS_OUTGOING_CALLS" to "可監看/攔截撥出的電話",
+        "android.permission.REQUEST_INSTALL_PACKAGES" to "可自行安裝其他 App(木馬下載器常見行為)",
+        "android.permission.SYSTEM_ALERT_WINDOW" to "可覆蓋在其他 App 上方(詐騙假畫面常用)"
+    )
+
+    // 中風險權限:隱私敏感,但正常 App 也可能合理使用
+    private val MEDIUM = mapOf(
+        "android.permission.READ_CONTACTS" to "可讀取通訊錄",
+        "android.permission.RECORD_AUDIO" to "可使用麥克風錄音",
+        "android.permission.CAMERA" to "可使用相機",
+        "android.permission.ACCESS_FINE_LOCATION" to "可取得精確定位",
+        "android.permission.READ_PHONE_STATE" to "可讀取裝置識別碼/電話狀態",
+        "android.permission.READ_EXTERNAL_STORAGE" to "可讀取儲存空間檔案"
+    )
+
+    private const val PLAY_STORE = "com.android.vending"
+
+    fun scan(context: Context, includeSystem: Boolean = false): List<AppRisk> {
+        val pm = context.packageManager
+        val self = context.packageName
+        val flags = PackageManager.GET_PERMISSIONS
+        val packages: List<PackageInfo> = pm.getInstalledPackages(flags)
+
+        val results = ArrayList<AppRisk>()
+        for (pkg in packages) {
+            val appInfo = pkg.applicationInfo ?: continue
+            if (pkg.packageName == self) continue
+            val isSystem = (appInfo.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            if (isSystem && !includeSystem) continue
+
+            val risk = evaluate(context, pm, pkg, appInfo, isSystem)
+            results.add(risk)
+        }
+        // 風險高的排前面
+        return results.sortedWith(compareByDescending<AppRisk> { it.score }.thenBy { it.label.lowercase() })
+    }
+
+    private fun evaluate(
+        context: Context,
+        pm: PackageManager,
+        pkg: PackageInfo,
+        appInfo: ApplicationInfo,
+        isSystem: Boolean
+    ): AppRisk {
+        val label = runCatching { pm.getApplicationLabel(appInfo).toString() }
+            .getOrDefault(pkg.packageName)
+        val requested = pkg.requestedPermissions?.toList() ?: emptyList()
+
+        var score = 0
+        val reasons = ArrayList<String>()
+
+        var highCount = 0
+        for (p in requested) {
+            HIGH[p]?.let { score += 3; highCount++; reasons.add("⛔ $it") }
+        }
+        var medCount = 0
+        for (p in requested) {
+            MEDIUM[p]?.let { score += 1; medCount++; reasons.add("⚠️ $it") }
+        }
+
+        // 同時要簡訊 + 覆蓋層 / 安裝權限 → 典型詐騙木馬組合
+        if (requested.contains("android.permission.READ_SMS") &&
+            requested.contains("android.permission.SYSTEM_ALERT_WINDOW")) {
+            score += 3
+            reasons.add("⛔ 同時要求「讀簡訊 + 畫面覆蓋」,是盜刷木馬的典型組合")
+        }
+
+        // 安裝來源:非官方商店(側載)風險較高
+        val installer = installerOf(pm, pkg.packageName)
+        if (!isSystem) {
+            if (installer == null) {
+                score += 2
+                reasons.add("⚠️ 無法確認安裝來源(可能為側載 APK)")
+            } else if (installer != PLAY_STORE) {
+                score += 1
+                reasons.add("ℹ️ 安裝來源非 Google Play($installer)")
+            }
+        }
+
+        // 權限索取總量異常多
+        if (highCount >= 3) {
+            score += 2
+            reasons.add("⛔ 索取多項高風險權限,與一般 App 不符")
+        }
+
+        val level = when {
+            isSystem -> RiskLevel.TRUSTED
+            score >= 6 -> RiskLevel.HIGH
+            score >= 3 -> RiskLevel.MEDIUM
+            else -> RiskLevel.LOW
+        }
+        if (reasons.isEmpty()) reasons.add("未命中常見高風險特徵")
+
+        return AppRisk(
+            label = label,
+            packageName = pkg.packageName,
+            level = level,
+            score = score,
+            reasons = reasons,
+            isSystem = isSystem,
+            installerName = installer
+        )
+    }
+
+    private fun installerOf(pm: PackageManager, pkgName: String): String? {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                pm.getInstallSourceInfo(pkgName).installingPackageName
+            } else {
+                @Suppress("DEPRECATION")
+                pm.getInstallerPackageName(pkgName)
+            }
+        } catch (e: Exception) {
+            null
+        }
+    }
+}

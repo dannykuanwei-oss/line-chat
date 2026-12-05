@@ -1,0 +1,316 @@
+package com.guardian.app
+
+import android.Manifest
+import android.content.Context
+import android.content.Intent
+import android.net.Uri
+import android.os.Build
+import android.os.Bundle
+import android.provider.Settings
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.core.content.ContextCompat
+import com.guardian.app.notify.Notifier
+import com.guardian.app.scan.AppRisk
+import com.guardian.app.scan.AppScanner
+import com.guardian.app.scan.RiskLevel
+import com.guardian.app.ui.theme.*
+import com.guardian.app.url.UrlChecker
+import com.guardian.app.url.UrlResult
+import com.guardian.app.url.UrlVerdict
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+class MainActivity : ComponentActivity() {
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        Notifier.ensureChannels(this)
+
+        val permLauncher = registerForActivityResult(
+            ActivityResultContracts.RequestPermission()
+        ) { }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS)
+            != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            permLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+        }
+
+        setContent {
+            GuardianTheme {
+                Surface(color = Bg, modifier = Modifier.fillMaxSize()) {
+                    AppRoot()
+                }
+            }
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AppRoot() {
+    var tab by remember { mutableStateOf(0) }
+    val tabs = listOf("掃描 App" to Icons.Default.Security, "網址檢查" to Icons.Default.Link, "設定" to Icons.Default.Settings)
+
+    Scaffold(
+        containerColor = Bg,
+        topBar = {
+            Row(
+                Modifier.fillMaxWidth().background(Card).padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(Icons.Default.Shield, null, tint = Cyan, modifier = Modifier.size(28.dp))
+                Spacer(Modifier.width(10.dp))
+                Column {
+                    Text("守護者防毒", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color(0xFFE8EEFC))
+                    Text("手機資安即時防護", fontSize = 12.sp, color = TxtDim)
+                }
+            }
+        },
+        bottomBar = {
+            NavigationBar(containerColor = Card) {
+                tabs.forEachIndexed { i, (label, icon) ->
+                    NavigationBarItem(
+                        selected = tab == i,
+                        onClick = { tab = i },
+                        icon = { Icon(icon, null) },
+                        label = { Text(label, fontSize = 11.sp) },
+                        colors = NavigationBarItemDefaults.colors(
+                            selectedIconColor = Cyan, selectedTextColor = Cyan, indicatorColor = Bg
+                        )
+                    )
+                }
+            }
+        }
+    ) { pad ->
+        Box(Modifier.padding(pad)) {
+            when (tab) {
+                0 -> ScanScreen()
+                1 -> UrlScreen()
+                else -> SettingsScreen()
+            }
+        }
+    }
+}
+
+@Composable
+fun ScanScreen() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var scanning by remember { mutableStateOf(false) }
+    var results by remember { mutableStateOf<List<AppRisk>>(emptyList()) }
+    var done by remember { mutableStateOf(false) }
+
+    fun runScan() {
+        scanning = true; done = false
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { AppScanner.scan(ctx, includeSystem = false) }
+            results = r
+            scanning = false; done = true
+            val high = r.count { it.level == RiskLevel.HIGH }
+            if (high > 0) Notifier.warnApp(ctx, "⚠️ 發現 $high 個高風險 App", "點開守護者防毒查看詳情並移除。")
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp)) {
+        Button(
+            onClick = { runScan() },
+            enabled = !scanning,
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
+        ) {
+            if (scanning) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = Color(0xFF04131A), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp)); Text("掃描中…", fontWeight = FontWeight.Bold)
+            } else {
+                Icon(Icons.Default.Security, null); Spacer(Modifier.width(8.dp))
+                Text("開始掃描已安裝 App", fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
+
+        if (done) {
+            val high = results.count { it.level == RiskLevel.HIGH }
+            val med = results.count { it.level == RiskLevel.MEDIUM }
+            Text(
+                "掃描 ${results.size} 個 App　•　高風險 $high　中風險 $med",
+                color = TxtDim, fontSize = 13.sp
+            )
+            Spacer(Modifier.height(8.dp))
+        }
+
+        LazyColumn(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            items(results) { app -> AppCard(app, ctx) }
+        }
+    }
+}
+
+@Composable
+fun AppCard(app: AppRisk, ctx: Context) {
+    val (color, label) = when (app.level) {
+        RiskLevel.HIGH -> Red to "高風險"
+        RiskLevel.MEDIUM -> Amber to "中風險"
+        RiskLevel.LOW -> Cyan to "低風險"
+        RiskLevel.TRUSTED -> Green to "系統"
+    }
+    var expanded by remember { mutableStateOf(app.level == RiskLevel.HIGH) }
+
+    Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.clickable { expanded = !expanded }.padding(14.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f)) {
+                    Text(app.label, color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    Text(app.packageName, color = TxtDim, fontSize = 11.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Surface(color = color.copy(alpha = 0.18f), shape = RoundedCornerShape(8.dp)) {
+                    Text(label, color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                        modifier = Modifier.padding(horizontal = 9.dp, vertical = 4.dp))
+                }
+            }
+            if (expanded) {
+                Spacer(Modifier.height(10.dp))
+                app.reasons.forEach { r ->
+                    Text(r, color = TxtDim, fontSize = 12.sp, modifier = Modifier.padding(vertical = 2.dp))
+                }
+                if (app.level == RiskLevel.HIGH || app.level == RiskLevel.MEDIUM) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = {
+                            val i = Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}"))
+                            ctx.startActivity(i)
+                        },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Red)
+                    ) {
+                        Icon(Icons.Default.Delete, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp)); Text("移除這個 App")
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun UrlScreen() {
+    var input by remember { mutableStateOf("") }
+    var result by remember { mutableStateOf<UrlResult?>(null) }
+
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
+        Text("釣魚連結檢查", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Text("貼上可疑簡訊/Email 裡的網址,立即判讀風險", color = TxtDim, fontSize = 13.sp)
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = input, onValueChange = { input = it },
+            placeholder = { Text("https://…", color = TxtDim) },
+            singleLine = true,
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri),
+            modifier = Modifier.fillMaxWidth(),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Cyan, unfocusedBorderColor = Color(0xFF1E2D4A),
+                focusedTextColor = Color(0xFFE8EEFC), unfocusedTextColor = Color(0xFFE8EEFC)
+            )
+        )
+        Spacer(Modifier.height(10.dp))
+        Button(
+            onClick = { if (input.isNotBlank()) result = UrlChecker.check(input) },
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
+        ) { Text("檢查", fontWeight = FontWeight.Bold) }
+
+        Spacer(Modifier.height(16.dp))
+        result?.let { r ->
+            val (c, title) = when (r.verdict) {
+                UrlVerdict.DANGEROUS -> Red to "⛔ 高風險 — 極可能是釣魚網站"
+                UrlVerdict.SUSPICIOUS -> Amber to "⚠️ 可疑 — 請提高警覺"
+                UrlVerdict.SAFE -> Green to "✅ 未發現明顯風險"
+            }
+            Surface(color = c.copy(alpha = 0.12f), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(title, color = c, fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("主機:${r.host}　•　風險指數 ${r.score}", color = TxtDim, fontSize = 12.sp,
+                        modifier = Modifier.padding(vertical = 6.dp))
+                    r.reasons.forEach { Text("› $it", color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 1.dp)) }
+                    if (r.verdict != UrlVerdict.SAFE) {
+                        Spacer(Modifier.height(8.dp))
+                        Text("👉 不要輸入帳號密碼。改用官方 App 或自己手打官網登入。", color = Color(0xFFE8EEFC), fontSize = 12.sp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun SettingsScreen() {
+    val ctx = LocalContext.current
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
+        Text("即時防護設定", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Spacer(Modifier.height(14.dp))
+
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("🔗 釣魚網址即時防護", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "開啟後,當你在瀏覽器打開疑似釣魚的網站時會立即跳通知警告。" +
+                        "需要你到「設定 → 無障礙」手動授權本服務。本服務只讀網址做比對,不上傳任何內容。",
+                    color = TxtDim, fontSize = 13.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
+                ) { Text("前往開啟無障礙防護", fontWeight = FontWeight.Bold) }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("🔔 通知權限", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text("Android 13 以上需要通知權限,警告才跳得出來。", color = TxtDim, fontSize = 13.sp)
+                Spacer(Modifier.height(12.dp))
+                OutlinedButton(
+                    onClick = {
+                        val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:${ctx.packageName}"))
+                        ctx.startActivity(i)
+                    },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                ) { Text("開啟本 App 的設定") }
+            }
+        }
+
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "ℹ️ 本 App 所有掃描與判讀都在手機本機完成,不會蒐集或上傳你的資料。",
+            color = Color(0xFF5C6F94), fontSize = 12.sp
+        )
+    }
+}
