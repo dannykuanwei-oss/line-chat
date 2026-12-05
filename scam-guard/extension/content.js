@@ -15,19 +15,37 @@
     return el instanceof HTMLInputElement && el.type === "password";
   }
 
-  document.addEventListener("focusin", async (e) => {
-    if (!isPasswordField(e.target) || shownThisPage || overlayOpen) return;
+  // 找出真正被點到的欄位：密碼框藏在網頁元件（shadow DOM）裡時，e.target 只會是外面那層
+  function fieldFrom(e) {
+    const t = (e.composedPath && e.composedPath()[0]) || e.target;
+    return isPasswordField(t) ? t : null;
+  }
+  // 目前游標所在的欄位（會一層一層找進網頁元件裡）
+  function deepActive() {
+    let a = document.activeElement;
+    while (a && a.shadowRoot && a.shadowRoot.activeElement) a = a.shadowRoot.activeElement;
+    return a;
+  }
+
+  document.addEventListener("focusin", (e) => { const f = fieldFrom(e); if (f) maybeWarn(f); }, true);
+  // 有些網站（例如 Google 登入）一打開就自動把游標放進密碼框，那時擴充功能還沒準備好，
+  // 所以載入後先檢查一次；也處理使用者直接點已經有游標的密碼框
+  if (isPasswordField(deepActive())) maybeWarn(deepActive());
+  document.addEventListener("pointerdown", (e) => { const f = fieldFrom(e); if (f && f === deepActive()) maybeWarn(f); }, true);
+
+  async function maybeWarn(field) {
+    if (shownThisPage || overlayOpen) return;
     const s = await getSettings();
     if (!s.consent || !s.enabled) return;
     if (ScamGuardRisk.isTrusted(HOST, s.trusted)) return;
     const result = ScamGuardRisk.assess(location.href, { trusted: s.trusted });
     // 「只在可疑時提醒」模式：低風險就不打擾
     if (s.mode === "risky" && result.level === "low") return;
+    if (shownThisPage || overlayOpen) return;
     shownThisPage = true;
-    const field = e.target;
     field.blur(); // 先讓使用者看完提醒再輸入
     showWarning(result, field);
-  }, true);
+  }
 
   function showWarning(result, field) {
     overlayOpen = true;

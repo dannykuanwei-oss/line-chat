@@ -118,7 +118,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await page.goto(BASE + "#/extension");
   await page.waitForSelector("#xTest");
   const statusText = await page.textContent("#extStatus");
-  check(statusText.includes(extId) && statusText.includes("2.2.1"), "連線狀態顯示擴充功能 ID 與版本");
+  check(statusText.includes(extId) && statusText.includes("2.2.2"), "連線狀態顯示擴充功能 ID 與版本");
   await page.click("#xTest");
   await page.waitForFunction(() => /連線正常/.test(document.getElementById("toast").textContent));
   check(true, "「測試連線」成功（chrome.runtime.sendMessage ↔ onMessageExternal）");
@@ -497,6 +497,24 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   check(await ip.isVisible("#setEnabled") && await ip.isDisabled("#setEnabled") && /手機/.test(await ip.textContent("#setNeedExt")), "設定頁：沒有擴充功能時，開關仍然看得到（灰色）並寫出原因");
   await ip.screenshot({ path: path.join(SHOTS, "settings-no-ext.png"), fullPage: true });
   await phoneBrowser.close();
+
+  // ---- 像 Google 登入這種特殊的密碼框也要提醒 ----
+  await sw.evaluate(() => chrome.storage.local.set({ enabled: true, mode: "always" }));
+  const LOGINS = {
+    autofocus: '<input type="password" id="pw" autofocus>',
+    shadow: '<x-login></x-login><script>customElements.define("x-login",class extends HTMLElement{constructor(){super();this.attachShadow({mode:"open"}).innerHTML=\'<input type="password" id="pw">\'}})</script>',
+  };
+  for (const [name, body] of Object.entries(LOGINS)) {
+    await ctx.route(`https://accounts.test-${name}.com/**`, (r) => r.fulfill({ contentType: "text/html", body: "<!doctype html><body>" + body }));
+    const lp = await ctx.newPage();
+    await lp.goto(`https://accounts.test-${name}.com/`);
+    await lp.waitForTimeout(500);
+    if (name === "shadow") await lp.locator("x-login >> #pw").click();
+    await lp.waitForTimeout(700);
+    const shown = await lp.evaluate(() => [...document.body.children].some((e) => e.style && e.style.zIndex === "2147483647"));
+    check(shown, name === "autofocus" ? "密碼框一打開就有游標（像 Google 登入）：也會跳出提醒" : "密碼框藏在網頁元件（shadow DOM）裡：也會跳出提醒");
+    await lp.close();
+  }
 
   // ---- 擴充功能小視窗 ----
   const pop = await ctx.newPage();
