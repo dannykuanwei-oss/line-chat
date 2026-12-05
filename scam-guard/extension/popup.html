@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<link rel="stylesheet" href="ui.css">
+</head>
+<body class="popup">
+  <header><img src="icons/icon48.png" width="28" height="28" alt=""><strong>防詐守門員</strong></header>
+
+  <div id="noConsent" hidden>
+    <p>尚未授權啟用。</p>
+    <button id="openWelcome" class="primary">前往授權頁面</button>
+  </div>
+
+  <div id="main" hidden>
+    <div id="site" class="site"></div>
+    <label class="switch-row">
+      <span>密碼提醒</span>
+      <input type="checkbox" id="enabled">
+    </label>
+    <h3>信任的網站（不提醒）</h3>
+    <ul id="trusted" class="trusted"></ul>
+    <button id="openSite" class="primary wide">開啟安全總部網站</button>
+    <button id="revoke" class="link">撤回授權並停用</button>
+  </div>
+  <script src="risk.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>
