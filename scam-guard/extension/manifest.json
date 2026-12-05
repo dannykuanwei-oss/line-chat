@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "防詐守門員",
-  "version": "2.2.3",
+  "version": "2.2.4",
   "description": "在你輸入密碼前提醒你確認網址，並偵測可疑的釣魚網站。不會讀取、儲存或上傳你的密碼。",
   "homepage_url": "https://dannykuanwei-oss.github.io/line-chat/",
   "permissions": [

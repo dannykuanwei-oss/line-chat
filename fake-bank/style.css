@@ -1,0 +1,22 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, "Noto Sans TC", "Microsoft JhengHei", sans-serif; background: #f2f5fa; color: #1d2430; }
+.test { background: #fff3cd; color: #6b4e00; font-size: 13px; text-align: center; padding: 6px 12px; }
+header { background: #1a4f9c; color: #fff; display: flex; align-items: center; justify-content: space-between; padding: 14px 20px; flex-wrap: wrap; gap: 8px; }
+header .logo { font-size: 22px; font-weight: 800; }
+header nav a { color: #dce7fb; text-decoration: none; margin-left: 16px; font-size: 15px; }
+.hero { background: linear-gradient(135deg, #1a4f9c, #2f6fd1); color: #fff; padding: 40px 20px; text-align: center; }
+.hero h1 { margin: 0 0 10px; font-size: 28px; }
+.hero p { margin: 0 0 20px; opacity: .9; }
+.btn { display: inline-block; background: #ffb400; color: #1d2430; padding: 13px 28px; border-radius: 999px; font-weight: 800; text-decoration: none; border: 0; font: inherit; font-weight: 800; cursor: pointer; }
+.alert { max-width: 720px; margin: 20px auto; background: #fdecea; border: 1px solid #f5c2c0; color: #a51d1d; border-radius: 10px; padding: 14px 18px; }
+.grid { max-width: 720px; margin: 20px auto; display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 14px; padding: 0 16px; }
+.grid div { background: #fff; border-radius: 12px; padding: 18px; box-shadow: 0 2px 10px #0001; }
+.grid b { display: block; margin-bottom: 4px; }
+.box { max-width: 400px; margin: 30px auto; background: #fff; border-radius: 14px; padding: 26px; box-shadow: 0 4px 20px #0002; }
+.box h1 { font-size: 21px; margin: 0 0 6px; }
+.box p { color: #5b6573; font-size: 14px; margin: 0 0 14px; }
+label { display: block; font-size: 14px; margin: 12px 0 4px; }
+input { width: 100%; padding: 12px; font: inherit; border: 1px solid #c8d0db; border-radius: 8px; }
+.box .btn { width: 100%; margin-top: 18px; border-radius: 8px; background: #1a4f9c; color: #fff; }
+.timer { color: #c62828; font-weight: 800; }
+footer { text-align: center; color: #8a93a1; font-size: 12px; padding: 30px 16px; }

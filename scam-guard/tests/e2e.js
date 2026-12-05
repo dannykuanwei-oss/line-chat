@@ -118,7 +118,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await page.goto(BASE + "#/extension");
   await page.waitForSelector("#xTest");
   const statusText = await page.textContent("#extStatus");
-  check(statusText.includes(extId) && statusText.includes("2.2.3"), "連線狀態顯示擴充功能 ID 與版本");
+  check(statusText.includes(extId) && statusText.includes("2.2.4"), "連線狀態顯示擴充功能 ID 與版本");
   await page.click("#xTest");
   await page.waitForFunction(() => /連線正常/.test(document.getElementById("toast").textContent));
   check(true, "「測試連線」成功（chrome.runtime.sendMessage ↔ onMessageExternal）");
@@ -533,6 +533,26 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
     await cp.waitForSelector("#checkResult .result");
     check((await cp.textContent("#checkResult")).includes("高風險") && (await cp.textContent("#checkResult")).includes("示範"), "測試用假網站：網址檢查判斷為高風險（示範）");
     await cp.close();
+  }
+
+  // ---- 獨立的防詐練習假網站（repo 根目錄的 fake-bank/）----
+  {
+    const FB = path.join(ROOT, "..", "fake-bank");
+    await ctx.route("http://localhost:8123/fake-bank/**", (r) => {
+      const f = path.join(FB, new URL(r.request().url()).pathname.replace("/fake-bank/", "") || "index.html");
+      r.fulfill({ contentType: TYPES[path.extname(f)] || "text/plain", body: fs.readFileSync(f), headers: { "Content-Security-Policy": csp } });
+    });
+    const fp = await ctx.newPage();
+    fp.on("dialog", (d) => d.accept());
+    await fp.goto(BASE + "fake-bank/index.html");
+    await fp.click(".hero .btn");
+    await fp.waitForSelector("#pw");
+    await fp.waitForTimeout(500);
+    await fp.click("#pw");
+    await fp.waitForTimeout(700);
+    const shown = await fp.evaluate(() => [...document.body.children].some((e) => e.style && e.style.zIndex === "2147483647"));
+    check(shown, "防詐練習假網站：點密碼框跳出提醒");
+    await fp.close();
   }
 
   // ---- 擴充功能小視窗 ----
