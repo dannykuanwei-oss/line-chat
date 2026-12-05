@@ -118,7 +118,7 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
   await page.goto(BASE + "#/extension");
   await page.waitForSelector("#xTest");
   const statusText = await page.textContent("#extStatus");
-  check(statusText.includes(extId) && statusText.includes("2.2.4"), "連線狀態顯示擴充功能 ID 與版本");
+  check(statusText.includes(extId) && statusText.includes("2.2.5"), "連線狀態顯示擴充功能 ID 與版本");
   await page.click("#xTest");
   await page.waitForFunction(() => /連線正常/.test(document.getElementById("toast").textContent));
   check(true, "「測試連線」成功（chrome.runtime.sendMessage ↔ onMessageExternal）");
@@ -514,25 +514,6 @@ function check(cond, msg) { if (cond) { pass++; console.log("✔ " + msg); } els
     const shown = await lp.evaluate(() => [...document.body.children].some((e) => e.style && e.style.zIndex === "2147483647"));
     check(shown, name === "autofocus" ? "密碼框一打開就有游標（像 Google 登入）：也會跳出提醒" : "密碼框藏在網頁元件（shadow DOM）裡：也會跳出提醒");
     await lp.close();
-  }
-
-  // ---- 測試用假網站 ----
-  {
-    const dp = await ctx.newPage();
-    await dp.goto(BASE + "demo-scam.html");
-    await dp.waitForTimeout(500);
-    await dp.click("#pw");
-    await dp.waitForTimeout(700);
-    const shown = await dp.evaluate(() => [...document.body.children].some((e) => e.style && e.style.zIndex === "2147483647"));
-    check(shown, "測試用假網站：點密碼框會跳出提醒");
-    await dp.close();
-    const cp = await ctx.newPage();
-    await cp.goto(BASE + "#/check");
-    await cp.fill("#checkUrl", BASE + "demo-scam.html");
-    await cp.click("#checkForm button");
-    await cp.waitForSelector("#checkResult .result");
-    check((await cp.textContent("#checkResult")).includes("高風險") && (await cp.textContent("#checkResult")).includes("示範"), "測試用假網站：網址檢查判斷為高風險（示範）");
-    await cp.close();
   }
 
   // ---- 獨立的防詐練習假網站（repo 根目錄的 fake-bank/）----

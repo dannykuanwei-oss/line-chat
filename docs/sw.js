@@ -1,6 +1,6 @@
 // 《防詐守門員》離線用的 Service Worker：把網站本身的檔案存起來，沒網路也能打開。
 // 只快取本網站的檔案；Gmail、Google 登入等外部連線一律不經過快取。
-const CACHE = "mmg-v8";
+const CACHE = "mmg-v9";
 const FILES = [
   "./", "./index.html", "./privacy.html", "./manifest.webmanifest", "./icon128.png",
   "./css/app.css",
