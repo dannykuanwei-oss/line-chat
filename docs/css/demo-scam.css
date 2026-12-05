@@ -1,0 +1,12 @@
+* { box-sizing: border-box; }
+body { margin: 0; font-family: system-ui, "Noto Sans TC", "Microsoft JhengHei", sans-serif; background: #eef2f7; color: #1d2430; }
+.demo { background: #c62828; color: #fff; padding: 12px 16px; text-align: center; font-weight: 700; line-height: 1.6; }
+.demo a { color: #fff; }
+.bar { background: #1a4f9c; color: #fff; padding: 14px 16px; font-size: 20px; font-weight: 800; }
+.box { max-width: 380px; margin: 40px auto; background: #fff; border-radius: 14px; padding: 24px; box-shadow: 0 4px 20px #0002; }
+h1 { font-size: 20px; margin: 0 0 6px; }
+p { color: #5b6573; font-size: 14px; margin: 0 0 16px; }
+label { display: block; font-size: 14px; margin: 12px 0 4px; }
+input { width: 100%; padding: 12px; font: inherit; border: 1px solid #c8d0db; border-radius: 8px; }
+button { width: 100%; margin-top: 18px; padding: 13px; border: 0; border-radius: 8px; background: #1a4f9c; color: #fff; font: inherit; font-weight: 700; }
+.how { max-width: 380px; margin: 0 auto 40px; font-size: 14px; color: #5b6573; padding: 0 16px; line-height: 1.7; }

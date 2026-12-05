@@ -112,6 +112,9 @@
     affix: "在真正的名字前後多加了字",
   };
 
+  // 示範用假網站所在的網域（自己的網站，以及本機測試）
+  const DEMO_HOSTS = ["dannykuanwei-oss.github.io", "localhost", "127.0.0.1"];
+
   const SHORTENERS = ["bit.ly", "tinyurl.com", "reurl.cc", "ppt.cc", "pse.is", "lihi.cc", "lihi1.com", "lihi2.cc", "lihi3.cc", "t.co", "goo.gl", "is.gd", "cutt.ly", "rebrand.ly", "s.id", "shorturl.at", "ow.ly", "t.ly", "rb.gy", "tiny.cc"];
   const RISKY_TLDS = ["xyz", "top", "icu", "cyou", "buzz", "click", "link", "rest", "monster", "sbs", "cfd", "zip", "mov", "tk", "ml", "ga", "cf", "gq", "shop", "online", "site", "live", "vip", "win", "bond", "lol"];
   const RISKY_WORDS = ["login", "verify", "secure", "account", "update", "signin", "wallet", "unlock", "confirm", "support", "service", "refund", "auth", "billing"];
@@ -163,6 +166,15 @@
       return { level: "high", score: 9, host: "", reasons: [`這不是一般網址（${url.protocol}），可能會執行程式或隱藏內容`], passed };
     }
     const host = url.hostname.toLowerCase().replace(/\.$/, "");
+
+    // 示範用假網站：只有《防詐守門員》自己網站上的 demo-scam.html 會被當成詐騙網站，讓大家安全地測試警告
+    if (DEMO_HOSTS.includes(host) && /\/demo-scam\.html$/.test(url.pathname)) {
+      return { level: "high", score: 9, host, reasons: [
+        "【示範】這是《防詐守門員》做的測試用假網站，模擬詐騙集團的假登入頁",
+        "真正的詐騙網站網址會很像真的，例如 g00gle.com、shopee-tw.com、faceb00k-login.xyz",
+        "看到這個紅色警告，就代表擴充功能正常運作！",
+      ], passed: [] };
+    }
 
     // 1. 加密
     if (url.protocol !== "https:") { score += 3; reasons.push("沒有加密（不是 https），輸入的密碼可能被偷看"); }
