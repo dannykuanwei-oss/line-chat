@@ -1,0 +1,293 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>🎁 免費抽獎・點我領獎</title>
+<style>
+  :root { --red:#e11; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; }
+  html, body { height:100%; margin:0; }
+  body { font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif; background:#0a0a12; color:#fff; overflow:hidden; height:100dvh; }
+  .screen { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center; }
+  .screen.on { display:flex; }
+
+  /* ---------- 誘餌畫面 ---------- */
+  #bait { background:linear-gradient(135deg,#ff8a3d,#ff4e8b); }
+  #bait .card { background:#fff; color:#333; border-radius:24px; padding:30px 26px; max-width:360px; width:100%; box-shadow:0 20px 60px rgba(0,0,0,.4); }
+  #bait .gift { font-size:72px; animation:bob 1s ease-in-out infinite alternate; }
+  @keyframes bob { to { transform:translateY(-12px) rotate(6deg); } }
+  #bait h1 { margin:8px 0; font-size:24px; color:#e11; }
+  #bait p { color:#666; font-size:15px; line-height:1.5; margin:6px 0 18px; }
+  #bait .prize { background:#fff3cd; border:2px dashed #ffbf00; border-radius:14px; padding:12px; font-weight:bold; color:#b8860b; margin-bottom:18px; }
+  #baitBtn { background:linear-gradient(#22c55e,#16a34a); color:#fff; border:0; border-radius:50px; padding:16px; font-size:19px; font-weight:bold; width:100%; cursor:pointer; box-shadow:0 8px 20px rgba(34,197,94,.5); animation:pulseBtn 1.2s infinite; }
+  @keyframes pulseBtn { 50% { transform:scale(1.04); } }
+  #bait .tiny { font-size:11px; color:#aaa; margin-top:12px; }
+
+  /* ---------- 掃描畫面 ---------- */
+  #scan { background:#0b1020; }
+  #scan .spin { width:80px; height:80px; border:6px solid #1e2a4a; border-top-color:#4ade80; border-radius:50%; animation:spin 1s linear infinite; }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #scan h2 { margin:22px 0 6px; font-size:20px; }
+  #scanMsg { color:#8aa; font-size:14px; height:20px; font-family:monospace; }
+  #scanBar { width:min(320px,80vw); height:10px; background:#1e2a4a; border-radius:6px; overflow:hidden; margin-top:18px; }
+  #scanBar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#4ade80,#22c55e); transition:width .2s; }
+
+  /* ---------- 警告 / 鎖定畫面 ---------- */
+  #danger { background:#120000; }
+  body.alarm #danger { animation:flashbg .4s steps(1) infinite; }
+  @keyframes flashbg { 50% { background:#3a0000; } }
+  body.shake { animation:shake .08s infinite; }
+  @keyframes shake { 0%{transform:translate(0,0)}25%{transform:translate(-5px,3px)}50%{transform:translate(4px,-4px)}75%{transform:translate(-3px,-2px)}100%{transform:translate(3px,4px)} }
+  #danger .skull { font-size:90px; filter:drop-shadow(0 0 20px #f00); animation:throb .6s infinite alternate; }
+  @keyframes throb { to { transform:scale(1.12); } }
+  #danger h1 { color:var(--red); font-size:30px; margin:14px 0 8px; text-shadow:0 0 14px rgba(255,0,0,.8); letter-spacing:1px; }
+  #danger .big { font-size:min(9vw,42px); font-weight:900; color:#fff; line-height:1.2; }
+  #glitch { color:#ff3b3b; font-weight:900; }
+  #glitch.g { animation:glitch .2s infinite; }
+  @keyframes glitch { 0%{text-shadow:2px 0 #0ff,-2px 0 #f0f} 50%{text-shadow:-2px 0 #0ff,2px 0 #f0f;transform:translateX(2px)} 100%{text-shadow:2px 0 #0ff,-2px 0 #f0f} }
+  #log { font-family:monospace; font-size:12px; color:#4ade80; text-align:left; width:min(420px,90vw); height:120px; overflow:hidden; margin-top:16px; background:rgba(0,0,0,.5); border:1px solid #1a3a1a; border-radius:8px; padding:8px 10px; }
+  #log div { white-space:nowrap; opacity:0; animation:typ .3s forwards; }
+  @keyframes typ { to { opacity:1; } }
+
+  /* ---------- 勒索畫面 ---------- */
+  #ransom { background:#1a0000; }
+  #ransom .lock { font-size:70px; }
+  #ransom h1 { color:#ff3b3b; font-size:26px; margin:10px 0; text-shadow:0 0 12px rgba(255,0,0,.7); }
+  #ransom p { color:#ffb3b3; font-size:15px; line-height:1.6; max-width:420px; }
+  #timer { font-size:min(16vw,72px); font-weight:900; font-family:monospace; color:#ff3b3b; margin:10px 0; text-shadow:0 0 20px rgba(255,0,0,.8); }
+  #timer.low { animation:throb .3s infinite alternate; }
+  .wallet { background:#000; border:1px solid #500; border-radius:10px; padding:10px 14px; font-family:monospace; font-size:12px; color:#ff8; word-break:break-all; max-width:420px; margin:12px 0; }
+  #payBtn { background:linear-gradient(#ff3b3b,#c00); color:#fff; border:0; border-radius:50px; padding:15px 30px; font-size:18px; font-weight:bold; cursor:pointer; box-shadow:0 8px 20px rgba(255,0,0,.4); }
+  #ransom .amt { color:#ffd700; font-weight:900; font-size:22px; }
+
+  /* ---------- 黑屏 ---------- */
+  #black { background:#000; }
+  #black .dots { font-size:30px; letter-spacing:6px; color:#333; animation:blink 1s steps(1) infinite; }
+  @keyframes blink { 50% { opacity:.3; } }
+
+  /* ---------- 揭曉畫面 ---------- */
+  #reveal { background:linear-gradient(135deg,#06c755,#00b4d8); }
+  #reveal .face { font-size:100px; animation:bob2 .5s ease-in-out infinite alternate; }
+  @keyframes bob2 { to { transform:scale(1.1) rotate(-6deg); } }
+  #reveal h1 { font-size:min(13vw,56px); font-weight:900; margin:10px 0; text-shadow:0 3px 0 rgba(0,0,0,.2); }
+  #reveal p { font-size:18px; line-height:1.6; max-width:380px; }
+  #reveal .safe { background:rgba(255,255,255,.2); border-radius:14px; padding:12px 18px; margin:16px 0; font-size:15px; }
+  #reveal .scared { font-weight:900; color:#fff700; font-size:20px; }
+  #reveal button { background:#fff; color:#06c755; border:0; border-radius:50px; padding:14px 28px; font-size:17px; font-weight:bold; cursor:pointer; margin-top:8px; }
+  .confetti { position:fixed; top:-30px; z-index:99; pointer-events:none; font-size:24px; animation:fall linear forwards; }
+  @keyframes fall { to { transform:translateY(110vh) rotate(720deg); } }
+
+  .fx-pop { position:fixed; z-index:50; background:#eee; color:#111; border:1px solid #999; border-radius:6px; width:220px; box-shadow:0 6px 20px rgba(0,0,0,.6); font-size:13px; animation:popin .15s; }
+  @keyframes popin { from { transform:scale(.7); opacity:0; } }
+  .fx-pop .bar { background:linear-gradient(#d33,#a00); color:#fff; padding:6px 10px; font-weight:bold; display:flex; justify-content:space-between; }
+  .fx-pop .body { padding:12px 10px; }
+</style>
+</head>
+<body>
+
+<!-- 0. 誘餌 -->
+<div class="screen on" id="bait">
+  <div class="card">
+    <div class="gift">🎁</div>
+    <h1>恭喜你!</h1>
+    <p>你是今天第 <b style="color:#e11">888,888</b> 位幸運訪客<br>系統為你準備了一份神秘大獎</p>
+    <div class="prize">🏆 iPhone 20 Pro Max ×1<br>💰 現金 NT$50,000</div>
+    <button id="baitBtn">👉 點我立即領取 👈</button>
+    <div class="tiny">※ 名額有限,手速要快!</div>
+  </div>
+</div>
+
+<!-- 1. 掃描 -->
+<div class="screen" id="scan">
+  <div class="spin"></div>
+  <h2>正在驗證你的裝置…</h2>
+  <div id="scanMsg">initializing…</div>
+  <div id="scanBar"><i></i></div>
+</div>
+
+<!-- 2. 警告 / 鎖定 -->
+<div class="screen" id="danger">
+  <div class="skull">💀</div>
+  <h1>⚠️ 系統警告 ⚠️</h1>
+  <div class="big">偵測到 <span id="glitch">7</span> 個嚴重病毒</div>
+  <div id="log"></div>
+</div>
+
+<!-- 3. 勒索 -->
+<div class="screen" id="ransom">
+  <div class="lock">🔒</div>
+  <h1>你的檔案已被加密!</h1>
+  <p>你電腦裡所有的照片、文件、影片都已被鎖住。<br>想要拿回來,請在倒數結束前支付贖金:</p>
+  <div class="amt">NT$ 30,000(0.3 BTC)</div>
+  <div id="timer">10:00</div>
+  <p>請把贖金匯到以下錢包:</p>
+  <div class="wallet">1A1zP1eP5QG3fZ7haha7YouGotPranked8Fake9Addr</div>
+  <button id="payBtn">💸 我要付款贖回檔案</button>
+  <p style="font-size:12px;opacity:.6;margin-top:14px">倒數結束後檔案將被永久刪除,無法復原</p>
+</div>
+
+<!-- 4. 黑屏 -->
+<div class="screen" id="black">
+  <div class="dots">● ● ●</div>
+</div>
+
+<!-- 5. 揭曉 -->
+<div class="screen" id="reveal">
+  <div class="face">😂</div>
+  <h1>哈哈哈哈哈!</h1>
+  <p class="scared">你被整了啦!!!</p>
+  <div class="safe">😮‍💨 別緊張~ 你的電腦<b>完全沒事</b><br>沒有病毒、沒有加密、沒有要你的錢<br>這一切都是<b>整人程式</b> 🤪</div>
+  <p id="scaredTime"></p>
+  <button id="again">😈 再整下一個人</button>
+</div>
+
+<script>
+const $ = (s) => document.querySelector(s);
+const show = (id) => { document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); $('#' + id).classList.add('on'); };
+let startScare = 0;
+
+// ---------- 音效 ----------
+let AC = null;
+const ac = () => (AC ||= new (window.AudioContext || window.webkitAudioContext)());
+function beep(freq, dur = 0.15, type = 'square', vol = 0.15) {
+  try {
+    const c = ac(), o = c.createOscillator(), g = c.createGain();
+    o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, c.currentTime);
+    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+    o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + dur);
+  } catch {}
+}
+let alarmInt = null;
+function alarm(on) {
+  clearInterval(alarmInt);
+  if (on) { let hi = true; alarmInt = setInterval(() => { beep(hi ? 880 : 440, 0.2, 'sawtooth', 0.12); hi = !hi; }, 260); }
+}
+function jingle() {
+  [523, 659, 784, 1047, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.18, 'triangle', 0.18), i * 150));
+}
+function buzz(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
+
+// ---------- 流程 ----------
+$('#baitBtn').onclick = () => { ac(); runScan(); };
+
+const SCAN_MSGS = ['connecting to server…', 'reading device info…', 'checking security…', 'verifying…', '⚠ unexpected response', '⚠ WARNING', '⚠ THREAT FOUND'];
+function runScan() {
+  show('scan');
+  let p = 0, step = 0;
+  const bar = $('#scanBar i');
+  const t = setInterval(() => {
+    p += 6 + Math.random() * 10;
+    bar.style.width = Math.min(p, 100) + '%';
+    $('#scanMsg').textContent = SCAN_MSGS[Math.min(step++, SCAN_MSGS.length - 1)];
+    beep(600 + p * 4, 0.04, 'sine', 0.05);
+    if (step > 3) $('#scanMsg').style.color = '#f66';
+    if (p >= 100) { clearInterval(t); setTimeout(danger, 400); }
+  }, 350);
+}
+
+const LOGS = [
+  'C:\\> 正在存取攝影機… OK',
+  'C:\\> 正在讀取你的照片… 2,481 個檔案',
+  'C:\\> 正在上傳通訊錄…',
+  'C:\\> 正在加密 Documents\\…',
+  'C:\\> 正在加密 Desktop\\…',
+  'C:\\> 正在鎖定硬碟 C:… D:… E:…',
+  'C:\\> 你的所有檔案已被鎖定 ✖',
+];
+function danger() {
+  startScare = Date.now();
+  show('danger');
+  document.body.classList.add('alarm', 'shake');
+  $('#glitch').classList.add('g');
+  alarm(true); buzz([300, 100, 300, 100, 300]);
+  const nums = ['7', '13', '42', '99', '666'];
+  let ni = 0;
+  const flick = setInterval(() => { $('#glitch').textContent = nums[ni++ % nums.length]; }, 200);
+  const logBox = $('#log'); let li = 0;
+  const lt = setInterval(() => {
+    if (li >= LOGS.length) { clearInterval(lt); return; }
+    const d = document.createElement('div'); d.textContent = LOGS[li++];
+    logBox.appendChild(d); logBox.scrollTop = logBox.scrollHeight;
+    beep(200, 0.05, 'square', 0.08);
+  }, 650);
+  setTimeout(() => { clearInterval(flick); ransom(); }, 5200);
+}
+
+let timerInt = null;
+function ransom() {
+  document.body.classList.remove('shake');
+  show('ransom');
+  let total = 10 * 60; // 10:00(假的,其實很快就揭曉)
+  const el = $('#timer');
+  const render = () => {
+    const m = String(Math.floor(total / 60)).padStart(2, '0');
+    const s = String(total % 60).padStart(2, '0');
+    el.textContent = m + ':' + s;
+  };
+  render();
+  timerInt = setInterval(() => {
+    total -= 7; // 跑超快,製造緊張
+    if (total <= 30) el.classList.add('low');
+    if (total <= 0) { clearInterval(timerInt); total = 0; render(); return blackout(); }
+    render(); beep(300, 0.06, 'square', 0.1);
+  }, 400);
+  $('#payBtn').onclick = payChaos;
+}
+
+// 按「付款」→ 跳一堆假視窗 → 更恐慌 → 黑屏
+let chaosDone = false;
+function payChaos() {
+  if (chaosDone) return; chaosDone = true;
+  buzz([200, 80, 200, 80, 200, 80, 400]);
+  const titles = ['SYSTEM ERROR', 'ACCESS DENIED', 'CRITICAL', 'virus.exe', 'WARNING!!', '警告', 'DELETING…'];
+  let n = 0;
+  const popInt = setInterval(() => {
+    const p = document.createElement('div');
+    p.className = 'fx-pop';
+    p.style.left = Math.random() * (innerWidth - 220) + 'px';
+    p.style.top = Math.random() * (innerHeight - 120) + 'px';
+    p.innerHTML = '<div class="bar"><span>⚠ ' + titles[n % titles.length] + '</span><span>✕</span></div><div class="body">💀 系統即將崩潰…<br>無法取消此操作</div>';
+    document.body.appendChild(p);
+    beep(900, 0.08, 'sawtooth', 0.12);
+    if (++n >= 14) { clearInterval(popInt); setTimeout(blackout, 500); }
+  }, 180);
+}
+
+function blackout() {
+  clearInterval(timerInt); alarm(false);
+  document.body.classList.remove('alarm', 'shake');
+  document.querySelectorAll('.fx-pop').forEach(p => p.remove());
+  show('black');
+  // 幾聲低沉的「關機」音 → 寂靜 → 揭曉
+  beep(140, 0.5, 'sine', 0.2);
+  setTimeout(() => beep(90, 0.6, 'sine', 0.2), 400);
+  setTimeout(reveal, 2200);
+}
+
+function reveal() {
+  show('reveal');
+  const sec = startScare ? Math.round((Date.now() - startScare) / 1000) : 0;
+  $('#scaredTime').textContent = sec ? `你剛剛緊張了整整 ${sec} 秒 🤣` : '';
+  jingle(); buzz(200);
+  confetti();
+}
+
+function confetti() {
+  const ic = ['🎉', '🎊', '😂', '🤣', '✨', '🎈', '💚'];
+  for (let i = 0; i < 60; i++) {
+    const c = document.createElement('div');
+    c.className = 'confetti'; c.textContent = ic[i % ic.length];
+    c.style.left = Math.random() * 100 + 'vw';
+    c.style.animationDuration = (2 + Math.random() * 2.5) + 's';
+    c.style.animationDelay = (Math.random() * 1.2) + 's';
+    document.body.appendChild(c);
+    setTimeout(() => c.remove(), 6000);
+  }
+}
+
+$('#again').onclick = () => location.reload();
+</script>
+</body>
+</html>
