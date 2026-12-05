@@ -170,7 +170,16 @@ function jingle() {
 function buzz(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
 
 // ---------- 流程 ----------
-$('#baitBtn').onclick = () => { ac(); runScan(); };
+// 全螢幕(只能在使用者點擊時要求;被瀏覽器拒絕就算了,照常播放)
+function goFull() {
+  try {
+    const el = document.documentElement;
+    if (document.fullscreenElement) return;
+    const f = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (f) { const r = f.call(el); r && r.catch && r.catch(() => {}); }
+  } catch {}
+}
+$('#baitBtn').onclick = () => { ac(); goFull(); runScan(); };
 
 const SCAN_MSGS = ['connecting to server…', 'reading device info…', 'checking security…', 'verifying…', '⚠ unexpected response', '⚠ WARNING', '⚠ THREAT FOUND'];
 function runScan() {
@@ -233,7 +242,7 @@ function ransom() {
     if (total <= 0) { clearInterval(timerInt); total = 0; render(); return blackout(); }
     render(); beep(300, 0.06, 'square', 0.1);
   }, 400);
-  $('#payBtn').onclick = payChaos;
+  $('#payBtn').onclick = () => { goFull(); payChaos(); };
 }
 
 // 按「付款」→ 跳一堆假視窗 → 更恐慌 → 黑屏
