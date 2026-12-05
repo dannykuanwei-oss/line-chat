@@ -65,6 +65,21 @@
   #payBtn { background:linear-gradient(#ff3b3b,#c00); color:#fff; border:0; border-radius:50px; padding:15px 30px; font-size:18px; font-weight:bold; cursor:pointer; box-shadow:0 8px 20px rgba(255,0,0,.4); }
   #ransom .amt { color:#ffd700; font-weight:900; font-size:22px; }
 
+  /* 檔案加密清單 */
+  #files { width:min(420px,90vw); text-align:left; font-family:monospace; font-size:12px; margin:10px 0; background:#000; border:1px solid #500; border-radius:8px; padding:8px 10px; height:112px; overflow:hidden; }
+  #files div { display:flex; justify-content:space-between; color:#ffb3b3; white-space:nowrap; }
+  #files div b { color:#ff3b3b; font-weight:normal; }
+  #encBar { width:min(420px,90vw); height:12px; background:#300; border-radius:6px; overflow:hidden; margin-top:6px; }
+  #encBar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#f33,#a00); transition:width .3s; }
+  #encTxt { font-size:12px; color:#f88; margin-top:4px; font-family:monospace; }
+
+  /* 藍色當機畫面(通用樣式,不冒充任何品牌) */
+  #bsod { background:#0b3d91; align-items:flex-start; text-align:left; justify-content:center; padding:8vw; }
+  #bsod .sad { font-size:min(22vw,120px); line-height:1; }
+  #bsod h2 { font-size:min(6vw,26px); margin:14px 0; font-weight:400; max-width:520px; }
+  #bsod .code { font-family:monospace; font-size:13px; opacity:.85; }
+  #bsod .pct { font-size:min(6vw,24px); margin-top:14px; }
+
   /* ---------- 黑屏 ---------- */
   #black { background:#000; }
   #black .dots { font-size:30px; letter-spacing:6px; color:#333; animation:blink 1s steps(1) infinite; }
@@ -125,10 +140,21 @@
   <p>你電腦裡所有的照片、文件、影片都已被鎖住。<br>想要拿回來,請在倒數結束前支付贖金:</p>
   <div class="amt">NT$ 30,000(0.3 BTC)</div>
   <div id="timer">10:00</div>
+  <div id="files"></div>
+  <div id="encBar"><i></i></div>
+  <div id="encTxt">encrypting… 0%</div>
   <p>請把贖金匯到以下錢包:</p>
   <div class="wallet">1A1zP1eP5QG3fZ7haha7YouGotPranked8Fake9Addr</div>
   <button id="payBtn">💸 我要付款贖回檔案</button>
   <p style="font-size:12px;opacity:.6;margin-top:14px">倒數結束後檔案將被永久刪除,無法復原</p>
+</div>
+
+<!-- 3.5 藍色當機 -->
+<div class="screen" id="bsod">
+  <div class="sad">:(</div>
+  <h2>你的電腦遇到嚴重問題,需要重新啟動。我們正在蒐集一些錯誤資訊。</h2>
+  <div class="pct" id="bsodPct">0% 完成</div>
+  <div class="code" style="margin-top:18px">停止代碼:CRITICAL_PROCESS_DIED<br>失敗的檔案:haha_gotcha.sys</div>
 </div>
 
 <!-- 4. 黑屏 -->
@@ -247,6 +273,22 @@ function ransom() {
     render(); beep(300, 0.06, 'square', 0.1);
   }, 400);
   $('#payBtn').onclick = () => { goFull(); payChaos(); };
+  encryptFiles();
+}
+
+const FILES = ['全家福旅行照片.jpg','期末報告_final.docx','LINE聊天備份.zip','我的日記.txt','畢業典禮.mp4','銀行存摺掃描.pdf','手機相簿_2024.zip','密碼清單.xlsx','自拍精選.png','作業_數學.pdf'];
+function encryptFiles() {
+  const box = $('#files'); box.innerHTML = '';
+  let i = 0;
+  const t = setInterval(() => {
+    if (!$('#ransom').classList.contains('on')) return clearInterval(t);
+    const f = FILES[i % FILES.length], d = document.createElement('div');
+    d.innerHTML = '<span></span><b>.LOCKED ✖</b>'; d.firstChild.textContent = f;
+    box.appendChild(d); while (box.children.length > 6) box.removeChild(box.firstChild);
+    const pct = Math.min(99, Math.round(((++i) / 18) * 100));
+    $('#encBar i').style.width = pct + '%'; $('#encTxt').textContent = 'encrypting… ' + pct + '%';
+    beep(500, 0.03, 'square', 0.05);
+  }, 380);
 }
 
 // 按「付款」→ 跳一堆假視窗 → 更恐慌 → 黑屏
@@ -264,8 +306,21 @@ function payChaos() {
     p.innerHTML = '<div class="bar"><span>⚠ ' + titles[n % titles.length] + '</span><span>✕</span></div><div class="body">💀 系統即將崩潰…<br>無法取消此操作</div>';
     document.body.appendChild(p);
     beep(900, 0.08, 'sawtooth', 0.12);
-    if (++n >= 14) { clearInterval(popInt); setTimeout(blackout, 500); }
+    if (++n >= 14) { clearInterval(popInt); setTimeout(bluescreen, 500); }
   }, 180);
+}
+
+function bluescreen() {
+  clearInterval(timerInt); alarm(false);
+  document.body.classList.remove('alarm', 'shake');
+  document.querySelectorAll('.fx-pop').forEach(p => p.remove());
+  show('bsod');
+  let pct = 0;
+  const t = setInterval(() => {
+    pct += 7 + Math.random() * 12;
+    if (pct >= 100) { clearInterval(t); $('#bsodPct').textContent = '100% 完成'; return setTimeout(blackout, 700); }
+    $('#bsodPct').textContent = Math.floor(pct) + '% 完成';
+  }, 350);
 }
 
 function blackout() {
