@@ -49,6 +49,7 @@ import com.guardian.app.scan.FileCategory
 import com.guardian.app.scan.FileScanner
 import com.guardian.app.scan.RansomScanResult
 import com.guardian.app.scan.RiskLevel
+import com.guardian.app.security.IpCheck
 import com.guardian.app.security.PwnedCheck
 import com.guardian.app.ui.theme.*
 import com.guardian.app.url.UrlChecker
@@ -867,6 +868,63 @@ fun SettingsScreen() {
                 Text(
                     "步驟:進去後點本 App(或齒輪)→ 開「永遠開啟的 VPN」→ 開「沒有 VPN 就封鎖連線」。" +
                         "(遠端 WireGuard VPN 本身就是「連不上就不放行」的設計,再加這個最保險。)",
+                    color = Color(0xFF5C6F94), fontSize = 11.5.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        var ipBusy by remember { mutableStateOf(false) }
+        var ipInfo by remember { mutableStateOf<IpCheck.IpInfo?>(null) }
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("🛰️ IP 洩漏檢測", color = Cyan, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "查你「現在對外顯示」的 IP 與國家。開 VPN 前後各查一次比對:開了 VPN 之後若" +
+                        "國家沒變、或還查得到 IPv6,就是有漏。",
+                    color = TxtDim, fontSize = 13.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    enabled = !ipBusy,
+                    onClick = {
+                        ipBusy = true; ipInfo = null
+                        scope.launch {
+                            val r = withContext(Dispatchers.IO) { IpCheck.check() }
+                            ipBusy = false; ipInfo = r
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
+                ) { Text(if (ipBusy) "檢查中…" else "檢查我目前的對外 IP", fontWeight = FontWeight.Bold) }
+
+                ipInfo?.let { info ->
+                    Spacer(Modifier.height(12.dp))
+                    if (info.error != null) {
+                        Text("檢查失敗:${info.error}", color = Color(0xFFFF8BA7), fontSize = 13.sp)
+                    } else {
+                        Text("對外 IPv4:${info.ipv4 ?: "(查不到)"}", color = Color(0xFFE8EEFC), fontSize = 13.5.sp)
+                        Spacer(Modifier.height(4.dp))
+                        if (info.ipv6 != null) {
+                            Text("對外 IPv6:${info.ipv6}", color = Color(0xFFFFB84D), fontSize = 13.5.sp)
+                            Text("⚠️ 偵測到對外 IPv6。開 VPN 時這可能漏你的真實位置——" +
+                                "請在 WireGuard 設定檔的 AllowedIPs 加入 ::/0,或在手機關閉 IPv6。",
+                                color = Color(0xFFFFB84D), fontSize = 11.5.sp)
+                        } else {
+                            Text("對外 IPv6:無(較安全)", color = Color(0xFF6FE3A6), fontSize = 13.5.sp)
+                        }
+                        Spacer(Modifier.height(4.dp))
+                        Text("國家:${info.country ?: "(未知)"}", color = Color(0xFFE8EEFC), fontSize = 13.5.sp)
+                        if (info.org != null) {
+                            Spacer(Modifier.height(4.dp))
+                            Text("網路供應商:${info.org}", color = Color(0xFF8FA6CF), fontSize = 12.5.sp)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "註:這查的是你自己的對外 IP,不會送出任何個人資料。WebRTC 洩漏屬於瀏覽器層," +
+                        "App 無法完全阻擋,若很在意可在瀏覽器停用 WebRTC。",
                     color = Color(0xFF5C6F94), fontSize = 11.5.sp
                 )
             }
