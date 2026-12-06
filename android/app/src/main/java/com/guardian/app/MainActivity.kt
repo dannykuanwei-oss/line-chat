@@ -219,7 +219,7 @@ fun AppCard(app: AppRisk, ctx: Context) {
         RiskLevel.HIGH -> Red to "高風險"
         RiskLevel.MEDIUM -> Amber to "權限較多"
         RiskLevel.LOW -> Green to "權限正常"
-        RiskLevel.TRUSTED -> Green to "系統"
+        RiskLevel.TRUSTED -> Green to (if (app.isSystem) "系統" else "官方商店")
     }
     var expanded by remember { mutableStateOf(app.level == RiskLevel.HIGH) }
 
