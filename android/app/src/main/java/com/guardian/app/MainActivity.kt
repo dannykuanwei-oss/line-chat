@@ -197,6 +197,12 @@ fun ScanScreen() {
                 "掃描 ${results.size} 個 App　•　高風險 $high　中風險 $med",
                 color = TxtDim, fontSize = 13.sp
             )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                "說明:評分是依 App「宣告要求的權限 + 安裝來源」推估的提醒,權限多不代表就是惡意;" +
+                    "從官方商店安裝的 App 會自動降級。請搭配你對這個 App 的認識一起判斷。",
+                color = Color(0xFF5C6F94), fontSize = 11.5.sp
+            )
             Spacer(Modifier.height(8.dp))
         }
 
@@ -210,8 +216,8 @@ fun ScanScreen() {
 fun AppCard(app: AppRisk, ctx: Context) {
     val (color, label) = when (app.level) {
         RiskLevel.HIGH -> Red to "高風險"
-        RiskLevel.MEDIUM -> Amber to "中風險"
-        RiskLevel.LOW -> Cyan to "低風險"
+        RiskLevel.MEDIUM -> Amber to "權限較多"
+        RiskLevel.LOW -> Green to "權限正常"
         RiskLevel.TRUSTED -> Green to "系統"
     }
     var expanded by remember { mutableStateOf(app.level == RiskLevel.HIGH) }
@@ -406,9 +412,15 @@ fun RansomScreen() {
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                         StatCol("${r.healthy}", "健康", Green)
                         StatCol("${r.suspicious}", "可疑", Amber)
-                        StatCol("${r.encrypted}", "加密", Red)
+                        StatCol("${r.encrypted}", "疑似加密", Amber)
                         StatCol("${r.notes}", "勒索信", Red)
                     }
+                    Spacer(Modifier.height(8.dp))
+                    Text(
+                        "說明:影片、壓縮檔、照片這類「已壓縮」的檔案亂度本來就很高,已不會被誤判為加密。" +
+                            "標為「疑似加密」通常是副檔名與內容不符或亂碼,未必是病毒——你認得的檔案可忽略。",
+                        color = Color(0xFF5C6F94), fontSize = 11.sp
+                    )
                 }
             }
 
@@ -447,7 +459,7 @@ fun RansomScreen() {
                 val (c, icon) = when (f.category) {
                     FileCategory.HEALTHY -> Green to "✅"
                     FileCategory.SUSPICIOUS -> Amber to "⚠️"
-                    FileCategory.ENCRYPTED -> Red to "🔒"
+                    FileCategory.ENCRYPTED -> Amber to "🔒"
                     FileCategory.RANSOM_NOTE -> Red to "✉️"
                     FileCategory.UNKNOWN -> TxtDim to "❔"
                 }

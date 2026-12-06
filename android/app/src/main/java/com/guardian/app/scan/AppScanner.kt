@@ -37,6 +37,23 @@ object AppScanner {
 
     private const val PLAY_STORE = "com.android.vending"
 
+    // 官方 / 主流 App 商店:這些來源已經過商店審查,風險較低,不會被標成高風險
+    private val TRUSTED_STORES = setOf(
+        "com.android.vending",             // Google Play
+        "com.google.android.feedback",     // Google Play(舊)
+        "com.sec.android.app.samsungapps", // 三星 Galaxy Store
+        "com.amazon.venezia",              // Amazon Appstore
+        "com.huawei.appmarket",            // 華為 AppGallery
+        "com.xiaomi.market",               // 小米 GetApps
+        "com.xiaomi.mipicks",
+        "com.heytap.market",               // OPPO
+        "com.oppo.market",
+        "com.bbk.appstore",                // vivo
+        "com.sec.android.easyMover",       // 三星轉移
+        "org.fdroid.fdroid",               // F-Droid
+        "com.aurora.store"                 // Aurora Store
+    )
+
     fun scan(context: Context, includeSystem: Boolean = false): List<AppRisk> {
         val pm = context.packageManager
         val self = context.packageName
@@ -100,31 +117,47 @@ object AppScanner {
             reasons.add("⛔ 同時要求「讀簡訊 + 畫面覆蓋」,是盜刷木馬的典型組合")
         }
 
-        // 安裝來源:非官方商店(側載)風險較高
+        // 安裝來源:官方商店已受審查 → 降低風險;來源不明(側載)→ 提高
         val installer = installerOf(pm, pkg.packageName)
+        val trustedSource = installer != null && TRUSTED_STORES.contains(installer)
         if (!isSystem) {
-            if (installer == null) {
-                score += 2
-                reasons.add("⚠️ 無法確認安裝來源(可能為側載 APK)")
-            } else if (installer != PLAY_STORE) {
-                score += 1
-                reasons.add("ℹ️ 安裝來源非 Google Play($installer)")
+            when {
+                trustedSource -> {
+                    score -= 3
+                    reasons.add("ℹ️ 來自官方商店($installer),已受商店審查,風險較低")
+                }
+                installer == null -> {
+                    score += 2
+                    reasons.add("⚠️ 無法確認安裝來源(可能為側載 APK)")
+                }
+                else -> {
+                    score += 1
+                    reasons.add("ℹ️ 安裝來源非主流商店($installer)")
+                }
             }
         }
+        if (score < 0) score = 0
 
         // 權限索取總量異常多
         if (highCount >= 3) {
             score += 2
-            reasons.add("⛔ 索取多項高風險權限,與一般 App 不符")
+            reasons.add("⚠️ 索取多項敏感權限,建議確認是否與用途相符")
         }
+
+        // 真正危險的組合:讀簡訊 + 畫面覆蓋(盜刷木馬),連官方商店來源也要示警
+        val criticalCombo = requested.contains("android.permission.READ_SMS") &&
+            requested.contains("android.permission.SYSTEM_ALERT_WINDOW")
 
         val level = when {
             isSystem -> RiskLevel.TRUSTED
+            criticalCombo && score >= 6 -> RiskLevel.HIGH
+            // 官方商店來源不標為高風險(除非上面的致命組合)
+            trustedSource -> if (score >= 4) RiskLevel.MEDIUM else RiskLevel.LOW
             score >= 6 -> RiskLevel.HIGH
             score >= 3 -> RiskLevel.MEDIUM
             else -> RiskLevel.LOW
         }
-        if (reasons.isEmpty()) reasons.add("未命中常見高風險特徵")
+        if (reasons.isEmpty()) reasons.add("未命中常見高風險特徵;權限看起來正常")
 
         return AppRisk(
             label = label,
@@ -133,7 +166,8 @@ object AppScanner {
             score = score,
             reasons = reasons,
             isSystem = isSystem,
-            installerName = installer
+            installerName = installer,
+            isTrustedSource = trustedSource
         )
     }
 

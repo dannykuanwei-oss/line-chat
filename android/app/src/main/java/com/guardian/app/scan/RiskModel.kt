@@ -10,5 +10,6 @@ data class AppRisk(
     val score: Int,
     val reasons: List<String>,
     val isSystem: Boolean,
-    val installerName: String?
+    val installerName: String?,
+    val isTrustedSource: Boolean = false
 )

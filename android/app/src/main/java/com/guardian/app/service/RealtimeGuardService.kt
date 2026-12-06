@@ -27,7 +27,9 @@ class RealtimeGuardService : Service() {
             val pkg = intent.data?.schemeSpecificPart ?: return
             if (pkg == ctx.packageName) return
             val risk = AppScanner.evaluatePackage(ctx, pkg) ?: return
-            if (risk.level == RiskLevel.HIGH || risk.level == RiskLevel.MEDIUM) {
+            // 官方商店來源的中風險不打擾;高風險、或非官方來源的中風險才示警
+            if (risk.level == RiskLevel.HIGH ||
+                (risk.level == RiskLevel.MEDIUM && !risk.isTrustedSource)) {
                 Notifier.warnNewApp(ctx, risk)
             }
         }

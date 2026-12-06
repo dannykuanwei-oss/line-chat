@@ -38,9 +38,18 @@ object FileTriage {
     )
 
     private val RANSOM_EXT = listOf(
-        "locked", "crypt", "crypted", "encrypted", "enc", "wncry", "wcry",
+        "locked", "crypted", "wncry", "wcry",
         "locky", "zepto", "odin", "cerber", "vvv", "ecc", "ezz", "micro",
-        "ryk", "phobos", "djvu", "stop", "pays", "crab", "sage", "wallet"
+        "ryk", "phobos", "djvu", "pays", "crab", "sage", "wallet"
+    )
+
+    // 這些副檔名本來就是「已壓縮/已編碼」的檔案,亂度接近 8 是正常現象,不該被當成加密
+    private val HIGH_ENTROPY_NORMAL = listOf(
+        "mp4", "mkv", "mov", "avi", "webm", "m4v", "3gp", "ts",
+        "mp3", "aac", "flac", "ogg", "opus", "wma", "m4a",
+        "jpg", "jpeg", "png", "gif", "webp", "heic", "heif",
+        "zip", "7z", "gz", "bz2", "xz", "rar", "tgz", "tar",
+        "apk", "jar", "iso", "dmg", "mobi", "epub"
     )
 
     private val RANSOM_NOTE_HINTS = listOf(
@@ -68,7 +77,7 @@ object FileTriage {
 
         // 2) 已知勒索病毒副檔名
         if (RANSOM_EXT.contains(ext)) {
-            return FileReport(name, FileCategory.ENCRYPTED, "副檔名「.$ext」是已知勒索病毒加密標記", entropy)
+            return FileReport(name, FileCategory.ENCRYPTED, "副檔名「.$ext」是已知勒索病毒常用的加密標記", entropy)
         }
 
         // 2.5) 偽裝檔(雙重副檔名)/ 安裝檔 / 可執行檔
@@ -89,17 +98,32 @@ object FileTriage {
         val expected = MAGIC[ext]
         if (expected != null) {
             val match = expected.any { startsWith(head, it) }
-            return if (match) {
-                FileReport(name, FileCategory.HEALTHY, "檔案開頭符合 .$ext 格式,內容完整", entropy)
-            } else {
-                val hint = if (entropy >= 7.5) "內容為高度隨機資料(entropy ${fmt(entropy)}),特徵等同被加密" else "內容與 .$ext 格式不符,可能已被加密或損毀"
-                FileReport(name, FileCategory.ENCRYPTED, "自稱 .$ext,實際內容不符 — $hint", entropy)
+            return when {
+                match ->
+                    FileReport(name, FileCategory.HEALTHY, "檔案開頭符合 .$ext 格式,內容完整", entropy)
+                // 結構化檔(圖片/文件)卻是高亂度亂碼 → 典型被加密特徵(也可能是改名或損毀)
+                entropy >= 7.9 ->
+                    FileReport(name, FileCategory.ENCRYPTED,
+                        "自稱 .$ext 但內容是高亂度亂碼(entropy ${fmt(entropy)})," +
+                            "符合被加密的特徵(也可能是被改名或檔案損毀)", entropy)
+                // 不符但非高亂度 → 多半是改名/損毀,不急著當成病毒
+                else ->
+                    FileReport(name, FileCategory.SUSPICIOUS,
+                        "內容與 .$ext 格式不符,可能是被改過副檔名或檔案損毀(未必是病毒)", entropy)
             }
         }
 
-        // 4) 未知副檔名:用熵輔助判斷
-        if (entropy >= 7.9 && head.isNotEmpty()) {
-            return FileReport(name, FileCategory.ENCRYPTED, "內容幾乎完全隨機(entropy ${fmt(entropy)}),高度疑似被加密", entropy)
+        // 4) 未知副檔名
+        //   先排除「本來就高亂度」的壓縮/影音檔,避免誤判
+        if (HIGH_ENTROPY_NORMAL.contains(ext)) {
+            return FileReport(name, FileCategory.HEALTHY,
+                "已壓縮/編碼的檔案(.$ext),高亂度屬正常,非加密", entropy)
+        }
+        //   亂度極高且不是已知壓縮格式 → 提醒,但明講未必是病毒
+        if (entropy >= 7.95 && head.isNotEmpty()) {
+            return FileReport(name, FileCategory.SUSPICIOUS,
+                "內容幾乎完全隨機(entropy ${fmt(entropy)})。壓縮檔或加密檔都會這樣," +
+                    "若你認得這個檔案就沒關係;不認得才需留意", entropy)
         }
 
         return FileReport(name, FileCategory.UNKNOWN, "無法判定的檔案類型", entropy)
