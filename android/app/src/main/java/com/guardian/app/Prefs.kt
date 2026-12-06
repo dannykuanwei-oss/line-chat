@@ -7,6 +7,8 @@ object Prefs {
     private const val FILE = "guardian_prefs"
     private const val KEY_RT = "realtime_on"
     private const val KEY_VPN = "vpn_on"
+    private const val KEY_WG_ON = "wg_on"
+    private const val KEY_WG_CONF = "wg_conf"
 
     private fun prefs(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -16,4 +18,12 @@ object Prefs {
     /** VPN 式釣魚攔截是否開啟。 */
     fun isVpnOn(c: Context): Boolean = prefs(c).getBoolean(KEY_VPN, false)
     fun setVpn(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_VPN, on).apply()
+
+    /** 遠端 VPN(WireGuard)是否開啟。 */
+    fun isRemoteVpnOn(c: Context): Boolean = prefs(c).getBoolean(KEY_WG_ON, false)
+    fun setRemoteVpn(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_WG_ON, on).apply()
+
+    /** 使用者匯入的 WireGuard 設定檔內容。 */
+    fun wgConfig(c: Context): String = prefs(c).getString(KEY_WG_CONF, "") ?: ""
+    fun setWgConfig(c: Context, conf: String) = prefs(c).edit().putString(KEY_WG_CONF, conf).apply()
 }

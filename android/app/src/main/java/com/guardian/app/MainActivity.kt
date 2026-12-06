@@ -41,6 +41,7 @@ import com.guardian.app.notify.Notifier
 import com.guardian.app.service.DnsGuardVpnService
 import com.guardian.app.service.RealtimeGuardService
 import com.guardian.app.vpn.Blocklist
+import com.guardian.app.vpn.WgManager
 import com.guardian.app.scan.AppRisk
 import com.guardian.app.scan.AppScanner
 import com.guardian.app.scan.FileCategory
@@ -61,8 +62,15 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Notifier.ensureChannels(this)
         if (Prefs.isRealtimeOn(this)) RealtimeGuardService.start(this)
-        // VPN 先前開過、且仍在授權狀態就自動恢復
-        if (Prefs.isVpnOn(this) && VpnService.prepare(this) == null) DnsGuardVpnService.start(this)
+        // VPN 先前開過、且仍在授權狀態就自動恢復(兩種 VPN 互斥,遠端優先)
+        if (VpnService.prepare(this) == null) {
+            if (Prefs.isRemoteVpnOn(this) && Prefs.wgConfig(this).isNotBlank()) {
+                val conf = Prefs.wgConfig(this)
+                Thread { WgManager.connect(this, conf) }.start()
+            } else if (Prefs.isVpnOn(this)) {
+                DnsGuardVpnService.start(this)
+            }
+        }
 
         val permLauncher = registerForActivityResult(
             ActivityResultContracts.RequestPermission()
@@ -537,6 +545,11 @@ fun SettingsScreen() {
     val scope = rememberCoroutineScope()
 
     var vpnOn by remember { mutableStateOf(Prefs.isVpnOn(ctx)) }
+    var remoteOn by remember { mutableStateOf(Prefs.isRemoteVpnOn(ctx)) }
+    var wgConf by remember { mutableStateOf(Prefs.wgConfig(ctx)) }
+    var wgBusy by remember { mutableStateOf(false) }
+    var wgMsg by remember { mutableStateOf(if (remoteOn) "先前已設定" else "") }
+
     val vpnConsent = rememberLauncherForActivityResult(
         ActivityResultContracts.StartActivityForResult()
     ) { result ->
@@ -546,6 +559,31 @@ fun SettingsScreen() {
         } else {
             vpnOn = false
         }
+    }
+
+    // 連上遠端 WireGuard VPN(背景執行,連線前先停掉釣魚攔截 VPN——兩者互斥)
+    val connectWg: () -> Unit = connect@{
+        if (wgConf.isBlank()) { wgMsg = "請先貼上 WireGuard 設定檔內容"; return@connect }
+        wgBusy = true
+        wgMsg = "連線中…"
+        DnsGuardVpnService.stop(ctx)
+        vpnOn = false
+        Prefs.setWgConfig(ctx, wgConf)
+        scope.launch {
+            val err = withContext(Dispatchers.IO) { WgManager.connect(ctx, wgConf) }
+            wgBusy = false
+            if (err == null) {
+                remoteOn = true; Prefs.setRemoteVpn(ctx, true); wgMsg = "已連線 ✓"
+            } else {
+                remoteOn = false; Prefs.setRemoteVpn(ctx, false); wgMsg = "連線失敗:$err"
+            }
+        }
+    }
+    val wgConsent = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) connectWg()
+        else wgMsg = "未授權 VPN,無法連線"
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
@@ -617,6 +655,11 @@ fun SettingsScreen() {
                         checked = vpnOn,
                         onCheckedChange = { on ->
                             if (on) {
+                                // 兩種 VPN 互斥:先中斷遠端 VPN
+                                if (remoteOn) {
+                                    remoteOn = false; Prefs.setRemoteVpn(ctx, false); wgMsg = ""
+                                    scope.launch { withContext(Dispatchers.IO) { WgManager.disconnect(ctx) } }
+                                }
                                 val prep = VpnService.prepare(ctx)
                                 if (prep != null) {
                                     vpnConsent.launch(prep)   // 跳系統授權視窗
@@ -649,6 +692,61 @@ fun SettingsScreen() {
                 Text(
                     "註:只擋明確在清單中的網域,不會誤擋正常網站。若用 Chrome,請關掉「安全 DNS / Secure DNS」" +
                         "本攔截才能完整生效(App 自行加密 DNS 會繞過系統 DNS)。",
+                    color = Color(0xFF5C6F94), fontSize = 11.5.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("🌐 遠端 VPN(隱藏 IP / 換國家)", color = Cyan, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "貼上你的 WireGuard 設定檔內容,連到外部 VPN 伺服器,把所有流量加密轉出去、" +
+                        "隱藏真實 IP。伺服器需自備(向 VPN 服務商申請,或自架);本 App 不內建伺服器。",
+                    color = TxtDim, fontSize = 13.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = wgConf,
+                    onValueChange = { wgConf = it },
+                    label = { Text("WireGuard 設定檔([Interface]...[Peer]...)", fontSize = 12.sp) },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 120.dp),
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFFE8EEFC), fontSize = 12.sp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Cyan, unfocusedBorderColor = Color(0xFF2A3A57),
+                        cursorColor = Cyan
+                    )
+                )
+                Spacer(Modifier.height(10.dp))
+                Row {
+                    Button(
+                        enabled = !wgBusy,
+                        onClick = {
+                            if (remoteOn) {
+                                // 中斷
+                                remoteOn = false; Prefs.setRemoteVpn(ctx, false); wgMsg = "已中斷"
+                                scope.launch { withContext(Dispatchers.IO) { WgManager.disconnect(ctx) } }
+                            } else {
+                                val prep = VpnService.prepare(ctx)
+                                if (prep != null) wgConsent.launch(prep) else connectWg()
+                            }
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (remoteOn) Color(0xFF3A2430) else Cyan,
+                            contentColor = if (remoteOn) Color(0xFFFF8BA7) else Color(0xFF04131A)
+                        )
+                    ) { Text(if (wgBusy) "處理中…" else if (remoteOn) "中斷連線" else "連線", fontWeight = FontWeight.Bold) }
+                }
+                if (wgMsg.isNotEmpty()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text("狀態:$wgMsg", color = Color(0xFF8FA6CF), fontSize = 12.5.sp)
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "註:同一時間只能開一個 VPN,連遠端 VPN 時釣魚攔截會自動讓位(可在設定檔的 DNS 欄填過濾型 DNS 來補)。" +
+                        "設定檔含你的私鑰,只存在本機、不上傳。沒有設定檔?可向 Mullvad、ProtonVPN 等服務商下載 WireGuard 設定檔。",
                     color = Color(0xFF5C6F94), fontSize = 11.5.sp
                 )
             }
