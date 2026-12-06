@@ -6,3 +6,18 @@ services:
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /health
+  - type: web
+    name: home-gate
+    runtime: node
+    plan: free
+    rootDir: gate
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: GATE_PASSWORD
+        sync: false
+      - key: DEVICE_TOKEN
+        generateValue: true
+      - key: SESSION_SECRET
+        generateValue: true
