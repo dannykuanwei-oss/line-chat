@@ -12,6 +12,7 @@ import android.provider.Settings
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import com.guardian.app.R
+import com.guardian.app.RemovePromptActivity
 import com.guardian.app.scan.AppRisk
 import com.guardian.app.scan.RiskLevel
 
@@ -46,26 +47,35 @@ object Notifier {
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .build()
 
-    /** 偵測到剛安裝的高/中風險 App 時的警告(點擊可直接前往移除)。 */
+    /**
+     * 偵測到剛安裝的高/中風險 App 時的警告。
+     * 高風險:用全螢幕 intent 直接彈出系統「移除」視窗(背景也能叫起)。
+     * 中風險:跳通知,點一下再前往移除。
+     * 仍需使用者在系統視窗按確定——Android 不允許 App 靜默移除別的 App。
+     */
     fun warnNewApp(context: Context, risk: AppRisk) {
-        val intent = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${risk.packageName}"))
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        val removeIntent = Intent(context, RemovePromptActivity::class.java).apply {
+            putExtra(RemovePromptActivity.EXTRA_PKG, risk.packageName)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
         val flags = PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-        val pi = PendingIntent.getActivity(context, risk.packageName.hashCode(), intent, flags)
-        val lvl = if (risk.level == RiskLevel.HIGH) "高風險" else "風險"
+        val pi = PendingIntent.getActivity(context, risk.packageName.hashCode(), removeIntent, flags)
+        val high = risk.level == RiskLevel.HIGH
+        val lvl = if (high) "高風險" else "風險"
         val reason = risk.reasons.firstOrNull() ?: "要求可疑權限"
-        val n = NotificationCompat.Builder(context, CH_THREAT)
+        val b = NotificationCompat.Builder(context, CH_THREAT)
             .setSmallIcon(R.drawable.ic_shield)
             .setContentTitle("新安裝的 App 有$lvl:${risk.label}")
             .setContentText(reason)
             .setStyle(NotificationCompat.BigTextStyle().bigText("$reason\n點此前往移除"))
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_RECOMMENDATION)
             .setAutoCancel(true)
             .setContentIntent(pi)
-            .addAction(0, "前往移除", pi)
-            .build()
+            .addAction(0, "移除", pi)
+        if (high) b.setFullScreenIntent(pi, true)  // 高風險:自動彈出移除視窗
         try {
-            NotificationManagerCompat.from(context).notify(("new" + risk.packageName).hashCode(), n)
+            NotificationManagerCompat.from(context).notify(("new" + risk.packageName).hashCode(), b.build())
         } catch (e: SecurityException) {
         }
     }

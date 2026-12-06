@@ -538,7 +538,7 @@ fun SettingsScreen() {
                     Column(Modifier.weight(1f)) {
                         Text("🛡️ 即時防護(最強)", color = Cyan, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(4.dp))
-                        Text("新 App 一安裝就立刻檢查權限,發現危險組合(裝置管理員+覆蓋+無障礙)馬上跳警告並帶你移除——在它鎖住你之前先攔下。",
+                        Text("新 App 一安裝就立刻檢查權限,發現危險組合(裝置管理員+覆蓋+無障礙):高風險會「自動彈出移除視窗」,中風險跳通知——在它鎖住你之前先攔下。",
                             color = TxtDim, fontSize = 13.sp)
                     }
                     Spacer(Modifier.width(10.dp))
@@ -553,7 +553,7 @@ fun SettingsScreen() {
                     )
                 }
                 Spacer(Modifier.height(8.dp))
-                Text("註:Android 不允許任何 App 自動靜默移除別的 App;本功能是「即時偵測 + 立即警告 + 一鍵帶你移除」,這是第三方 App 的最強防護。",
+                Text("註:高風險 App 會自動彈出系統移除視窗,但仍需你按「確定」才會真的移除——Android 不允許任何第三方 App 靜默移除別的 App。這已是第三方 App 的最強防護。",
                     color = Color(0xFF5C6F94), fontSize = 11.5.sp)
             }
         }
