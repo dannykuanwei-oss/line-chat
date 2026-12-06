@@ -1,0 +1,17 @@
+{
+  "name": "home-gate",
+  "version": "1.0.0",
+  "description": "用網頁遠端控制家裡電動大門（ESP32 + 繼電器）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "ws": "^8.23.1"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
