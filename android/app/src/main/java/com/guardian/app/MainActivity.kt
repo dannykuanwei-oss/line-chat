@@ -82,6 +82,7 @@ fun AppRoot() {
         "掃描 App" to Icons.Default.Security,
         "網址檢查" to Icons.Default.Link,
         "全面掃描" to Icons.Default.Radar,
+        "清除" to Icons.Default.CleaningServices,
         "設定" to Icons.Default.Settings
     )
 
@@ -121,6 +122,7 @@ fun AppRoot() {
                 0 -> ScanScreen()
                 1 -> UrlScreen()
                 2 -> RansomScreen()
+                3 -> RemoveScreen()
                 else -> SettingsScreen()
             }
         }
@@ -458,6 +460,63 @@ fun GuidanceCard() {
             ).forEach { Text(it, color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp)) }
             Spacer(Modifier.height(8.dp))
             Text("⛔ 絕對不要付贖金,也別相信「一鍵破解」工具。", color = Red, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+        }
+    }
+}
+
+@Composable
+fun RemoveScreen() {
+    val ctx = LocalContext.current
+    fun open(action: String) {
+        try { ctx.startActivity(Intent(action)) }
+        catch (e: Exception) { try { ctx.startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {} }
+    }
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.CleaningServices, null, tint = Cyan, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("清除勒索病毒", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        }
+        Text(
+            "手機被鎖、跳出勒索畫面時,照這些步驟把病毒清掉、把手機搶回來。" +
+                "注意:清病毒 ≠ 解密檔案——清掉後「鎖螢幕型」就解決;「加密型」的檔案仍需到「全面掃描」查免費解藥或從備份救援。",
+            color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp)
+        )
+        StepCard("1", "立刻斷網", "關閉 Wi-Fi 與行動網路,阻止病毒擴散與回傳資料。", null, null, ::open)
+        StepCard("2", "進入安全模式", "長按電源鍵 → 長按「關機」→ 選「重新啟動進入安全模式」。安全模式會暫停所有第三方 App,勒索畫面通常就會消失。", null, null, ::open)
+        StepCard("3", "解除裝置管理員", "惡意 App 常取得此權限來阻止被移除,要先取消它的勾選。", Settings.ACTION_SECURITY_SETTINGS, "開啟安全性設定", ::open)
+        StepCard("4", "關閉可疑的無障礙服務", "勒索/詐騙 App 常濫用無障礙權限。把不認識的服務關掉。", Settings.ACTION_ACCESSIBILITY_SETTINGS, "開啟無障礙設定", ::open)
+        StepCard("5", "移除可疑 App", "找最近安裝、來路不明的 App,直接解除安裝。", Settings.ACTION_MANAGE_APPLICATIONS_SETTINGS, "開啟應用程式清單", ::open)
+        StepCard("6", "最後手段:恢復原廠", "若以上都移不掉,恢復原廠會清掉整支手機(含病毒),再從乾淨備份還原。", Settings.ACTION_SETTINGS, "開啟設定", ::open)
+        Spacer(Modifier.height(4.dp))
+        Surface(color = Card, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Text("⛔ 全程不要付贖金——付了多半拿不回,還會被標記再次下手。也別相信任何「一鍵解鎖/破解」工具。",
+                color = Red, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+        }
+    }
+}
+
+@Composable
+fun StepCard(num: String, title: String, desc: String, action: String?, btn: String?, open: (String) -> Unit) {
+    Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+        Row(Modifier.padding(14.dp)) {
+            Box(
+                Modifier.size(28.dp).background(Cyan.copy(alpha = 0.18f), RoundedCornerShape(50)),
+                contentAlignment = Alignment.Center
+            ) { Text(num, color = Cyan, fontWeight = FontWeight.Bold, fontSize = 14.sp) }
+            Spacer(Modifier.width(12.dp))
+            Column(Modifier.weight(1f)) {
+                Text(title, color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                Spacer(Modifier.height(3.dp))
+                Text(desc, color = TxtDim, fontSize = 13.sp)
+                if (action != null && btn != null) {
+                    Spacer(Modifier.height(10.dp))
+                    OutlinedButton(
+                        onClick = { open(action) },
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                    ) { Text(btn) }
+                }
+            }
         }
     }
 }
