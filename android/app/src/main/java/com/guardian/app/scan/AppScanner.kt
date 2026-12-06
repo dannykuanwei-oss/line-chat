@@ -57,6 +57,19 @@ object AppScanner {
         return results.sortedWith(compareByDescending<AppRisk> { it.score }.thenBy { it.label.lowercase() })
     }
 
+    /** 即時防護用:評估單一(剛安裝的)App 的風險。 */
+    fun evaluatePackage(context: Context, packageName: String): AppRisk? {
+        val pm = context.packageManager
+        return try {
+            val pkg = pm.getPackageInfo(packageName, PackageManager.GET_PERMISSIONS)
+            val ai = pkg.applicationInfo ?: return null
+            val isSystem = (ai.flags and ApplicationInfo.FLAG_SYSTEM) != 0
+            evaluate(context, pm, pkg, ai, isSystem)
+        } catch (e: Exception) {
+            null
+        }
+    }
+
     private fun evaluate(
         context: Context,
         pm: PackageManager,

@@ -33,7 +33,9 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
+import com.guardian.app.Prefs
 import com.guardian.app.notify.Notifier
+import com.guardian.app.service.RealtimeGuardService
 import com.guardian.app.scan.AppRisk
 import com.guardian.app.scan.AppScanner
 import com.guardian.app.scan.FileCategory
@@ -53,6 +55,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         Notifier.ensureChannels(this)
+        if (Prefs.isRealtimeOn(this)) RealtimeGuardService.start(this)
 
         val permLauncher = registerForActivityResult(
             ActivityResultContracts.RequestPermission()
@@ -527,6 +530,34 @@ fun SettingsScreen() {
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Text("即時防護設定", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
         Spacer(Modifier.height(14.dp))
+
+        var rtOn by remember { mutableStateOf(Prefs.isRealtimeOn(ctx)) }
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("🛡️ 即時防護(最強)", color = Cyan, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text("新 App 一安裝就立刻檢查權限,發現危險組合(裝置管理員+覆蓋+無障礙)馬上跳警告並帶你移除——在它鎖住你之前先攔下。",
+                            color = TxtDim, fontSize = 13.sp)
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(
+                        checked = rtOn,
+                        onCheckedChange = { on ->
+                            rtOn = on
+                            Prefs.setRealtime(ctx, on)
+                            if (on) RealtimeGuardService.start(ctx) else RealtimeGuardService.stop(ctx)
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF04131A), checkedTrackColor = Cyan)
+                    )
+                }
+                Spacer(Modifier.height(8.dp))
+                Text("註:Android 不允許任何 App 自動靜默移除別的 App;本功能是「即時偵測 + 立即警告 + 一鍵帶你移除」,這是第三方 App 的最強防護。",
+                    color = Color(0xFF5C6F94), fontSize = 11.5.sp)
+            }
+        }
+        Spacer(Modifier.height(12.dp))
 
         Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {

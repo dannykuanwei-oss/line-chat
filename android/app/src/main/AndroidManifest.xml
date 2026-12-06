@@ -23,6 +23,11 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+    <!-- 即時防護:常駐前景服務監看新安裝的 App,開機後自動恢復 -->
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
+
     <application
         android:allowBackup="true"
         android:icon="@drawable/ic_shield"
@@ -55,6 +60,25 @@
                 android:name="android.accessibilityservice"
                 android:resource="@xml/url_watch_config" />
         </service>
+
+        <!-- 即時防護前景服務 -->
+        <service
+            android:name=".service.RealtimeGuardService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="security monitoring: warn the user when a newly installed app requests dangerous permissions" />
+        </service>
+
+        <!-- 開機自動恢復即時防護 -->
+        <receiver
+            android:name=".service.BootReceiver"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.BOOT_COMPLETED" />
+            </intent-filter>
+        </receiver>
 
     </application>
 </manifest>
