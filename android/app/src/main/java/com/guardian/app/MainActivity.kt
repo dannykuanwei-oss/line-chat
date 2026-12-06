@@ -8,6 +8,7 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -35,6 +36,9 @@ import androidx.core.content.ContextCompat
 import com.guardian.app.notify.Notifier
 import com.guardian.app.scan.AppRisk
 import com.guardian.app.scan.AppScanner
+import com.guardian.app.scan.FileCategory
+import com.guardian.app.scan.FileScanner
+import com.guardian.app.scan.RansomScanResult
 import com.guardian.app.scan.RiskLevel
 import com.guardian.app.ui.theme.*
 import com.guardian.app.url.UrlChecker
@@ -74,7 +78,12 @@ class MainActivity : ComponentActivity() {
 @Composable
 fun AppRoot() {
     var tab by remember { mutableStateOf(0) }
-    val tabs = listOf("掃描 App" to Icons.Default.Security, "網址檢查" to Icons.Default.Link, "設定" to Icons.Default.Settings)
+    val tabs = listOf(
+        "掃描 App" to Icons.Default.Security,
+        "網址檢查" to Icons.Default.Link,
+        "勒索應變" to Icons.Default.Warning,
+        "設定" to Icons.Default.Settings
+    )
 
     Scaffold(
         containerColor = Bg,
@@ -111,6 +120,7 @@ fun AppRoot() {
             when (tab) {
                 0 -> ScanScreen()
                 1 -> UrlScreen()
+                2 -> RansomScreen()
                 else -> SettingsScreen()
             }
         }
@@ -261,6 +271,153 @@ fun UrlScreen() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+fun RansomScreen() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var scanning by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<RansomScanResult?>(null) }
+
+    val picker = rememberLauncherForActivityResult(
+        ActivityResultContracts.OpenDocumentTree()
+    ) { uri ->
+        if (uri != null) {
+            try {
+                ctx.contentResolver.takePersistableUriPermission(
+                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
+                )
+            } catch (_: Exception) {}
+            scanning = true; result = null
+            scope.launch {
+                val r = withContext(Dispatchers.IO) { FileScanner.scanTree(ctx, uri) }
+                result = r; scanning = false
+                if (r.encrypted > 0 || r.notes > 0) {
+                    Notifier.warnApp(ctx, "🚨 偵測到勒索病毒跡象",
+                        "發現 ${r.encrypted} 個疑似被加密的檔案,家族:${r.family.name}")
+                }
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Warning, null, tint = Red, modifier = Modifier.size(30.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("勒索病毒緊急應變", color = Red, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        }
+        Text(
+            "手機被鎖、檔案被改名加密、收到付錢才解鎖的訊息時,按下按鈕選一個資料夾(例如相簿 DCIM / 下載)," +
+                "App 會像標靶藥一樣逐一辨識:哪些是被加密的病毒檔、哪些還是你健康的好照片,並查出是哪隻病毒、有沒有免費解藥。",
+            color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp)
+        )
+
+        Button(
+            onClick = { picker.launch(null) },
+            enabled = !scanning,
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Red, contentColor = Color.White)
+        ) {
+            if (scanning) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp)); Text("辨識中…", fontWeight = FontWeight.Bold)
+            } else {
+                Icon(Icons.Default.Bolt, null); Spacer(Modifier.width(6.dp))
+                Text("⚡ 啟動緊急應變 · 選資料夾掃描", fontWeight = FontWeight.Bold)
+            }
+        }
+
+        Spacer(Modifier.height(10.dp))
+        Surface(color = Card, shape = RoundedCornerShape(12.dp)) {
+            Text(
+                "⚠️ 重要:現代勒索病毒的加密無法用任何工具暴力破解——宣稱「一鍵破解」的都是二次詐騙。" +
+                    "本頁做的是辨識 + 查有沒有已公開的免費解藥,並絕不刪除被加密的檔案(未來可能釋出解藥時還能救)。",
+                color = Amber, fontSize = 12.sp, modifier = Modifier.padding(12.dp)
+            )
+        }
+
+        result?.let { r ->
+            Spacer(Modifier.height(16.dp))
+            // 摘要
+            Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("📋 辨識結果", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                        StatCol("${r.healthy}", "健康檔案", Green)
+                        StatCol("${r.encrypted}", "疑似加密", Red)
+                        StatCol("${r.notes}", "勒索信", Amber)
+                    }
+                }
+            }
+            Spacer(Modifier.height(12.dp))
+            // 家族 + 解藥
+            val fc = if (r.family.decryptorAvailable) Green else Amber
+            Surface(color = fc.copy(alpha = 0.12f), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text("🧬 勒索病毒家族:${r.family.name}", color = fc, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        if (r.family.decryptorAvailable) "✅ 有已知弱點 / 免費解密工具" else "❌ 無已知免費解法",
+                        color = fc, fontSize = 13.sp, fontWeight = FontWeight.Bold
+                    )
+                    Spacer(Modifier.height(4.dp))
+                    Text(r.family.note, color = TxtDim, fontSize = 13.sp)
+                }
+            }
+
+            if (r.encrypted > 0 || r.notes > 0) {
+                Spacer(Modifier.height(12.dp))
+                GuidanceCard()
+            }
+
+            Spacer(Modifier.height(12.dp))
+            Text("逐一辨識明細", color = Color(0xFF5C6F94), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            Spacer(Modifier.height(6.dp))
+            r.reports.take(100).forEach { f ->
+                val (c, icon) = when (f.category) {
+                    FileCategory.HEALTHY -> Green to "✅"
+                    FileCategory.ENCRYPTED -> Red to "🔒"
+                    FileCategory.RANSOM_NOTE -> Amber to "✉️"
+                    FileCategory.UNKNOWN -> TxtDim to "❔"
+                }
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                    Text("$icon ", fontSize = 13.sp)
+                    Column(Modifier.weight(1f)) {
+                        Text(f.name, color = c, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(f.detail, color = TxtDim, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun StatCol(num: String, label: String, color: Color) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally) {
+        Text(num, color = color, fontWeight = FontWeight.Bold, fontSize = 26.sp)
+        Text(label, color = TxtDim, fontSize = 11.sp)
+    }
+}
+
+@Composable
+fun GuidanceCard() {
+    Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+        Column(Modifier.padding(16.dp)) {
+            Text("接下來請這樣做", color = Green, fontWeight = FontWeight.Bold)
+            listOf(
+                "1. 立刻關閉 Wi-Fi 與行動網路,阻止擴散",
+                "2. 拍照留存勒索訊息與對方錢包位址(報案用)",
+                "3. 用乾淨備份重設手機後再還原資料",
+                "4. 到 No More Ransom 或撥 165 查詢免費解密與通報"
+            ).forEach { Text(it, color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 2.dp)) }
+            Spacer(Modifier.height(8.dp))
+            Text("⛔ 絕對不要付贖金,也別相信「一鍵破解」工具。", color = Red, fontSize = 13.sp, fontWeight = FontWeight.Bold)
         }
     }
 }
