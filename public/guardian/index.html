@@ -215,7 +215,7 @@
         <div class="status-pill" id="statusPill"><span class="dot"></span><span id="statusTxt">尚未掃描</span></div>
       </div>
 
-      <button class="scan-btn" id="btnScan" onclick="startScan()">開始全機掃描</button>
+      <button class="scan-btn" id="btnScan" onclick="startScan()">開始偵測此裝置</button>
 
       <div class="scanner" id="scanner">
         <div class="radar"></div>
@@ -223,6 +223,7 @@
         <div class="barwrap"><div class="bar" id="scanBar"></div></div>
         <div class="scan-log" id="scanLog"></div>
       </div>
+      <div id="scanResults"></div>
 
       <div class="section-title">快速功能</div>
       <div class="grid">
@@ -240,7 +241,7 @@
           <h3>防詐小教室</h3><p>認識常見攻擊手法</p>
         </div>
       </div>
-      <div class="note">這是一款資安防護「示範／教育」App。掃描結果為情境模擬,用來展示防護流程與教你正確的應變方式。</div>
+      <div class="note">首頁「偵測此裝置」會檢查這台裝置與瀏覽器的<b>真實</b>安全設定;「可疑 App」分頁為自行輸入檢查。網頁無法讀取手機已安裝的 App 清單——那需要原生 App。</div>
     </section>
 
     <!-- ============ APPS ============ -->
@@ -367,29 +368,74 @@ function setScore(n){
   else if(n>=60){ pill.classList.add('warn'); txt.textContent='發現風險,建議處理'; }
   else { pill.classList.add('danger'); txt.textContent='高風險,請立即處理'; }
 }
-function startScan(){
-  const btn=document.getElementById('btnScan'), sc=document.getElementById('scanner'),
-        log=document.getElementById('scanLog'), bar=document.getElementById('scanBar');
-  btn.disabled=true; btn.textContent='掃描進行中…'; sc.classList.add('on'); log.innerHTML=''; bar.style.width='0';
-  let i=0;
-  const iv=setInterval(()=>{
-    if(i<scanSteps.length){
-      const d=document.createElement('div'); d.textContent='▸ '+scanSteps[i]; log.appendChild(d);
-      log.scrollTop=log.scrollHeight;
-      if(log.childElementCount>6) log.firstChild.remove();
-      bar.style.width = Math.round((i+1)/scanSteps.length*100)+'%';
-      i++;
-    } else {
-      clearInterval(iv); sc.classList.remove('on');
-      btn.disabled=false; btn.textContent='重新掃描';
-      const found=THREATS.filter(t=>!t.cleaned).length;
-      const score = found? Math.max(42, 92-found*12) : 98;
-      setScore(score); scanned=true;
-      const b=document.getElementById('appsBadge');
-      if(found){ b.style.display='block'; b.textContent=found; toast('掃描完成:發現 '+found+' 項風險'); }
-      else { b.style.display='none'; toast('掃描完成:裝置乾淨'); }
+function delay(ms){ return new Promise(r=>setTimeout(r,ms)); }
+function addScanLog(log,text){ const d=document.createElement('div'); d.textContent='› '+text; log.appendChild(d); log.scrollTop=log.scrollHeight; if(log.childElementCount>6) log.firstChild.remove(); }
+function detectOS(ua){
+  let m;
+  if((m=ua.match(/Android\s+([\d.]+)/))) return {name:'Android',ver:m[1],major:parseInt(m[1])};
+  if(/iPhone|iPad|iPod/.test(ua)){ m=ua.match(/OS\s+(\d+)[._](\d+)/); return {name:'iOS',ver:m?m[1]+'.'+m[2]:'',major:m?parseInt(m[1]):0}; }
+  if(/Windows NT 10/.test(ua)) return {name:'Windows',ver:'10/11',major:10};
+  if(/Mac OS X/.test(ua)) return {name:'macOS',ver:'',major:0};
+  if(/Linux/.test(ua)) return {name:'Linux',ver:'',major:0};
+  return {name:'未知系統',ver:'',major:0};
+}
+function detectBrowser(ua){
+  let m;
+  if((m=ua.match(/Edg\/([\d.]+)/))) return {name:'Edge',ver:m[1]};
+  if((m=ua.match(/OPR\/([\d.]+)/))) return {name:'Opera',ver:m[1]};
+  if((m=ua.match(/Firefox\/([\d.]+)/))) return {name:'Firefox',ver:m[1]};
+  if(/Safari/.test(ua) && !/Chrome/.test(ua) && (m=ua.match(/Version\/([\d.]+)/))) return {name:'Safari',ver:m[1]};
+  if((m=ua.match(/Chrome\/([\d.]+)/))) return {name:'Chrome',ver:m[1]};
+  return {name:'未知瀏覽器',ver:''};
+}
+async function realScan(){
+  const f=[]; const ua=navigator.userAgent;
+  const https=location.protocol==='https:';
+  f.push({s:https?'ok':'bad',t:'連線加密',d:https?'使用 HTTPS 加密連線':'未加密 (HTTP),資料可能被竊聽'});
+  const os=detectOS(ua);
+  f.push({s:'info',t:'作業系統',d:os.name+(os.ver?(' '+os.ver):'')});
+  if(os.name==='Android'&&os.major&&os.major<10) f.push({s:'warn',t:'系統版本偏舊',d:'Android '+os.major+' 已少有安全更新,建議升級'});
+  if(os.name==='iOS'&&os.major&&os.major<15) f.push({s:'warn',t:'系統版本偏舊',d:'iOS '+os.major+' 偏舊,建議更新'});
+  const br=detectBrowser(ua);
+  f.push({s:'info',t:'瀏覽器',d:br.name+(br.ver?(' '+br.ver.split('.')[0]):'')});
+  const sa=window.matchMedia('(display-mode: standalone)').matches||navigator.standalone===true;
+  f.push({s:sa?'ok':'info',t:'安裝狀態',d:sa?'已以 App 方式安裝':'尚未安裝(可按左上角「安裝」)'});
+  f.push({s:navigator.cookieEnabled?'ok':'warn',t:'Cookie',d:navigator.cookieEnabled?'已啟用':'已停用'});
+  if(navigator.permissions){
+    for(const pr of [['geolocation','定位權限'],['notifications','通知權限'],['camera','相機權限'],['microphone','麥克風權限']]){
+      try{ const st=await navigator.permissions.query({name:pr[0]}); f.push({s:st.state==='granted'?'warn':'info',t:pr[1],d:st.state==='granted'?'此網站目前已取得':(st.state==='denied'?'已封鎖':'未授權')}); }catch(e){}
     }
-  }, 360);
+  }
+  const hw=[]; if(navigator.deviceMemory)hw.push(navigator.deviceMemory+'GB 記憶體'); if(navigator.hardwareConcurrency)hw.push(navigator.hardwareConcurrency+' 核心'); hw.push(screen.width+'×'+screen.height);
+  f.push({s:'info',t:'裝置硬體',d:hw.join(' · ')});
+  const c=navigator.connection; if(c&&c.effectiveType) f.push({s:'info',t:'網路型態',d:c.effectiveType.toUpperCase()+(c.saveData?' · 節省數據':'')});
+  try{ if(navigator.storage&&navigator.storage.estimate){ const e=await navigator.storage.estimate(); f.push({s:'info',t:'本站儲存用量',d:(e.usage/1048576).toFixed(1)+' MB'}); } }catch(e){}
+  f.push({s:'info',t:'語言 / 時區',d:navigator.language+' · '+(Intl.DateTimeFormat().resolvedOptions().timeZone||'')});
+  return f;
+}
+async function startScan(){
+  const btn=document.getElementById('btnScan'), sc=document.getElementById('scanner'),
+        log=document.getElementById('scanLog'), bar=document.getElementById('scanBar'),
+        out=document.getElementById('scanResults');
+  btn.disabled=true; btn.textContent='偵測中…'; sc.classList.add('on'); log.innerHTML=''; bar.style.width='0'; out.innerHTML='';
+  const steps=['讀取裝置與瀏覽器資訊','檢查連線是否加密','檢查系統/瀏覽器版本','查詢權限授權狀態','檢查網路與儲存','彙整偵測報告'];
+  for(let i=0;i<steps.length;i++){ addScanLog(log,steps[i]); bar.style.width=Math.round((i+1)/steps.length*100)+'%'; await delay(170); }
+  const findings=await realScan(); await delay(150);
+  sc.classList.remove('on'); btn.disabled=false; btn.textContent='重新偵測';
+  let score=100; findings.forEach(x=>{ if(x.s==='bad')score-=25; else if(x.s==='warn')score-=8; });
+  score=Math.max(30,Math.min(100,score));
+  setScore(score); scanned=true;
+  renderScanResults(out,findings); toast('偵測完成');
+}
+function renderScanResults(box,findings){
+  const color={ok:'var(--green)',warn:'var(--amber)',bad:'var(--red)',info:'var(--dim)'};
+  const tag={ok:'正常',warn:'注意',bad:'風險',info:'資訊'};
+  box.innerHTML='<div class="section-title">本機偵測結果</div>'+
+    findings.map(x=>`<div class="card" style="display:flex;align-items:center;gap:10px;padding:12px">
+      <div style="width:7px;height:7px;border-radius:50%;background:${color[x.s]};flex-shrink:0"></div>
+      <div style="flex:1;min-width:0"><b style="font-size:14px">${x.t}</b><div style="font-size:12px;color:var(--dim)">${x.d}</div></div>
+      <span style="font-size:11px;font-weight:800;color:${color[x.s]}">${tag[x.s]}</span></div>`).join('')+
+    '<div class="note">網頁只能偵測「這台裝置/瀏覽器」本身的設定(上方為真實結果)。要掃描你手機裡「安裝了哪些 App」,瀏覽器基於安全設計無法讀取,需要原生 App(本專案 Android 版可做到)。</div>';
 }
 
 // ---------- suspicious apps ----------
@@ -576,7 +622,9 @@ function renderLearn(){
 }
 
 // init
-renderApps(); renderLearn(); setScore(0);
+renderApps(); renderLearn();
+document.getElementById('statusPill').className='status-pill';
+document.getElementById('statusTxt').textContent='尚未偵測';
 document.getElementById('scoreNum').textContent='--';
 </script>
 <script>
