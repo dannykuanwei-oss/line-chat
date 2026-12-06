@@ -11,6 +11,14 @@
     <!-- Android 13+ 跳通知需要 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- 掃描整支手機的檔案:Android 10 以下用讀取權限,Android 11+ 用「所有檔案存取權」。
+         注意:MANAGE_EXTERNAL_STORAGE 上架 Google Play 需向 Google 申報(防毒屬可核准用途);
+         自己編譯側載測試不受限。讀不到其他 App 的私有沙盒資料(系統保護,非 root 無法) -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="32" />
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE"
+        tools:ignore="ScopedStorage" />
+
     <!-- 可選:連 Google 安全瀏覽 API 查釣魚網址 -->
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />

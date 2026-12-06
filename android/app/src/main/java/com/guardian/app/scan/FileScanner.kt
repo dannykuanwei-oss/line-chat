@@ -1,55 +1,116 @@
 package com.guardian.app.scan
 
+import android.Manifest
 import android.content.Context
+import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import androidx.core.content.ContextCompat
 import androidx.documentfile.provider.DocumentFile
+import java.io.File
+import java.io.FileInputStream
 
 data class RansomScanResult(
     val reports: List<FileReport>,
     val family: Family,
     val healthy: Int,
+    val suspicious: Int,
     val encrypted: Int,
-    val notes: Int
+    val notes: Int,
+    val scanned: Int
 )
 
 /**
- * 掃描使用者選取的資料夾,對每個檔案做標靶辨識,再彙整出勒索病毒家族。
- * 透過 SAF(Storage Access Framework)讀取,只在使用者授權的資料夾內運作。
+ * 掃描手機檔案,對每個檔案做標靶辨識,找出可疑 APK、偽裝檔、可執行檔、
+ * 被加密的檔案與勒索信,再彙整勒索病毒家族。
+ *
+ * 兩種模式:
+ *  - scanAllStorage:掃描整支手機的共用儲存空間(需「所有檔案存取權」)
+ *  - scanTree:掃描使用者用 SAF 選取的單一資料夾(免特殊權限)
  */
 object FileScanner {
 
-    private const val MAX_FILES = 500
+    private const val MAX_FILES = 3000
     private const val HEAD_BYTES = 16
     private const val SAMPLE_BYTES = 8192
 
+    /** 是否已取得掃描整支手機所需的儲存權限。 */
+    fun hasStorageAccess(context: Context): Boolean {
+        return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            Environment.isExternalStorageManager()
+        } else {
+            ContextCompat.checkSelfPermission(
+                context, Manifest.permission.READ_EXTERNAL_STORAGE
+            ) == PackageManager.PERMISSION_GRANTED
+        }
+    }
+
+    /** 掃描整支手機的共用儲存空間。 */
+    fun scanAllStorage(context: Context): RansomScanResult {
+        val reports = ArrayList<FileReport>()
+        val root = Environment.getExternalStorageDirectory()
+        if (root != null && root.canRead()) walkFile(root, reports)
+        return summarize(reports)
+    }
+
+    /** 掃描使用者選取的資料夾(SAF)。 */
     fun scanTree(context: Context, treeUri: Uri): RansomScanResult {
         val root = DocumentFile.fromTreeUri(context, treeUri)
         val reports = ArrayList<FileReport>()
-        if (root != null) walk(context, root, reports)
+        if (root != null) walkTree(context, root, reports)
+        return summarize(reports)
+    }
 
+    private fun summarize(reports: List<FileReport>): RansomScanResult {
         val healthy = reports.count { it.category == FileCategory.HEALTHY }
+        val suspicious = reports.count { it.category == FileCategory.SUSPICIOUS }
         val encrypted = reports.count { it.category == FileCategory.ENCRYPTED }
         val notes = reports.count { it.category == FileCategory.RANSOM_NOTE }
         val family = RansomwareDb.identify(reports)
-
-        // 排序:加密檔與勒索信排前面
         val sorted = reports.sortedBy {
             when (it.category) {
                 FileCategory.ENCRYPTED -> 0
                 FileCategory.RANSOM_NOTE -> 1
-                FileCategory.UNKNOWN -> 2
-                FileCategory.HEALTHY -> 3
+                FileCategory.SUSPICIOUS -> 2
+                FileCategory.UNKNOWN -> 3
+                FileCategory.HEALTHY -> 4
             }
         }
-        return RansomScanResult(sorted, family, healthy, encrypted, notes)
+        return RansomScanResult(sorted, family, healthy, suspicious, encrypted, notes, reports.size)
     }
 
-    private fun walk(context: Context, dir: DocumentFile, out: ArrayList<FileReport>) {
+    // ---- 以 java.io.File 走訪整支手機 ----
+    private fun walkFile(dir: File, out: ArrayList<FileReport>) {
+        if (out.size >= MAX_FILES) return
+        val kids = dir.listFiles() ?: return
+        for (f in kids) {
+            if (out.size >= MAX_FILES) return
+            try {
+                if (f.isDirectory) {
+                    walkFile(f, out)
+                } else if (f.isFile && f.canRead()) {
+                    val sample = FileInputStream(f).use { ins ->
+                        val buf = ByteArray(SAMPLE_BYTES)
+                        val n = ins.read(buf)
+                        if (n <= 0) ByteArray(0) else buf.copyOf(n)
+                    }
+                    val head = sample.copyOf(minOf(HEAD_BYTES, sample.size))
+                    out.add(FileTriage.classify(f.name, head, FileTriage.entropyOf(sample)))
+                }
+            } catch (e: Exception) {
+                // 讀不到的檔案/資料夾直接略過
+            }
+        }
+    }
+
+    // ---- 以 SAF DocumentFile 走訪選取的資料夾 ----
+    private fun walkTree(context: Context, dir: DocumentFile, out: ArrayList<FileReport>) {
         if (out.size >= MAX_FILES) return
         for (child in dir.listFiles()) {
             if (out.size >= MAX_FILES) return
             if (child.isDirectory) {
-                walk(context, child, out)
+                walkTree(context, child, out)
             } else {
                 val name = child.name ?: continue
                 val sample: ByteArray = try {
@@ -62,8 +123,7 @@ object FileScanner {
                     continue
                 }
                 val head = sample.copyOf(minOf(HEAD_BYTES, sample.size))
-                val entropy = FileTriage.entropyOf(sample)
-                out.add(FileTriage.classify(name, head, entropy))
+                out.add(FileTriage.classify(name, head, FileTriage.entropyOf(sample)))
             }
         }
     }

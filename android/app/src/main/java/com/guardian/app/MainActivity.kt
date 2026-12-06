@@ -81,7 +81,7 @@ fun AppRoot() {
     val tabs = listOf(
         "掃描 App" to Icons.Default.Security,
         "網址檢查" to Icons.Default.Link,
-        "勒索應變" to Icons.Default.Warning,
+        "全面掃描" to Icons.Default.Radar,
         "設定" to Icons.Default.Settings
     )
 
@@ -282,60 +282,90 @@ fun RansomScreen() {
     var scanning by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<RansomScanResult?>(null) }
 
+    fun runScan(all: Boolean, uri: Uri?) {
+        scanning = true; result = null
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                if (all) FileScanner.scanAllStorage(ctx)
+                else FileScanner.scanTree(ctx, uri!!)
+            }
+            result = r; scanning = false
+            val bad = r.suspicious + r.encrypted + r.notes
+            if (bad > 0) {
+                Notifier.warnApp(ctx, "偵測到 $bad 個可疑項目",
+                    "可疑/加密檔案 $bad 個,請開啟守護者防毒查看詳情。")
+            }
+        }
+    }
+
     val picker = rememberLauncherForActivityResult(
         ActivityResultContracts.OpenDocumentTree()
     ) { uri ->
         if (uri != null) {
             try {
-                ctx.contentResolver.takePersistableUriPermission(
-                    uri, Intent.FLAG_GRANT_READ_URI_PERMISSION
-                )
+                ctx.contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
             } catch (_: Exception) {}
-            scanning = true; result = null
-            scope.launch {
-                val r = withContext(Dispatchers.IO) { FileScanner.scanTree(ctx, uri) }
-                result = r; scanning = false
-                if (r.encrypted > 0 || r.notes > 0) {
-                    Notifier.warnApp(ctx, "🚨 偵測到勒索病毒跡象",
-                        "發現 ${r.encrypted} 個疑似被加密的檔案,家族:${r.family.name}")
-                }
+            runScan(false, uri)
+        }
+    }
+    val readPerm = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted -> if (granted) runScan(true, null) }
+
+    fun startFullScan() {
+        if (FileScanner.hasStorageAccess(ctx)) { runScan(true, null); return }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            try {
+                ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                    Uri.parse("package:${ctx.packageName}")))
+            } catch (e: Exception) {
+                ctx.startActivity(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
             }
+        } else {
+            readPerm.launch(Manifest.permission.READ_EXTERNAL_STORAGE)
         }
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Icons.Default.Warning, null, tint = Red, modifier = Modifier.size(30.dp))
+            Icon(Icons.Default.Radar, null, tint = Cyan, modifier = Modifier.size(30.dp))
             Spacer(Modifier.width(8.dp))
-            Text("勒索病毒緊急應變", color = Red, fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text("全面掃描", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
         }
         Text(
-            "手機被鎖、檔案被改名加密、收到付錢才解鎖的訊息時,按下按鈕選一個資料夾(例如相簿 DCIM / 下載)," +
-                "App 會像標靶藥一樣逐一辨識:哪些是被加密的病毒檔、哪些還是你健康的好照片,並查出是哪隻病毒、有沒有免費解藥。",
+            "掃描整支手機的檔案,揪出可疑 APK、偽裝檔(雙重副檔名)、可執行檔/腳本、被加密的檔案與勒索信。" +
+                "搭配「掃描 App」分頁一起用,就能把奇怪的 App 和奇怪的檔案全部查一遍。",
             color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp)
         )
 
         Button(
-            onClick = { picker.launch(null) },
+            onClick = { startFullScan() },
             enabled = !scanning,
             modifier = Modifier.fillMaxWidth().height(54.dp),
             shape = RoundedCornerShape(14.dp),
-            colors = ButtonDefaults.buttonColors(containerColor = Red, contentColor = Color.White)
+            colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
         ) {
             if (scanning) {
-                CircularProgressIndicator(Modifier.size(20.dp), color = Color.White, strokeWidth = 2.dp)
-                Spacer(Modifier.width(10.dp)); Text("辨識中…", fontWeight = FontWeight.Bold)
+                CircularProgressIndicator(Modifier.size(20.dp), color = Color(0xFF04131A), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp)); Text("掃描中…", fontWeight = FontWeight.Bold)
             } else {
-                Icon(Icons.Default.Bolt, null); Spacer(Modifier.width(6.dp))
-                Text("⚡ 啟動緊急應變 · 選資料夾掃描", fontWeight = FontWeight.Bold)
+                Icon(Icons.Default.Radar, null); Spacer(Modifier.width(6.dp))
+                Text("掃描整支手機", fontWeight = FontWeight.Bold)
             }
         }
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { picker.launch(null) },
+            enabled = !scanning,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+        ) { Text("改為只掃一個資料夾") }
 
         Spacer(Modifier.height(10.dp))
         Surface(color = Card, shape = RoundedCornerShape(12.dp)) {
             Text(
-                "⚠️ 重要:現代勒索病毒的加密無法用任何工具暴力破解——宣稱「一鍵破解」的都是二次詐騙。" +
-                    "本頁做的是辨識 + 查有沒有已公開的免費解藥,並絕不刪除被加密的檔案(未來可能釋出解藥時還能救)。",
+                "「掃描整支手機」需要你授予『所有檔案存取權』。本 App 只讀取檔案做比對,不上傳任何內容," +
+                    "也不會刪除被加密的檔案(未來可能釋出解藥時還能救)。讀不到其他 App 的私有沙盒資料(系統保護)。",
                 color = Amber, fontSize = 12.sp, modifier = Modifier.padding(12.dp)
             )
         }
@@ -345,44 +375,54 @@ fun RansomScreen() {
             // 摘要
             Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(16.dp)) {
-                    Text("📋 辨識結果", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Text("📋 掃描結果(共 ${r.scanned} 個檔案)", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 15.sp)
                     Spacer(Modifier.height(8.dp))
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-                        StatCol("${r.healthy}", "健康檔案", Green)
-                        StatCol("${r.encrypted}", "疑似加密", Red)
-                        StatCol("${r.notes}", "勒索信", Amber)
+                        StatCol("${r.healthy}", "健康", Green)
+                        StatCol("${r.suspicious}", "可疑", Amber)
+                        StatCol("${r.encrypted}", "加密", Red)
+                        StatCol("${r.notes}", "勒索信", Red)
                     }
                 }
             }
-            Spacer(Modifier.height(12.dp))
-            // 家族 + 解藥
-            val fc = if (r.family.decryptorAvailable) Green else Amber
-            Surface(color = fc.copy(alpha = 0.12f), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(16.dp)) {
-                    Text("🧬 勒索病毒家族:${r.family.name}", color = fc, fontWeight = FontWeight.Bold)
-                    Spacer(Modifier.height(4.dp))
-                    Text(
-                        if (r.family.decryptorAvailable) "✅ 有已知弱點 / 免費解密工具" else "❌ 無已知免費解法",
-                        color = fc, fontSize = 13.sp, fontWeight = FontWeight.Bold
-                    )
-                    Spacer(Modifier.height(4.dp))
-                    Text(r.family.note, color = TxtDim, fontSize = 13.sp)
-                }
-            }
 
+            // 家族 + 解藥(只有偵測到加密/勒索信時才顯示)
             if (r.encrypted > 0 || r.notes > 0) {
+                Spacer(Modifier.height(12.dp))
+                val fc = if (r.family.decryptorAvailable) Green else Amber
+                Surface(color = fc.copy(alpha = 0.12f), shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp)) {
+                        Text("🧬 勒索病毒家族:${r.family.name}", color = fc, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            if (r.family.decryptorAvailable) "✅ 有已知弱點 / 免費解密工具" else "❌ 無已知免費解法",
+                            color = fc, fontSize = 13.sp, fontWeight = FontWeight.Bold
+                        )
+                        Spacer(Modifier.height(4.dp))
+                        Text(r.family.note, color = TxtDim, fontSize = 13.sp)
+                    }
+                }
                 Spacer(Modifier.height(12.dp))
                 GuidanceCard()
             }
 
             Spacer(Modifier.height(12.dp))
-            Text("逐一辨識明細", color = Color(0xFF5C6F94), fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            val flagged = r.reports.filter {
+                it.category == FileCategory.SUSPICIOUS ||
+                    it.category == FileCategory.ENCRYPTED ||
+                    it.category == FileCategory.RANSOM_NOTE
+            }
+            Text("可疑項目明細 (${flagged.size})", color = Color(0xFF5C6F94), fontWeight = FontWeight.Bold, fontSize = 13.sp)
             Spacer(Modifier.height(6.dp))
-            r.reports.take(100).forEach { f ->
+            if (flagged.isEmpty()) {
+                Text("沒有發現可疑檔案,看起來乾淨。", color = Green, fontSize = 13.sp)
+            }
+            flagged.take(200).forEach { f ->
                 val (c, icon) = when (f.category) {
                     FileCategory.HEALTHY -> Green to "✅"
+                    FileCategory.SUSPICIOUS -> Amber to "⚠️"
                     FileCategory.ENCRYPTED -> Red to "🔒"
-                    FileCategory.RANSOM_NOTE -> Amber to "✉️"
+                    FileCategory.RANSOM_NOTE -> Red to "✉️"
                     FileCategory.UNKNOWN -> TxtDim to "❔"
                 }
                 Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {

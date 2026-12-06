@@ -2,7 +2,7 @@ package com.guardian.app.scan
 
 import kotlin.math.ln
 
-enum class FileCategory { HEALTHY, ENCRYPTED, RANSOM_NOTE, UNKNOWN }
+enum class FileCategory { HEALTHY, SUSPICIOUS, ENCRYPTED, RANSOM_NOTE, UNKNOWN }
 
 data class FileReport(
     val name: String,
@@ -48,6 +48,13 @@ object FileTriage {
         "restore", "help_", "unlock", "ransom", "!!!", "@_readme"
     )
 
+    // 安裝檔
+    private val APK_EXT = listOf("apk", "xapk", "apks", "apkm")
+    // 可執行檔 / 腳本
+    private val EXEC_EXT = listOf("sh", "bash", "dex", "so", "elf", "bin", "run", "exe", "bat", "cmd", "scr", "com", "msi", "jar", "vbs", "ps1")
+    // 常見正常檔案類型(用於偵測雙重副檔名偽裝)
+    private val SAFE_EXT = listOf("jpg", "jpeg", "png", "gif", "bmp", "pdf", "mp3", "mp4", "txt", "doc", "docx", "xls", "xlsx", "ppt", "pptx", "zip")
+
     fun classify(name: String, head: ByteArray, entropy: Double): FileReport {
         val lower = name.lowercase()
         val ext = lower.substringAfterLast('.', "")
@@ -62,6 +69,20 @@ object FileTriage {
         // 2) 已知勒索病毒副檔名
         if (RANSOM_EXT.contains(ext)) {
             return FileReport(name, FileCategory.ENCRYPTED, "副檔名「.$ext」是已知勒索病毒加密標記", entropy)
+        }
+
+        // 2.5) 偽裝檔(雙重副檔名)/ 安裝檔 / 可執行檔
+        val parts = lower.split('.')
+        if (parts.size >= 3 && SAFE_EXT.contains(parts[parts.size - 2]) &&
+            (APK_EXT.contains(ext) || EXEC_EXT.contains(ext))
+        ) {
+            return FileReport(name, FileCategory.SUSPICIOUS, "雙重副檔名,疑似偽裝成一般檔案的安裝檔/執行檔", entropy)
+        }
+        if (APK_EXT.contains(ext)) {
+            return FileReport(name, FileCategory.SUSPICIOUS, "安裝檔 (.$ext) — 請確認來源,切勿安裝來路不明的 App", entropy)
+        }
+        if (EXEC_EXT.contains(ext)) {
+            return FileReport(name, FileCategory.SUSPICIOUS, "可執行檔/腳本 (.$ext) — 非一般使用者檔案,請留意", entropy)
         }
 
         // 3) 內容 vs 自稱類型 不符(標靶辨識主力)
