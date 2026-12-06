@@ -39,7 +39,8 @@ const server = http.createServer((req, res) => {
     return res.end(JSON.stringify({ iceServers: iceServers() }));
   }
   if (url === '/health') { res.writeHead(200); return res.end('ok'); }
-  const p = url === '/' ? '/index.html' : decodeURIComponent(url);
+  let p = url === '/' ? '/index.html' : decodeURIComponent(url);
+  if (p.endsWith('/')) p += 'index.html';
   const file = path.join(PUBLIC, path.normalize(p));
   if (!file.startsWith(PUBLIC)) { res.writeHead(403); return res.end(); }
   fs.readFile(file, (err, data) => {

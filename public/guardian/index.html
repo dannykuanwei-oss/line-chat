@@ -1,0 +1,600 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>守護者資安防護中心</title>
+  <meta name="theme-color" content="#070b14">
+  <link rel="manifest" href="manifest.json">
+  <link rel="apple-touch-icon" href="apple-touch-icon.png">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="守護者">
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; -webkit-tap-highlight-color:transparent; }
+  :root{
+    --bg:#070b14; --bg2:#0d1526; --card:#111b30; --card2:#16233d;
+    --line:#1e2d4a; --txt:#e8eefc; --dim:#8da2c9; --faint:#5c6f94;
+    --cyan:#2ee6d6; --cyan2:#13b7c9; --green:#36e07f; --amber:#ffb63d;
+    --red:#ff4d5e; --violet:#8b7cff; --blue:#3d8bff;
+    --glow:0 0 24px rgba(46,230,214,.35);
+  }
+  html,body{ height:100%; }
+  body{
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei",sans-serif;
+    background:radial-gradient(130% 90% at 50% -10%,#15284a 0%,var(--bg) 55%);
+    color:var(--txt); overflow:hidden; line-height:1.55;
+  }
+  #app{ max-width:460px; margin:0 auto; height:100dvh; display:flex; flex-direction:column; position:relative; }
+
+  /* ---- top bar ---- */
+  header{
+    padding:16px 18px 12px; display:flex; align-items:center; gap:11px;
+    border-bottom:1px solid var(--line);
+    background:linear-gradient(180deg,rgba(13,21,38,.9),rgba(13,21,38,.4));
+    backdrop-filter:blur(8px); z-index:10;
+  }
+  .logo{
+    width:38px; height:38px; border-radius:11px; display:grid; place-items:center;
+    background:linear-gradient(145deg,var(--cyan),var(--cyan2)); box-shadow:var(--glow);
+    flex-shrink:0;
+  }
+  .logo svg{ width:22px; height:22px; }
+  header h1{ font-size:17px; font-weight:800; letter-spacing:.3px; }
+  header .sub{ font-size:11px; color:var(--dim); font-weight:500; }
+
+  /* ---- scroll area ---- */
+  main{ flex:1; overflow-y:auto; padding:18px 16px 96px; scroll-behavior:smooth; }
+  main::-webkit-scrollbar{ display:none; }
+  .view{ display:none; animation:fade .35s ease; }
+  .view.active{ display:block; }
+  @keyframes fade{ from{opacity:0; transform:translateY(8px);} to{opacity:1; transform:none;} }
+
+  /* ---- shield / score ---- */
+  .shield-wrap{ text-align:center; padding:12px 0 4px; }
+  .ring{ width:196px; height:196px; margin:0 auto; position:relative; }
+  .ring svg{ transform:rotate(-90deg); }
+  .ring .pct{
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+  }
+  .ring .num{ font-size:52px; font-weight:800; line-height:1;
+    background:linear-gradient(120deg,var(--cyan),var(--green)); -webkit-background-clip:text; background-clip:text; color:transparent; }
+  .ring .lbl{ font-size:12px; color:var(--dim); margin-top:4px; letter-spacing:1px; }
+  .status-pill{
+    display:inline-flex; align-items:center; gap:7px; margin-top:14px;
+    padding:8px 16px; border-radius:999px; font-size:13px; font-weight:700;
+    background:rgba(54,224,127,.12); color:var(--green); border:1px solid rgba(54,224,127,.3);
+  }
+  .status-pill.warn{ background:rgba(255,182,61,.12); color:var(--amber); border-color:rgba(255,182,61,.3); }
+  .status-pill.danger{ background:rgba(255,77,94,.14); color:var(--red); border-color:rgba(255,77,94,.35); }
+  .dot{ width:8px; height:8px; border-radius:50%; background:currentColor; animation:pulse 1.6s infinite; }
+  @keyframes pulse{ 0%,100%{opacity:1;} 50%{opacity:.35;} }
+
+  /* ---- big scan button ---- */
+  .scan-btn{
+    display:block; width:100%; margin:22px 0 10px; padding:17px;
+    border:none; border-radius:16px; font-size:16px; font-weight:800; color:#04131a;
+    background:linear-gradient(135deg,var(--cyan),var(--cyan2)); cursor:pointer;
+    box-shadow:var(--glow); letter-spacing:.5px; transition:transform .12s;
+  }
+  .scan-btn:active{ transform:scale(.97); }
+  .scan-btn.ghost{ background:transparent; color:var(--cyan); border:1.5px solid var(--cyan2); box-shadow:none; }
+  .scan-btn[disabled]{ opacity:.5; }
+
+  /* ---- grid tiles ---- */
+  .grid{ display:grid; grid-template-columns:1fr 1fr; gap:12px; margin:16px 0; }
+  .tile{
+    background:var(--card); border:1px solid var(--line); border-radius:15px;
+    padding:15px; cursor:pointer; transition:transform .12s,border-color .2s; position:relative; overflow:hidden;
+  }
+  .tile:active{ transform:scale(.97); }
+  .tile .ic{ width:40px; height:40px; border-radius:11px; display:grid; place-items:center; margin-bottom:10px; }
+  .tile h3{ font-size:14px; font-weight:700; }
+  .tile p{ font-size:11px; color:var(--dim); margin-top:2px; }
+  .tile .tag{ position:absolute; top:12px; right:12px; font-size:10px; font-weight:800; padding:3px 7px; border-radius:7px; }
+
+  /* ---- generic card / section ---- */
+  .section-title{ font-size:13px; color:var(--faint); font-weight:700; letter-spacing:1.5px; margin:22px 4px 10px; text-transform:uppercase; }
+  .card{ background:var(--card); border:1px solid var(--line); border-radius:15px; padding:15px; margin-bottom:12px; }
+  .back{ display:inline-flex; align-items:center; gap:6px; color:var(--dim); font-size:14px; background:none; border:none; cursor:pointer; margin-bottom:14px; font-weight:600; }
+  .page-h{ font-size:22px; font-weight:800; margin-bottom:4px; }
+  .page-sub{ font-size:13px; color:var(--dim); margin-bottom:18px; }
+
+  /* ---- threat list items ---- */
+  .threat{ display:flex; align-items:center; gap:12px; padding:13px; background:var(--card); border:1px solid var(--line); border-radius:13px; margin-bottom:10px; animation:fade .3s ease; }
+  .threat .ti{ width:42px; height:42px; border-radius:11px; display:grid; place-items:center; font-size:20px; flex-shrink:0; }
+  .threat .meta{ flex:1; min-width:0; }
+  .threat .meta b{ font-size:14px; display:block; }
+  .threat .meta span{ font-size:11px; color:var(--dim); display:block; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  .lvl{ font-size:10px; font-weight:800; padding:3px 8px; border-radius:7px; margin-top:4px; display:inline-block; }
+  .lvl.high{ background:rgba(255,77,94,.15); color:var(--red); }
+  .lvl.mid{ background:rgba(255,182,61,.15); color:var(--amber); }
+  .lvl.low{ background:rgba(61,139,255,.15); color:var(--blue); }
+  .threat .act{ padding:8px 13px; border-radius:10px; border:none; font-size:12px; font-weight:800; cursor:pointer; background:var(--red); color:#fff; flex-shrink:0; }
+  .threat .act:active{ transform:scale(.94); }
+  .threat.cleaned{ opacity:.45; }
+  .threat.cleaned .act{ background:var(--green); pointer-events:none; }
+
+  /* ---- scanning overlay ---- */
+  .scanner{ display:none; text-align:center; padding:30px 0; }
+  .scanner.on{ display:block; }
+  .radar{ width:150px; height:150px; margin:0 auto 18px; border-radius:50%; position:relative;
+    background:repeating-radial-gradient(circle,transparent 0 24px,rgba(46,230,214,.08) 24px 25px); border:1px solid rgba(46,230,214,.25); overflow:hidden; }
+  .radar::after{ content:""; position:absolute; inset:0; border-radius:50%;
+    background:conic-gradient(from 0deg,transparent 0 300deg,rgba(46,230,214,.55) 360deg); animation:spin 1.3s linear infinite; }
+  @keyframes spin{ to{ transform:rotate(360deg); } }
+  .scan-log{ font-family:ui-monospace,Menlo,monospace; font-size:12px; color:var(--cyan); text-align:left; background:#050a12; border:1px solid var(--line); border-radius:12px; padding:12px; height:118px; overflow:hidden; margin-top:14px; }
+  .scan-log div{ opacity:.9; }
+  .barwrap{ height:7px; background:var(--card2); border-radius:9px; overflow:hidden; margin-top:14px; }
+  .bar{ height:100%; width:0; background:linear-gradient(90deg,var(--cyan),var(--green)); transition:width .2s; }
+
+  /* ---- input ---- */
+  .field{ display:flex; gap:9px; margin-bottom:14px; }
+  .field input{ flex:1; background:var(--bg2); border:1px solid var(--line); border-radius:12px; padding:14px; color:var(--txt); font-size:14px; outline:none; }
+  .field input:focus{ border-color:var(--cyan2); }
+  .field button{ padding:0 18px; border:none; border-radius:12px; background:var(--cyan); color:#04131a; font-weight:800; cursor:pointer; }
+  .verdict{ border-radius:14px; padding:16px; margin-top:6px; animation:fade .3s; }
+  .verdict.safe{ background:rgba(54,224,127,.1); border:1px solid rgba(54,224,127,.3); }
+  .verdict.risk{ background:rgba(255,77,94,.1); border:1px solid rgba(255,77,94,.35); }
+  .verdict.warn{ background:rgba(255,182,61,.1); border:1px solid rgba(255,182,61,.3); }
+  .verdict h4{ font-size:16px; margin-bottom:8px; display:flex; align-items:center; gap:8px; }
+  .verdict ul{ list-style:none; font-size:13px; }
+  .verdict li{ padding:4px 0 4px 20px; position:relative; color:var(--dim); }
+  .verdict li::before{ content:"›"; position:absolute; left:4px; color:var(--faint); }
+
+  /* ---- ransomware emergency ---- */
+  .siren{ text-align:center; padding:8px 0 16px; }
+  .siren .big{ font-size:60px; animation:shake .5s infinite; }
+  @keyframes shake{ 0%,100%{transform:translateX(0);} 25%{transform:translateX(-4px);} 75%{transform:translateX(4px);} }
+  .redbtn{ display:block; width:100%; padding:18px; border:none; border-radius:16px; font-size:17px; font-weight:800; color:#fff;
+    background:linear-gradient(135deg,#ff4d5e,#c81e3a); cursor:pointer; box-shadow:0 0 28px rgba(255,77,94,.45); letter-spacing:.5px; animation:breathe 1.8s ease-in-out infinite; }
+  @keyframes breathe{ 0%,100%{box-shadow:0 0 22px rgba(255,77,94,.4);} 50%{box-shadow:0 0 40px rgba(255,77,94,.7);} }
+  .redbtn:active{ transform:scale(.97); }
+  .step{ display:flex; align-items:center; gap:12px; padding:12px; border-radius:12px; background:var(--card); border:1px solid var(--line); margin-bottom:9px; opacity:.4; transition:all .3s; }
+  .step.run{ opacity:1; border-color:var(--amber); }
+  .step.done{ opacity:1; border-color:var(--green); }
+  .step .sx{ width:30px; height:30px; border-radius:50%; display:grid; place-items:center; font-weight:800; font-size:13px; background:var(--card2); flex-shrink:0; }
+  .step.run .sx{ background:var(--amber); color:#000; }
+  .step.done .sx{ background:var(--green); color:#000; }
+  .step .st b{ font-size:14px; } .step .st span{ font-size:11px; color:var(--dim); }
+
+  .toast{ position:fixed; left:50%; bottom:92px; transform:translate(-50%,20px); background:var(--card2); border:1px solid var(--line); color:var(--txt); padding:11px 18px; border-radius:12px; font-size:13px; font-weight:600; opacity:0; pointer-events:none; transition:.3s; z-index:60; box-shadow:0 8px 30px rgba(0,0,0,.5); }
+  .toast.show{ opacity:1; transform:translate(-50%,0); }
+
+  .note{ font-size:11.5px; color:var(--faint); background:var(--bg2); border:1px dashed var(--line); border-radius:11px; padding:11px 13px; margin-top:12px; line-height:1.6; }
+
+  /* ---- tabbar ---- */
+  nav{ position:absolute; bottom:0; left:0; right:0; display:flex; background:rgba(10,16,28,.92); backdrop-filter:blur(14px); border-top:1px solid var(--line); padding:8px 6px calc(8px + env(safe-area-inset-bottom)); }
+  nav button{ flex:1; background:none; border:none; color:var(--faint); font-size:10px; font-weight:700; cursor:pointer; display:flex; flex-direction:column; align-items:center; gap:4px; padding:4px; }
+  nav button svg{ width:23px; height:23px; }
+  nav button.on{ color:var(--cyan); }
+</style>
+<style>
+  #pwaInstall{ display:flex; align-items:center; gap:5px; margin-right:10px; flex-shrink:0;
+    background:linear-gradient(135deg,var(--cyan),var(--cyan2)); color:#04131a; border:none;
+    border-radius:999px; padding:7px 13px; font-size:13px; font-weight:800; cursor:pointer; box-shadow:var(--glow); }
+  #pwaInstall:active{ transform:scale(.95); }
+  #pwaInstall svg{ width:15px; height:15px; }
+  .pwa-hint{ position:fixed; top:66px; left:12px; right:12px; max-width:420px; margin:0 auto; z-index:90;
+    background:var(--card2); border:1px solid var(--line); color:var(--txt); font-size:12.5px; line-height:1.55;
+    padding:11px 13px; border-radius:12px; box-shadow:0 10px 30px rgba(0,0,0,.5); }
+</style>
+</head>
+<body>
+<div id="app">
+  <header>
+    <button id="pwaInstall" onclick="pwaInstallClick()" hidden aria-label="安裝 App">
+      <svg viewBox="0 0 24 24" fill="none" stroke="#04131a" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0l-4-4m4 4l4-4M5 21h14"/></svg>安裝
+    </button>
+    <div class="logo">
+      <svg viewBox="0 0 24 24" fill="none"><path d="M12 2 4 5v6c0 5 3.4 8.4 8 11 4.6-2.6 8-6 8-11V5l-8-3Z" fill="#04131a"/><path d="M9 12l2 2 4-4" stroke="#2ee6d6" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+    <div>
+      <h1>守護者 Guardian</h1>
+      <div class="sub">手機資安防護中心</div>
+    </div>
+  </header>
+
+  <main>
+    <!-- ============ HOME ============ -->
+    <section class="view active" id="v-home">
+      <div class="shield-wrap">
+        <div class="ring">
+          <svg width="196" height="196">
+            <circle cx="98" cy="98" r="86" stroke="#16233d" stroke-width="13" fill="none"/>
+            <circle id="ringArc" cx="98" cy="98" r="86" stroke="url(#g1)" stroke-width="13" fill="none"
+              stroke-linecap="round" stroke-dasharray="540" stroke-dashoffset="540"/>
+            <defs><linearGradient id="g1" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#2ee6d6"/><stop offset="1" stop-color="#36e07f"/>
+            </linearGradient></defs>
+          </svg>
+          <div class="pct"><div class="num" id="scoreNum">--</div><div class="lbl">防護分數</div></div>
+        </div>
+        <div class="status-pill" id="statusPill"><span class="dot"></span><span id="statusTxt">尚未掃描</span></div>
+      </div>
+
+      <button class="scan-btn" id="btnScan" onclick="startScan()">開始全機掃描</button>
+
+      <div class="scanner" id="scanner">
+        <div class="radar"></div>
+        <div style="font-weight:700" id="scanHead">掃描中…</div>
+        <div class="barwrap"><div class="bar" id="scanBar"></div></div>
+        <div class="scan-log" id="scanLog"></div>
+      </div>
+
+      <div class="section-title">快速功能</div>
+      <div class="grid">
+        <div class="tile" onclick="go('apps')">
+          <h3>可疑 App 偵測</h3><p>掃描並隔離危險程式</p>
+          <span class="tag" id="appsBadge" style="background:rgba(255,77,94,.18);color:var(--red);display:none"></span>
+        </div>
+        <div class="tile" onclick="go('url')">
+          <h3>釣魚連結檢查</h3><p>貼上網址即時判讀</p>
+        </div>
+        <div class="tile" onclick="go('ransom')">
+          <h3>勒索病毒應變</h3><p>中毒時的緊急處理</p>
+        </div>
+        <div class="tile" onclick="go('learn')">
+          <h3>防詐小教室</h3><p>認識常見攻擊手法</p>
+        </div>
+      </div>
+      <div class="note">這是一款資安防護「示範／教育」App。掃描結果為情境模擬,用來展示防護流程與教你正確的應變方式。</div>
+    </section>
+
+    <!-- ============ APPS ============ -->
+    <section class="view" id="v-apps">
+      <button class="back" onclick="go('home')">‹ 返回</button>
+      <div class="page-h">可疑 App 檢查</div>
+      <div class="page-sub">輸入你實際安裝、覺得可疑的 App,依權限特徵判讀風險</div>
+
+      <div class="note" style="margin-top:0;margin-bottom:14px">
+        <b>為什麼不能自動掃你的手機?</b><br>
+        網頁基於資安設計<b>讀不到你手機裡裝了哪些 App</b>(這是保護你)。所以下面預設是空的——請自己輸入要查的 App。想自動掃描真實安裝清單,需要做成原生 Android/iOS App。
+      </div>
+
+      <div class="field">
+        <input id="myAppIn" placeholder="輸入 App 名稱,如:幸運轉盤抽獎" autocomplete="off">
+        <button onclick="addMyApp()">檢查</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:6px">
+        <button class="chip" onclick="loadDemo()">載入示範範例</button>
+        <button class="chip" onclick="clearApps()">清空清單</button>
+      </div>
+
+      <div id="appScanner" class="scanner" style="padding:16px 0">
+        <div class="barwrap"><div class="bar" id="appBar"></div></div>
+        <div class="scan-log" id="appLog" style="height:90px"></div>
+      </div>
+      <div id="appList" style="margin-top:14px"></div>
+      <div class="note">這裡的風險判讀依據「程式類型 vs. 所需權限」的常見特徵做提醒,僅供參考。刪除前請確認不是你需要的程式;真正移除請到手機「設定 → 應用程式」操作。</div>
+    </section>
+
+    <!-- ============ URL ============ -->
+    <section class="view" id="v-url">
+      <button class="back" onclick="go('home')">‹ 返回</button>
+      <div class="page-h">釣魚連結檢查</div>
+      <div class="page-sub">貼上可疑簡訊/Email 裡的網址,馬上判讀風險</div>
+      <div class="field">
+        <input id="urlIn" placeholder="https://..." autocomplete="off" spellcheck="false">
+        <button onclick="checkUrl()">檢查</button>
+      </div>
+      <div style="display:flex;gap:8px;flex-wrap:wrap;margin-bottom:14px">
+        <button class="chip" onclick="fillUrl('http://line-secure-login.xyz@192.168.0.1/verify')">範例:假登入</button>
+        <button class="chip" onclick="fillUrl('https://www.google.com')">範例:正常</button>
+      </div>
+      <div id="urlResult"></div>
+      <div class="note">判讀依據:網址結構、可疑網域/頂級域、IP 主機、@ 轉址、過度子網域、誘導字詞等常見釣魚特徵。最終仍請以官方管道查證。</div>
+    </section>
+
+    <!-- ============ RANSOMWARE ============ -->
+    <section class="view" id="v-ransom">
+      <button class="back" onclick="go('home')">‹ 返回</button>
+      <div class="page-h" style="text-align:center;color:var(--red)">勒索病毒緊急應變</div>
+      <div class="page-sub" style="text-align:center">懷疑手機被鎖、檔案被加密、收到勒索訊息時,立刻啟動</div>
+
+      <div id="ransomStart">
+        <button class="redbtn" onclick="startResponse()">啟動緊急應變程序</button>
+        <div class="note" style="margin-top:16px">
+          <b style="color:var(--amber)">重要觀念:</b> 現代勒索病毒用的是軍規級加密,<b>沒有任何工具能「暴力破解」解開</b>——宣稱能一鍵破解的,本身就是詐騙。真正有效的是:<b>立即隔離、保全證據、用乾淨備份還原、絕不付贖金</b>。這套程序會一步步帶你做對的事。
+        </div>
+      </div>
+
+      <div id="ransomSteps" style="display:none">
+        <div class="step" id="rs0"><div class="sx">1</div><div class="st"><b>切斷網路連線</b><span>關閉 Wi-Fi 與行動網路,阻止擴散與回傳</span></div></div>
+        <div class="step" id="rs1"><div class="sx">2</div><div class="st"><b>隔離受感染程式</b><span>凍結可疑程式的執行權限</span></div></div>
+        <div class="step" id="rs2"><div class="sx">3</div><div class="st"><b>辨識勒索軟體家族</b><span>比對特徵,查有無已公開的免費解密工具</span></div></div>
+        <div class="step" id="rs3"><div class="sx">4</div><div class="st"><b>保全證據</b><span>擷取勒索訊息與錢包位址,供報警使用</span></div></div>
+        <div class="step" id="rs4"><div class="sx">5</div><div class="st"><b>掃描可用備份</b><span>尋找雲端/本機未受影響的還原點</span></div></div>
+        <div id="ransomReport"></div>
+      </div>
+    </section>
+
+    <!-- ============ LEARN ============ -->
+    <section class="view" id="v-learn">
+      <button class="back" onclick="go('home')">‹ 返回</button>
+      <div class="page-h">防詐小教室</div>
+      <div class="page-sub">看懂手法,就是最好的防毒</div>
+      <div id="learnList"></div>
+    </section>
+  </main>
+
+  <nav>
+    <button class="on" data-v="home" onclick="go('home')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 11l9-8 9 8M5 10v10h14V10"/></svg>首頁</button>
+    <button data-v="apps" onclick="go('apps')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M11 18h2"/></svg>App</button>
+    <button data-v="url" onclick="go('url')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M10 13a5 5 0 0 0 7 0l3-3a5 5 0 0 0-7-7l-1 1M14 11a5 5 0 0 0-7 0l-3 3a5 5 0 0 0 7 7l1-1"/></svg>連結</button>
+    <button data-v="ransom" onclick="go('ransom')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M12 2 3 7v5c0 5 3.8 8.5 9 10 5.2-1.5 9-5 9-10V7l-9-5Z"/><path d="M12 8v4M12 16h.01"/></svg>應變</button>
+    <button data-v="learn" onclick="go('learn')">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M3 7l9-4 9 4-9 4-9-4Z"/><path d="M7 10v5c0 1 2 2.5 5 2.5S17 16 17 15v-5"/></svg>學習</button>
+  </nav>
+  <div class="toast" id="toast"></div>
+  <div id="pwaHint" class="pwa-hint" hidden></div>
+</div>
+
+<style>
+  .chip{ background:var(--card2); border:1px solid var(--line); color:var(--dim); font-size:12px; padding:7px 12px; border-radius:999px; cursor:pointer; }
+</style>
+
+<script>
+// ---------- navigation ----------
+function go(v){
+  document.querySelectorAll('.view').forEach(s=>s.classList.remove('active'));
+  document.getElementById('v-'+v).classList.add('active');
+  document.querySelectorAll('nav button').forEach(b=>b.classList.toggle('on', b.dataset.v===v));
+  document.querySelector('main').scrollTop=0;
+  if(v==='apps' && !appsScanned) scanApps();
+}
+function toast(msg){ const t=document.getElementById('toast'); t.textContent=msg; t.classList.add('show'); clearTimeout(t._t); t._t=setTimeout(()=>t.classList.remove('show'),2200); }
+
+// ---------- home scan ----------
+let scanned=false;
+const scanSteps=[
+  '初始化防護引擎…','載入病毒特徵庫 v2026.12…','掃描系統檔案完整性…','檢查已安裝 App 權限…',
+  '分析網路連線行為…','比對惡意程式指紋…','檢查無障礙權限濫用…','驗證系統設定安全性…','產生防護報告…'
+];
+function setScore(n){
+  const arc=document.getElementById('ringArc'), C=540;
+  arc.style.strokeDashoffset = C - C*(n/100);
+  document.getElementById('scoreNum').textContent=n;
+  const pill=document.getElementById('statusPill'), txt=document.getElementById('statusTxt');
+  pill.className='status-pill';
+  if(n>=85){ txt.textContent='裝置安全'; }
+  else if(n>=60){ pill.classList.add('warn'); txt.textContent='發現風險,建議處理'; }
+  else { pill.classList.add('danger'); txt.textContent='高風險,請立即處理'; }
+}
+function startScan(){
+  const btn=document.getElementById('btnScan'), sc=document.getElementById('scanner'),
+        log=document.getElementById('scanLog'), bar=document.getElementById('scanBar');
+  btn.disabled=true; btn.textContent='掃描進行中…'; sc.classList.add('on'); log.innerHTML=''; bar.style.width='0';
+  let i=0;
+  const iv=setInterval(()=>{
+    if(i<scanSteps.length){
+      const d=document.createElement('div'); d.textContent='▸ '+scanSteps[i]; log.appendChild(d);
+      log.scrollTop=log.scrollHeight;
+      if(log.childElementCount>6) log.firstChild.remove();
+      bar.style.width = Math.round((i+1)/scanSteps.length*100)+'%';
+      i++;
+    } else {
+      clearInterval(iv); sc.classList.remove('on');
+      btn.disabled=false; btn.textContent='重新掃描';
+      const found=THREATS.filter(t=>!t.cleaned).length;
+      const score = found? Math.max(42, 92-found*12) : 98;
+      setScore(score); scanned=true;
+      const b=document.getElementById('appsBadge');
+      if(found){ b.style.display='block'; b.textContent=found; toast('掃描完成:發現 '+found+' 項風險'); }
+      else { b.style.display='none'; toast('掃描完成:裝置乾淨'); }
+    }
+  }, 360);
+}
+
+// ---------- suspicious apps ----------
+const DEMO_THREATS=[
+  {name:'免費WiFi萬能鑰匙',pkg:'com.free.wifikey',ic:'',lvl:'high',reason:'要求讀取簡訊、通訊錄並在背景連線不明伺服器',cleaned:false,demo:true},
+  {name:'超級清理大師 Pro',pkg:'com.clean.master.pro',ic:'',lvl:'high',reason:'濫用無障礙權限,可模擬點擊與竊取畫面',cleaned:false,demo:true},
+  {name:'幸運轉盤抽獎',pkg:'com.luck.wheel',ic:'',lvl:'mid',reason:'過量廣告 SDK,疑似誘導安裝其他程式',cleaned:false,demo:true},
+  {name:'手電筒 Plus',pkg:'com.flash.plus',ic:'',lvl:'mid',reason:'手電筒程式卻索取定位與相機權限',cleaned:false,demo:true},
+  {name:'未知來源_update.apk',pkg:'sideload.update',ic:'',lvl:'high',reason:'來路不明的安裝檔,無開發者簽章',cleaned:false,demo:true},
+];
+let THREATS=[];              // 預設空的:不假裝是你的真實手機
+let appsScanned=true;        // 不自動跑假掃描
+function loadDemo(){ THREATS=DEMO_THREATS.map(t=>({...t})); renderApps(); syncBadge(); toast('已載入示範範例(非你的真實 App)'); }
+function clearApps(){ THREATS=[]; renderApps(); syncBadge(); toast('已清空'); }
+function syncBadge(){ const n=THREATS.filter(t=>!t.cleaned).length; const b=document.getElementById('appsBadge'); b.textContent=n; b.style.display=n?'block':'none'; if(scanned) setScore(n?Math.max(42,92-n*12):98); }
+
+// 使用者自己輸入 App → 用名稱特徵給風險提醒
+function judgeApp(name){
+  const n=name.toLowerCase();
+  const highKw=['破解','外掛','加速器','vpn免費','萬能','root','修改器','賭','色','謎片','私密','update.apk','.apk'];
+  const midKw=['清理','清除','優化','省電','手電筒','flashlight','抽獎','轉盤','紅包','免費','贈','點數','賺錢','掛機','booster','cleaner'];
+  let lvl='low', reason='未命中常見可疑特徵,但仍請確認來源為官方商店、檢查它要求的權限是否合理。';
+  if(highKw.some(k=>n.includes(k))){ lvl='high'; reason='名稱帶有「破解/外掛/來路不明安裝檔」等高風險特徵,極可能夾帶惡意程式,建議立即移除。'; }
+  else if(midKw.some(k=>n.includes(k))){ lvl='mid'; reason='這類工具/獎勵型 App 常索取過多權限或塞廣告,請檢查它要的權限是否與功能相符。'; }
+  return {lvl,reason};
+}
+function addMyApp(){
+  const inp=document.getElementById('myAppIn'); const name=inp.value.trim();
+  if(!name){ toast('請先輸入 App 名稱'); return; }
+  const j=judgeApp(name);
+  THREATS.push({name:name, pkg:'使用者輸入', ic:'', lvl:j.lvl, reason:j.reason, cleaned:false});
+  inp.value=''; renderApps(); syncBadge();
+  toast(j.lvl==='high'?'判讀:高風險':j.lvl==='mid'?'判讀:中風險':'判讀:低風險');
+}
+function renderApps(){
+  const box=document.getElementById('appList'); box.innerHTML='';
+  const live=THREATS.filter(t=>!t.cleaned);
+  if(!live.length){ box.innerHTML='<div class="card" style="text-align:center;color:var(--dim)">清單是空的。<br>在上方輸入要檢查的 App,或按「載入示範範例」看看流程。</div>'; }
+  THREATS.forEach((t,idx)=>{
+    const el=document.createElement('div'); el.className='threat'+(t.cleaned?' cleaned':'');
+    const lc = t.lvl==='high'?'high':t.lvl==='mid'?'mid':'low';
+    const bgc = t.lvl==='high'?'rgba(255,77,94,.14)':'rgba(255,182,61,.14)';
+    el.innerHTML=`<div class="meta"><b>${t.name}</b><span>${t.pkg}</span>
+      <span class="lvl ${lc}">${t.lvl==='high'?'高風險':t.lvl==='mid'?'中風險':'低風險'}</span>
+      <span style="white-space:normal">${t.reason}</span></div>
+      <button class="act" onclick="cleanApp(${idx})">${t.cleaned?'已隔離':'隔離'}</button>`;
+    box.appendChild(el);
+  });
+}
+function cleanApp(i){
+  THREATS[i].cleaned=true; renderApps();
+  toast('已隔離「'+THREATS[i].name+'」');
+  const b=document.getElementById('appsBadge'); const n=THREATS.filter(t=>!t.cleaned).length;
+  b.textContent=n; b.style.display=n?'block':'none';
+  if(scanned) setScore(n? Math.max(42,92-n*12):98);
+}
+function scanApps(){
+  appsScanned=true;
+  const sc=document.getElementById('appScanner'), log=document.getElementById('appLog'),
+        bar=document.getElementById('appBar'), btn=document.getElementById('btnAppScan');
+  sc.classList.add('on'); log.innerHTML=''; bar.style.width='0'; btn.disabled=true;
+  const apps=['LINE','相機','Chrome','免費WiFi萬能鑰匙','Gmail','超級清理大師 Pro','地圖','幸運轉盤抽獎','手電筒 Plus','未知來源_update.apk'];
+  let i=0;
+  const iv=setInterval(()=>{
+    if(i<apps.length){
+      const bad=THREATS.some(t=>t.name===apps[i]);
+      const d=document.createElement('div');
+      d.innerHTML = bad? `<span style="color:var(--red)">${apps[i]} — 可疑</span>` : `<span style="color:var(--dim)">${apps[i]}</span>`;
+      log.appendChild(d); log.scrollTop=log.scrollHeight;
+      if(log.childElementCount>5) log.firstChild.remove();
+      bar.style.width=Math.round((i+1)/apps.length*100)+'%'; i++;
+    } else {
+      clearInterval(iv); sc.classList.remove('on'); btn.disabled=false; renderApps();
+    }
+  },260);
+}
+
+// ---------- URL checker ----------
+function fillUrl(u){ document.getElementById('urlIn').value=u; checkUrl(); }
+function checkUrl(){
+  const raw=document.getElementById('urlIn').value.trim();
+  const box=document.getElementById('urlResult');
+  if(!raw){ box.innerHTML=''; return; }
+  let flags=[], score=0, host='';
+  let u; try{ u=new URL(raw.includes('://')?raw:'http://'+raw); host=u.hostname; }catch(e){ u=null; }
+
+  if(!u){ flags.push('無法解析的網址格式'); score+=2; }
+  else{
+    if(u.username || raw.includes('@')){ flags.push('網址含「@」轉址,真正前往的是 @ 後面的主機(常見釣魚手法)'); score+=3; }
+    if(/^\d{1,3}(\.\d{1,3}){3}$/.test(host)){ flags.push('直接使用 IP 位址而非網域名稱'); score+=3; }
+    if(u.protocol==='http:'){ flags.push('使用未加密的 http(資料可被竊聽)'); score+=1; }
+    if(/xn--/.test(host)){ flags.push('含 Punycode 編碼,可能偽裝成知名網站'); score+=3; }
+    const badTld=['.xyz','.top','.click','.live','.gq','.tk','.cf','.work','.loan','.zip','.review'];
+    if(badTld.some(t=>host.endsWith(t))){ flags.push('使用常被濫用的頂級網域 ('+host.split('.').pop()+')'); score+=2; }
+    if((host.match(/\./g)||[]).length>=4){ flags.push('子網域層數異常多,可能用來混淆真實網域'); score+=2; }
+    const lure=['login','secure','verify','account','update','bank','wallet','gift','free','otp','invoice','confirm'];
+    const hit=lure.filter(k=>raw.toLowerCase().includes(k));
+    if(hit.length>=2){ flags.push('含多個誘導字詞 ('+hit.slice(0,3).join(', ')+')'); score+=2; }
+    if(host.length>35){ flags.push('網域名稱異常冗長'); score+=1; }
+    if(/-/.test(host) && host.split('.')[0].includes('-')){ const brands=['google','apple','line','paypal','facebook','amazon','post','gov','bank']; if(brands.some(b=>host.includes(b))){ flags.push('網域夾帶知名品牌名稱,疑似仿冒'); score+=3; } }
+  }
+
+  let cls, title, icon;
+  if(score>=5){ cls='risk'; title='高風險 — 極可能是釣魚網站'; icon=''; }
+  else if(score>=2){ cls='warn'; title='可疑 — 請提高警覺'; icon=''; }
+  else { cls='safe'; title='未發現明顯風險'; icon=''; }
+  if(!flags.length) flags.push('網址結構正常,未命中已知釣魚特徵');
+
+  box.innerHTML=`<div class="verdict ${cls}"><h4>${title}</h4>
+    <div style="font-size:12px;color:var(--faint);margin-bottom:8px;word-break:break-all">主機:${host||raw}　|　風險指數 ${score}</div>
+    <ul>${flags.map(f=>'<li>'+f+'</li>').join('')}</ul>
+    ${cls!=='safe'?'<div style="margin-top:10px;font-size:12px;color:var(--dim)">不要輸入帳號密碼。請改用官方 App 或自己手打官網網址登入。</div>':''}
+    </div>`;
+}
+
+// ---------- ransomware response ----------
+const rReports=[
+  {fam:'WannaLock 變種',decrypt:true},
+];
+function startResponse(){
+  document.getElementById('ransomStart').style.display='none';
+  const wrap=document.getElementById('ransomSteps'); wrap.style.display='block';
+  let i=0;
+  const run=()=>{
+    if(i>0) document.getElementById('rs'+(i-1)).className='step done';
+    if(i<5){
+      const s=document.getElementById('rs'+i); s.className='step run';
+      i++; setTimeout(run, 1100);
+    } else {
+      finishResponse();
+    }
+  };
+  run();
+}
+function finishResponse(){
+  const box=document.getElementById('ransomReport');
+  box.innerHTML=`
+   <div class="verdict warn" style="margin-top:14px">
+     <h4>應變報告</h4>
+     <ul>
+       <li>已切斷網路:阻止了病毒回傳與橫向擴散</li>
+       <li>辨識結果:疑似 <b>WannaLock</b> 類家族(情境模擬)</li>
+       <li>比對到 <b>1 個已公開的免費解密工具</b>,可嘗試還原部分檔案</li>
+       <li>偵測到 <b>雲端備份(3 天前)</b>,可作為乾淨還原點</li>
+     </ul>
+   </div>
+   <div class="section-title">接下來請這樣做</div>
+   <div class="card"><b style="color:var(--green)">該做的</b>
+     <ul style="list-style:none;font-size:13px;color:var(--dim);margin-top:8px">
+       <li style="padding:3px 0">1. 保持離線,拍照留存勒索訊息與對方錢包位址</li>
+       <li style="padding:3px 0">2. 到政府資安單位 / No More Ransom 查免費解密工具</li>
+       <li style="padding:3px 0">3. 用乾淨備份重灌後再還原資料</li>
+       <li style="padding:3px 0">4. 撥打 165 反詐騙專線通報、必要時報警</li>
+     </ul>
+   </div>
+   <div class="card" style="border-color:rgba(255,77,94,.3)"><b style="color:var(--red)">絕對不要</b>
+     <ul style="list-style:none;font-size:13px;color:var(--dim);margin-top:8px">
+       <li style="padding:3px 0">• 付贖金 — 多數付了也拿不回檔案,還會被標記為肥羊</li>
+       <li style="padding:3px 0">• 相信「一鍵暴力破解加密」的工具 — 那是二次詐騙</li>
+       <li style="padding:3px 0">• 在感染裝置上登入其他帳號密碼</li>
+     </ul>
+   </div>
+   <button class="scan-btn ghost" onclick="resetResponse()" style="margin-top:4px">重設</button>`;
+  toast('應變程序完成');
+}
+function resetResponse(){
+  document.getElementById('ransomSteps').style.display='none';
+  document.getElementById('ransomReport').innerHTML='';
+  for(let i=0;i<5;i++) document.getElementById('rs'+i).className='step';
+  document.getElementById('ransomStart').style.display='block';
+}
+
+// ---------- learn ----------
+const LESSONS=[
+  {ic:'',t:'釣魚簡訊 (Smishing)',d:'假冒銀行、郵局、物流,用「包裹無法投遞」「帳號異常」誘你點連結輸入密碼。記住:正規單位不會用簡訊連結要你登入。'},
+  {ic:'',t:'勒索病毒 (Ransomware)',d:'加密你的檔案後勒索贖金。最強的防禦是「定期備份 + 不亂點不明附件」,而不是事後破解。'},
+  {ic:'',t:'無障礙權限濫用',d:'惡意 App 騙你開啟無障礙服務後,就能偷看畫面、模擬點擊、甚至幫你轉帳。非輔助用途的 App 要這權限要非常警覺。'},
+  {ic:'',t:'側載 APK 風險',d:'從非官方商店下載的安裝檔常夾帶木馬。盡量只用官方商店,並開啟 Play Protect。'},
+  {ic:'',t:'假投資 / 假交友詐騙',d:'高報酬保證、先小賺再要你加碼、要你下載「專屬 App」—— 幾乎都是詐騙。'},
+];
+function renderLearn(){
+  const box=document.getElementById('learnList');
+  box.innerHTML=LESSONS.map(l=>`<div class="card"><div style="display:flex;gap:12px"><div><b style="font-size:15px">${l.t}</b><p style="font-size:13px;color:var(--dim);margin-top:4px">${l.d}</p></div></div></div>`).join('');
+}
+
+// init
+renderApps(); renderLearn(); setScore(0);
+document.getElementById('scoreNum').textContent='--';
+</script>
+<script>
+// ---------- PWA ----------
+let deferredPrompt=null;
+const installBtn=document.getElementById('pwaInstall');
+function isIOS(){ return /iphone|ipad|ipod/i.test(navigator.userAgent); }
+function standalone(){ return window.matchMedia('(display-mode: standalone)').matches || navigator.standalone===true; }
+window.addEventListener('beforeinstallprompt',e=>{ e.preventDefault(); deferredPrompt=e; if(installBtn) installBtn.hidden=false; });
+window.addEventListener('appinstalled',()=>{ if(installBtn) installBtn.hidden=true; deferredPrompt=null; try{toast('已安裝到主畫面');}catch(e){} });
+if(installBtn && isIOS() && !standalone()) installBtn.hidden=false;
+function showHint(t){ const h=document.getElementById('pwaHint'); if(!h) return; h.textContent=t; h.hidden=false; clearTimeout(h._t); h._t=setTimeout(()=>h.hidden=true,6000); }
+function pwaInstallClick(){
+  if(deferredPrompt){ deferredPrompt.prompt(); deferredPrompt.userChoice.finally(()=>{ deferredPrompt=null; installBtn.hidden=true; }); }
+  else if(isIOS()){ showHint('在 Safari 按最下方的「分享」鈕,再選「加入主畫面」就能安裝。'); }
+  else { showHint('在瀏覽器選單中選「安裝應用程式 / 加到主畫面」即可安裝。'); }
+}
+if('serviceWorker' in navigator){ window.addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{})); }
+</script>
+</body>
+</html>
