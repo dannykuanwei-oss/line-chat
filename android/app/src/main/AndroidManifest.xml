@@ -80,6 +80,20 @@
                 android:value="security monitoring: warn the user when a newly installed app requests dangerous permissions" />
         </service>
 
+        <!-- VPN 式釣魚攔截:本地 DNS 過濾,擋掉連往惡意/釣魚網域的連線 -->
+        <service
+            android:name=".service.DnsGuardVpnService"
+            android:exported="false"
+            android:permission="android.permission.BIND_VPN_SERVICE"
+            android:foregroundServiceType="specialUse">
+            <intent-filter>
+                <action android:name="android.net.VpnService" />
+            </intent-filter>
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="network security: block connections to known phishing and malicious domains via local DNS filtering" />
+        </service>
+
         <!-- 開機自動恢復即時防護 -->
         <receiver
             android:name=".service.BootReceiver"

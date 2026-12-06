@@ -6,10 +6,14 @@ import android.content.Context
 object Prefs {
     private const val FILE = "guardian_prefs"
     private const val KEY_RT = "realtime_on"
+    private const val KEY_VPN = "vpn_on"
 
-    fun isRealtimeOn(c: Context): Boolean =
-        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY_RT, false)
+    private fun prefs(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
-    fun setRealtime(c: Context, on: Boolean) =
-        c.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY_RT, on).apply()
+    fun isRealtimeOn(c: Context): Boolean = prefs(c).getBoolean(KEY_RT, false)
+    fun setRealtime(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_RT, on).apply()
+
+    /** VPN 式釣魚攔截是否開啟。 */
+    fun isVpnOn(c: Context): Boolean = prefs(c).getBoolean(KEY_VPN, false)
+    fun setVpn(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_VPN, on).apply()
 }

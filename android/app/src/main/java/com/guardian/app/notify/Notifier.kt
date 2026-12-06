@@ -22,6 +22,7 @@ object Notifier {
     const val CH_THREAT = "threat"
     const val CH_PHISH = "phishing"
     const val CH_SERVICE = "service"
+    const val CH_VPN = "vpn_block"
 
     fun ensureChannels(context: Context) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -34,6 +35,28 @@ object Notifier {
         )
         mgr.createNotificationChannel(
             NotificationChannel(CH_SERVICE, "即時防護運作中", NotificationManager.IMPORTANCE_LOW)
+        )
+        mgr.createNotificationChannel(
+            NotificationChannel(CH_VPN, "已攔截惡意連線", NotificationManager.IMPORTANCE_DEFAULT)
+        )
+    }
+
+    /** VPN 式攔截前景服務的常駐通知。 */
+    fun vpnOngoing(context: Context): Notification =
+        NotificationCompat.Builder(context, CH_SERVICE)
+            .setSmallIcon(R.drawable.ic_shield)
+            .setContentTitle("守護者釣魚攔截運作中")
+            .setContentText("正在過濾惡意網域的連線")
+            .setOngoing(true)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .build()
+
+    /** 攔下一次往惡意/釣魚網域的連線時通知。 */
+    fun warnBlocked(context: Context, domain: String) {
+        notify(
+            context, CH_VPN, domain.hashCode(),
+            "🛡️ 已攔截惡意連線",
+            "$domain 在封鎖清單中,已阻止這次連線。"
         )
     }
 

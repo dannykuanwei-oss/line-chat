@@ -1,9 +1,11 @@
 package com.guardian.app
 
 import android.Manifest
+import android.app.Activity
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.net.VpnService
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
@@ -36,7 +38,9 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.guardian.app.Prefs
 import com.guardian.app.notify.Notifier
+import com.guardian.app.service.DnsGuardVpnService
 import com.guardian.app.service.RealtimeGuardService
+import com.guardian.app.vpn.Blocklist
 import com.guardian.app.scan.AppRisk
 import com.guardian.app.scan.AppScanner
 import com.guardian.app.scan.FileCategory
@@ -57,6 +61,8 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         Notifier.ensureChannels(this)
         if (Prefs.isRealtimeOn(this)) RealtimeGuardService.start(this)
+        // VPN 先前開過、且仍在授權狀態就自動恢復
+        if (Prefs.isVpnOn(this) && VpnService.prepare(this) == null) DnsGuardVpnService.start(this)
 
         val permLauncher = registerForActivityResult(
             ActivityResultContracts.RequestPermission()
@@ -528,6 +534,20 @@ fun StepCard(num: String, title: String, desc: String, action: String?, btn: Str
 @Composable
 fun SettingsScreen() {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    var vpnOn by remember { mutableStateOf(Prefs.isVpnOn(ctx)) }
+    val vpnConsent = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            DnsGuardVpnService.start(ctx)
+            vpnOn = true
+        } else {
+            vpnOn = false
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Text("即時防護設定", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
         Spacer(Modifier.height(14.dp))
@@ -574,6 +594,63 @@ fun SettingsScreen() {
                     onClick = { ctx.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)) },
                     colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
                 ) { Text("前往開啟無障礙防護", fontWeight = FontWeight.Bold) }
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        var updating by remember { mutableStateOf(false) }
+        var listCount by remember { mutableStateOf(Blocklist.countOrLoad(ctx)) }
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("🛡️ VPN 式即時攔截(真正擋掉)", color = Cyan, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            "在手機本機架一條本地 VPN,只過濾 DNS 查詢:要連的若是封鎖清單裡的" +
+                                "釣魚/惡意網域,直接讓它「連不出去」。其他流量完全不經過、不受影響,也不上傳任何內容。",
+                            color = TxtDim, fontSize = 13.sp
+                        )
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Switch(
+                        checked = vpnOn,
+                        onCheckedChange = { on ->
+                            if (on) {
+                                val prep = VpnService.prepare(ctx)
+                                if (prep != null) {
+                                    vpnConsent.launch(prep)   // 跳系統授權視窗
+                                } else {
+                                    DnsGuardVpnService.start(ctx); vpnOn = true
+                                }
+                            } else {
+                                DnsGuardVpnService.stop(ctx); vpnOn = false
+                            }
+                        },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF04131A), checkedTrackColor = Cyan)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
+                Text("目前封鎖清單:$listCount 個網域", color = Color(0xFF8FA6CF), fontSize = 12.5.sp)
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    enabled = !updating,
+                    onClick = {
+                        updating = true
+                        scope.launch {
+                            val n = withContext(Dispatchers.IO) { Blocklist.fetch(ctx) }
+                            updating = false
+                            if (n >= 0) listCount = n
+                        }
+                    },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                ) { Text(if (updating) "更新中…" else "更新封鎖清單(下載最新釣魚網域)") }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "註:只擋明確在清單中的網域,不會誤擋正常網站。若用 Chrome,請關掉「安全 DNS / Secure DNS」" +
+                        "本攔截才能完整生效(App 自行加密 DNS 會繞過系統 DNS)。",
+                    color = Color(0xFF5C6F94), fontSize = 11.5.sp
+                )
             }
         }
 
