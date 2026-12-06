@@ -22,6 +22,7 @@ Android **不允許任何第三方 App 自動、靜默移除別的 App**(只有�
 | **密碼外洩檢查** | 查密碼是否出現在已知外洩事件;k-匿名,只送雜湊前 5 碼,完整密碼不離開手機 | Have I Been Pwned Pwned Passwords API |
 | **IP 洩漏檢測** | 查目前對外的公開 IPv4 / IPv6 與國家;開 VPN 前後比對即可看出有沒有漏(尤其 IPv6 洩漏),並提示修正方式 | ipify / ipapi 查詢 |
 | **分流 Bypasser** | 勾選哪些 App 不走 VPN(用原本網路),兩種 VPN 都套用 | VpnService 排除 App / WireGuard ExcludedApplications |
+| **測試樣本(驗證防毒)** | 一鍵產生無害的假威脅樣本(假勒索副檔名/勒索信/偽裝 APK/亂碼檔)並立即掃描,驗證各類偵測是否正確。樣本無惡意碼、不會執行 | 本機產生 + 檔案掃描 |
 
 搭配「掃描 App」(安裝清單)+「全面掃描」(檔案),就能把**奇怪的 App、奇怪的 APK、奇怪的檔案**全部查一遍。
 

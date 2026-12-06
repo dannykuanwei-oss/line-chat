@@ -54,6 +54,13 @@ object FileScanner {
         return summarize(reports)
     }
 
+    /** 掃描指定的資料夾(java.io.File),用於測試樣本等 App 自己可讀的目錄。 */
+    fun scanFolder(dir: File): RansomScanResult {
+        val reports = ArrayList<FileReport>()
+        if (dir.isDirectory && dir.canRead()) walkFile(dir, reports)
+        return summarize(reports)
+    }
+
     /** 掃描使用者選取的資料夾(SAF)。 */
     fun scanTree(context: Context, treeUri: Uri): RansomScanResult {
         val root = DocumentFile.fromTreeUri(context, treeUri)

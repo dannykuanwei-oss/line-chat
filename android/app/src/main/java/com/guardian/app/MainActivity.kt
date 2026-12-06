@@ -50,6 +50,7 @@ import com.guardian.app.scan.FileCategory
 import com.guardian.app.scan.FileScanner
 import com.guardian.app.scan.RansomScanResult
 import com.guardian.app.scan.RiskLevel
+import com.guardian.app.scan.TestSamples
 import com.guardian.app.security.IpCheck
 import com.guardian.app.security.PwnedCheck
 import com.guardian.app.ui.theme.*
@@ -313,9 +314,21 @@ fun RansomScreen() {
     val scope = rememberCoroutineScope()
     var scanning by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<RansomScanResult?>(null) }
+    var isTest by remember { mutableStateOf(false) }
+
+    fun runTestScan() {
+        scanning = true; result = null; isTest = true
+        scope.launch {
+            val r = withContext(Dispatchers.IO) {
+                val dir = TestSamples.create(ctx)
+                FileScanner.scanFolder(dir)
+            }
+            result = r; scanning = false
+        }
+    }
 
     fun runScan(all: Boolean, uri: Uri?) {
-        scanning = true; result = null
+        scanning = true; result = null; isTest = false
         scope.launch {
             val r = withContext(Dispatchers.IO) {
                 if (all) FileScanner.scanAllStorage(ctx)
@@ -392,6 +405,25 @@ fun RansomScreen() {
             modifier = Modifier.fillMaxWidth(),
             colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
         ) { Text("改為只掃一個資料夾") }
+
+        Spacer(Modifier.height(8.dp))
+        OutlinedButton(
+            onClick = { runTestScan() },
+            enabled = !scanning,
+            modifier = Modifier.fillMaxWidth(),
+            colors = ButtonDefaults.outlinedButtonColors(contentColor = Amber)
+        ) { Text("🧪 產生測試樣本並掃描(驗證防毒)") }
+
+        if (isTest && result != null) {
+            Spacer(Modifier.height(10.dp))
+            Surface(color = Amber.copy(alpha = 0.12f), shape = RoundedCornerShape(12.dp)) {
+                Text(
+                    "這是「測試樣本」的掃描結果,用來驗證防毒能正確辨識各種威脅特徵。" +
+                        "這些檔案全部是無害的假樣本(沒有惡意程式碼、不會執行)——下面每種威脅都應該被標出來。",
+                    color = Amber, fontSize = 12.sp, modifier = Modifier.padding(12.dp)
+                )
+            }
+        }
 
         Spacer(Modifier.height(10.dp))
         Surface(color = Card, shape = RoundedCornerShape(12.dp)) {
