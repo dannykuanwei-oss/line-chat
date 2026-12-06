@@ -39,9 +39,14 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release delete guardian-latest -y --cleanup-tag || true
-          gh release create guardian-latest \
-            android/app/build/outputs/apk/debug/app-debug.apk \
-            --title "守護者防毒 (最新測試版 APK)" \
-            --notes "手機點下方的 app-debug.apk 下載安裝即可(需允許安裝未知來源)。這是自動編譯的 debug 版。" \
-            --prerelease
+          # 建立一次穩定的 Release(若不存在),之後只覆蓋 APK,避免刪除/重建造成的競態與草稿狀態
+          gh release view guardian-latest >/dev/null 2>&1 || \
+            gh release create guardian-latest \
+              --title "守護者防毒 (最新測試版 APK)" \
+              --notes "手機點下方的 app-debug.apk 下載安裝即可(需允許安裝未知來源)。這是自動編譯的 debug 版。" \
+              --prerelease --target "$GITHUB_SHA"
+          # 原地覆蓋同名 APK(連結永遠不變)
+          gh release upload guardian-latest \
+            android/app/build/outputs/apk/debug/app-debug.apk --clobber
+          # 確保 Release 已發佈(非草稿),穩定下載連結才有效
+          gh release edit guardian-latest --draft=false --prerelease
