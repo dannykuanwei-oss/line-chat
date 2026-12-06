@@ -20,8 +20,12 @@ import java.net.URL
 object Blocklist {
 
     /** 公開的釣魚網域清單(純網域 / hosts 格式皆可解析)。 */
-    private const val FEED_URL =
+    private const val PHISH_FEED =
         "https://phishing.army/download/phishing_army_blocklist_extended.txt"
+
+    /** 廣告 / 追蹤器封鎖清單(Hagezi light,平衡型,hosts 格式)。 */
+    private const val ADS_FEED =
+        "https://raw.githubusercontent.com/hagezi/dns-blocklists/main/hosts/light.txt"
 
     /** 內建種子:下載清單前也先擋掉這幾個明顯用於測試/惡意的網域。 */
     private val SEED = setOf(
@@ -78,29 +82,15 @@ object Blocklist {
         return false
     }
 
-    /** 下載公開清單並更新快取。回傳清單網域數;失敗回傳 -1。於背景執行緒呼叫。 */
-    fun fetch(ctx: Context): Int {
-        return runCatching {
-            val conn = (URL(FEED_URL).openConnection() as HttpURLConnection).apply {
-                connectTimeout = 15000
-                readTimeout = 30000
-                requestMethod = "GET"
-                setRequestProperty("User-Agent", "GuardianDnsGuard/1.0")
-            }
-            try {
-                if (conn.responseCode !in 200..299) return -1
-                val text = conn.inputStream.bufferedReader().use { it.readText() }
-                update(ctx, text)
-            } finally {
-                conn.disconnect()
-            }
-        }.getOrDefault(-1)
-    }
-
-    /** 以一段文字(hosts 或純網域)重建清單並寫入快取。回傳網域數。 */
-    fun update(ctx: Context, text: String): Int {
+    /**
+     * 下載公開清單並更新快取。includeAds 為 true 時一併抓廣告/追蹤器清單。
+     * 回傳清單網域數;若完全抓不到任何清單則回傳 -1(保留原快取)。於背景執行緒呼叫。
+     */
+    fun fetch(ctx: Context, includeAds: Boolean): Int {
         val s = HashSet<String>(SEED)
-        text.lineSequence().forEach { line -> normalizeLine(line)?.let { s.add(it) } }
+        val gotPhish = fetchInto(PHISH_FEED, s)
+        val gotAds = if (includeAds) fetchInto(ADS_FEED, s) else false
+        if (!gotPhish && !gotAds) return -1
         runCatching { cacheFile(ctx).writeText(s.joinToString("\n")) }
         synchronized(this) {
             set = s
@@ -108,6 +98,24 @@ object Blocklist {
         }
         return s.size
     }
+
+    private fun fetchInto(url: String, into: MutableSet<String>): Boolean = runCatching {
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            connectTimeout = 15000
+            readTimeout = 30000
+            requestMethod = "GET"
+            setRequestProperty("User-Agent", "GuardianDnsGuard/1.0")
+        }
+        try {
+            if (conn.responseCode !in 200..299) return false
+            conn.inputStream.bufferedReader().use { br ->
+                br.forEachLine { line -> normalizeLine(line)?.let { into.add(it) } }
+            }
+            true
+        } finally {
+            conn.disconnect()
+        }
+    }.getOrDefault(false)
 
     private fun normalizeLine(raw: String): String? {
         val line = raw.trim()

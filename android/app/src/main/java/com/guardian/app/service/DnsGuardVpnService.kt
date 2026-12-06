@@ -50,7 +50,7 @@ class DnsGuardVpnService : VpnService() {
         // 清單太小就在背景抓一份公開釣魚清單(首次開啟時)
         if (Blocklist.count() < 50) {
             thread(start = true, name = "dns-guard-bootstrap") {
-                runCatching { Blocklist.fetch(this) }
+                runCatching { Blocklist.fetch(this, Prefs.isAdBlockOn(this)) }
             }
         }
 

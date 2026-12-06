@@ -32,6 +32,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -48,6 +49,7 @@ import com.guardian.app.scan.FileCategory
 import com.guardian.app.scan.FileScanner
 import com.guardian.app.scan.RansomScanResult
 import com.guardian.app.scan.RiskLevel
+import com.guardian.app.security.PwnedCheck
 import com.guardian.app.ui.theme.*
 import com.guardian.app.url.UrlChecker
 import com.guardian.app.url.UrlResult
@@ -101,6 +103,7 @@ fun AppRoot() {
         "網址檢查" to Icons.Default.Link,
         "全面掃描" to Icons.Default.Radar,
         "清除" to Icons.Default.CleaningServices,
+        "密碼" to Icons.Default.Password,
         "設定" to Icons.Default.Settings
     )
 
@@ -141,6 +144,7 @@ fun AppRoot() {
                 1 -> UrlScreen()
                 2 -> RansomScreen()
                 3 -> RemoveScreen()
+                4 -> PwnedScreen()
                 else -> SettingsScreen()
             }
         }
@@ -540,6 +544,78 @@ fun StepCard(num: String, title: String, desc: String, action: String?, btn: Str
 }
 
 @Composable
+fun PwnedScreen() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var pwd by remember { mutableStateOf("") }
+    var busy by remember { mutableStateOf(false) }
+    var result by remember { mutableStateOf<PwnedCheck.Result?>(null) }
+
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
+        Text("密碼外洩檢查", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "查你的密碼有沒有出現在已知的資料外洩事件裡。只會送出密碼雜湊的前 5 碼(k-匿名)," +
+                "完整密碼絕不離開手機。",
+            color = TxtDim, fontSize = 13.sp
+        )
+        Spacer(Modifier.height(14.dp))
+        OutlinedTextField(
+            value = pwd,
+            onValueChange = { pwd = it; result = null },
+            label = { Text("輸入要檢查的密碼") },
+            singleLine = true,
+            visualTransformation = PasswordVisualTransformation(),
+            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+            modifier = Modifier.fillMaxWidth(),
+            textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFFE8EEFC)),
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = Cyan, unfocusedBorderColor = Color(0xFF2A3A57), cursorColor = Cyan
+            )
+        )
+        Spacer(Modifier.height(12.dp))
+        Button(
+            enabled = !busy && pwd.isNotEmpty(),
+            onClick = {
+                busy = true; result = null
+                scope.launch {
+                    val r = withContext(Dispatchers.IO) { PwnedCheck.check(pwd) }
+                    busy = false; result = r
+                }
+            },
+            colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
+        ) { Text(if (busy) "檢查中…" else "檢查", fontWeight = FontWeight.Bold) }
+
+        result?.let { r ->
+            Spacer(Modifier.height(16.dp))
+            val (bg, title, body) = when {
+                r.error != null -> Triple(Card, "無法檢查", r.error ?: "查詢失敗")
+                r.leaked -> Triple(
+                    Color(0xFF3A2430), "⚠️ 這個密碼已外洩",
+                    "在已知外洩資料中出現 ${r.count} 次。強烈建議:凡是用過這組密碼的帳號都立刻改掉,並改用沒用過的新密碼。"
+                )
+                else -> Triple(
+                    Color(0xFF14331F), "✓ 沒有在已知外洩中發現",
+                    "這組密碼目前沒被收錄在外洩資料庫,但這不代表 100% 安全。仍建議每個網站用不同密碼。"
+                )
+            }
+            Surface(color = bg, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(16.dp)) {
+                    Text(title, color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                    Spacer(Modifier.height(6.dp))
+                    Text(body, color = TxtDim, fontSize = 13.sp)
+                }
+            }
+        }
+        Spacer(Modifier.height(16.dp))
+        Text(
+            "資料來源:Have I Been Pwned(Pwned Passwords)。本功能不需登入、不需你的 Email。",
+            color = Color(0xFF5C6F94), fontSize = 12.sp
+        )
+    }
+}
+
+@Composable
 fun SettingsScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -637,7 +713,11 @@ fun SettingsScreen() {
 
         Spacer(Modifier.height(12.dp))
         var updating by remember { mutableStateOf(false) }
-        var listCount by remember { mutableStateOf(Blocklist.countOrLoad(ctx)) }
+        var adOn by remember { mutableStateOf(Prefs.isAdBlockOn(ctx)) }
+        var listCount by remember { mutableStateOf(Blocklist.count()) }
+        LaunchedEffect(Unit) {
+            listCount = withContext(Dispatchers.IO) { Blocklist.countOrLoad(ctx) }
+        }
         Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -674,6 +754,18 @@ fun SettingsScreen() {
                     )
                 }
                 Spacer(Modifier.height(10.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("也封鎖廣告 / 追蹤器", color = Color(0xFFE8EEFC), fontSize = 13.5.sp)
+                        Text("開啟後更新清單會一併下載廣告/追蹤器網域", color = Color(0xFF5C6F94), fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = adOn,
+                        onCheckedChange = { adOn = it; Prefs.setAdBlock(ctx, it) },
+                        colors = SwitchDefaults.colors(checkedThumbColor = Color(0xFF04131A), checkedTrackColor = Cyan)
+                    )
+                }
+                Spacer(Modifier.height(10.dp))
                 Text("目前封鎖清單:$listCount 個網域", color = Color(0xFF8FA6CF), fontSize = 12.5.sp)
                 Spacer(Modifier.height(8.dp))
                 OutlinedButton(
@@ -681,13 +773,13 @@ fun SettingsScreen() {
                     onClick = {
                         updating = true
                         scope.launch {
-                            val n = withContext(Dispatchers.IO) { Blocklist.fetch(ctx) }
+                            val n = withContext(Dispatchers.IO) { Blocklist.fetch(ctx, adOn) }
                             updating = false
                             if (n >= 0) listCount = n
                         }
                     },
                     colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
-                ) { Text(if (updating) "更新中…" else "更新封鎖清單(下載最新釣魚網域)") }
+                ) { Text(if (updating) "更新中…" else if (adOn) "更新封鎖清單(釣魚 + 廣告)" else "更新封鎖清單(下載最新釣魚網域)") }
                 Spacer(Modifier.height(8.dp))
                 Text(
                     "註:只擋明確在清單中的網域,不會誤擋正常網站。若用 Chrome,請關掉「安全 DNS / Secure DNS」" +
@@ -747,6 +839,34 @@ fun SettingsScreen() {
                 Text(
                     "註:同一時間只能開一個 VPN,連遠端 VPN 時釣魚攔截會自動讓位(可在設定檔的 DNS 欄填過濾型 DNS 來補)。" +
                         "設定檔含你的私鑰,只存在本機、不上傳。沒有設定檔?可向 Mullvad、ProtonVPN 等服務商下載 WireGuard 設定檔。",
+                    color = Color(0xFF5C6F94), fontSize = 11.5.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("🔒 Kill Switch(斷線保護)", color = Cyan, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "防止 VPN 萬一斷線時,流量偷偷走沒加密的網路而漏出真實 IP。" +
+                        "Android 最可靠的斷線保護在系統設定裡:把本 App 設為「永遠開啟的 VPN」並勾選「沒有 VPN 就封鎖連線」。",
+                    color = TxtDim, fontSize = 13.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                Button(
+                    onClick = {
+                        val i = runCatching { Intent(Settings.ACTION_VPN_SETTINGS) }
+                            .getOrElse { Intent("android.settings.VPN_SETTINGS") }
+                        runCatching { ctx.startActivity(i) }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
+                ) { Text("前往 VPN 設定開啟斷線保護", fontWeight = FontWeight.Bold) }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "步驟:進去後點本 App(或齒輪)→ 開「永遠開啟的 VPN」→ 開「沒有 VPN 就封鎖連線」。" +
+                        "(遠端 WireGuard VPN 本身就是「連不上就不放行」的設計,再加這個最保險。)",
                     color = Color(0xFF5C6F94), fontSize = 11.5.sp
                 )
             }

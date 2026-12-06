@@ -9,6 +9,7 @@ object Prefs {
     private const val KEY_VPN = "vpn_on"
     private const val KEY_WG_ON = "wg_on"
     private const val KEY_WG_CONF = "wg_conf"
+    private const val KEY_ADBLOCK = "adblock_on"
 
     private fun prefs(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -26,4 +27,8 @@ object Prefs {
     /** 使用者匯入的 WireGuard 設定檔內容。 */
     fun wgConfig(c: Context): String = prefs(c).getString(KEY_WG_CONF, "") ?: ""
     fun setWgConfig(c: Context, conf: String) = prefs(c).edit().putString(KEY_WG_CONF, conf).apply()
+
+    /** 是否一併封鎖廣告 / 追蹤器。 */
+    fun isAdBlockOn(c: Context): Boolean = prefs(c).getBoolean(KEY_ADBLOCK, false)
+    fun setAdBlock(c: Context, on: Boolean) = prefs(c).edit().putBoolean(KEY_ADBLOCK, on).apply()
 }
