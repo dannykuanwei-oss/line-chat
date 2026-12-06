@@ -38,14 +38,26 @@ object WgManager {
         backend ?: GoBackend(ctx.applicationContext).also { backend = it }
 
     /** 連線。需在背景執行緒呼叫。成功回傳 null,失敗回傳錯誤訊息。 */
-    fun connect(ctx: Context, confText: String): String? = try {
-        val config = Config.parse(BufferedReader(StringReader(confText)))
+    fun connect(ctx: Context, confText: String, bypass: Set<String> = emptySet()): String? = try {
+        val text = injectExcluded(confText, bypass)
+        val config = Config.parse(BufferedReader(StringReader(text)))
         backend(ctx).setState(tunnel, Tunnel.State.UP, config)
         connected = true
         null
     } catch (e: Exception) {
         connected = false
         e.message ?: e.toString()
+    }
+
+    /** 把「略過 VPN」的 App 清單以 ExcludedApplications 插進設定檔的 [Interface] 區段。 */
+    private fun injectExcluded(conf: String, bypass: Set<String>): String {
+        if (bypass.isEmpty()) return conf
+        if (conf.contains("ExcludedApplications", true) || conf.contains("IncludedApplications", true)) return conf
+        val lines = conf.lines().toMutableList()
+        val idx = lines.indexOfFirst { it.trim().equals("[Interface]", true) }
+        if (idx < 0) return conf
+        lines.add(idx + 1, "ExcludedApplications = " + bypass.joinToString(", "))
+        return lines.joinToString("\n")
     }
 
     /** 中斷。需在背景執行緒呼叫。 */

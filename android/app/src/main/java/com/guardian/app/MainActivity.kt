@@ -36,6 +36,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
 import androidx.core.content.ContextCompat
 import com.guardian.app.Prefs
 import com.guardian.app.notify.Notifier
@@ -69,7 +70,7 @@ class MainActivity : ComponentActivity() {
         if (VpnService.prepare(this) == null) {
             if (Prefs.isRemoteVpnOn(this) && Prefs.wgConfig(this).isNotBlank()) {
                 val conf = Prefs.wgConfig(this)
-                Thread { WgManager.connect(this, conf) }.start()
+                Thread { WgManager.connect(this, conf, Prefs.bypassApps(this)) }.start()
             } else if (Prefs.isVpnOn(this)) {
                 DnsGuardVpnService.start(this)
             }
@@ -545,6 +546,84 @@ fun StepCard(num: String, title: String, desc: String, action: String?, btn: Str
 }
 
 @Composable
+fun BypassDialog(onDismiss: () -> Unit) {
+    val ctx = LocalContext.current
+    var apps by remember { mutableStateOf<List<Pair<String, String>>>(emptyList()) }
+    var loading by remember { mutableStateOf(true) }
+    val selected = remember { mutableStateListOf<String>().apply { addAll(Prefs.bypassApps(ctx)) } }
+
+    LaunchedEffect(Unit) {
+        val list = withContext(Dispatchers.IO) {
+            val pm = ctx.packageManager
+            val main = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER)
+            pm.queryIntentActivities(main, 0)
+                .map { it.activityInfo.packageName to it.loadLabel(pm).toString() }
+                .distinctBy { it.first }
+                .filter { it.first != ctx.packageName }
+                .sortedBy { it.second.lowercase() }
+        }
+        apps = list
+        loading = false
+    }
+
+    Dialog(onDismissRequest = onDismiss) {
+        Surface(
+            color = Card, shape = RoundedCornerShape(16.dp),
+            modifier = Modifier.fillMaxWidth().fillMaxHeight(0.85f)
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Text("選擇要「略過 VPN」的 App", color = Color(0xFFE8EEFC),
+                    fontWeight = FontWeight.Bold, fontSize = 17.sp)
+                Spacer(Modifier.height(4.dp))
+                Text("打勾的 App 不會走 VPN,改用原本的網路。", color = TxtDim, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                if (loading) {
+                    Box(Modifier.fillMaxWidth().weight(1f), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator(color = Cyan)
+                    }
+                } else {
+                    LazyColumn(Modifier.weight(1f)) {
+                        items(apps) { app ->
+                            val pkg = app.first
+                            val label = app.second
+                            val checked = selected.contains(pkg)
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clickable { if (checked) selected.remove(pkg) else selected.add(pkg) }
+                                    .padding(vertical = 8.dp),
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Checkbox(
+                                    checked = checked,
+                                    onCheckedChange = { c ->
+                                        if (c) { if (!selected.contains(pkg)) selected.add(pkg) }
+                                        else selected.remove(pkg)
+                                    },
+                                    colors = CheckboxDefaults.colors(checkedColor = Cyan)
+                                )
+                                Spacer(Modifier.width(6.dp))
+                                Column(Modifier.weight(1f)) {
+                                    Text(label, color = Color(0xFFE8EEFC), fontSize = 14.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                    Text(pkg, color = Color(0xFF5C6F94), fontSize = 10.5.sp,
+                                        maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                        }
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { Prefs.setBypassApps(ctx, selected.toHashSet()); onDismiss() },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
+                ) { Text("完成(儲存)", fontWeight = FontWeight.Bold) }
+            }
+        }
+    }
+}
+
+@Composable
 fun PwnedScreen() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -647,7 +726,7 @@ fun SettingsScreen() {
         vpnOn = false
         Prefs.setWgConfig(ctx, wgConf)
         scope.launch {
-            val err = withContext(Dispatchers.IO) { WgManager.connect(ctx, wgConf) }
+            val err = withContext(Dispatchers.IO) { WgManager.connect(ctx, wgConf, Prefs.bypassApps(ctx)) }
             wgBusy = false
             if (err == null) {
                 remoteOn = true; Prefs.setRemoteVpn(ctx, true); wgMsg = "已連線 ✓"
@@ -928,6 +1007,37 @@ fun SettingsScreen() {
                     color = Color(0xFF5C6F94), fontSize = 11.5.sp
                 )
             }
+        }
+
+        Spacer(Modifier.height(12.dp))
+        var showBypass by remember { mutableStateOf(false) }
+        var bypassCount by remember { mutableStateOf(Prefs.bypassApps(ctx).size) }
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("🔀 分流 Bypasser", color = Cyan, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "選擇哪些 App「不走 VPN」(用原本的網路)。例如銀行 App 可略過,避免換國家被風控。" +
+                        "兩種 VPN(釣魚攔截 / 遠端 VPN)都會套用。",
+                    color = TxtDim, fontSize = 13.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Text("目前略過:$bypassCount 個 App", color = Color(0xFF8FA6CF), fontSize = 12.5.sp)
+                Spacer(Modifier.height(8.dp))
+                OutlinedButton(
+                    onClick = { showBypass = true },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                ) { Text("選擇要略過 VPN 的 App") }
+                Spacer(Modifier.height(8.dp))
+                Text("改動後下次連 VPN 生效;若 VPN 正開著,請關掉再開一次。",
+                    color = Color(0xFF5C6F94), fontSize = 11.5.sp)
+            }
+        }
+        if (showBypass) {
+            BypassDialog(onDismiss = {
+                showBypass = false
+                bypassCount = Prefs.bypassApps(ctx).size
+            })
         }
 
         Spacer(Modifier.height(12.dp))

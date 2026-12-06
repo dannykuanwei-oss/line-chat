@@ -62,6 +62,8 @@ class DnsGuardVpnService : VpnService() {
             .setMtu(MTU)
             .setBlocking(true)
         runCatching { b.addDisallowedApplication(packageName) } // 本 App 自己的流量(下載清單)不走隧道
+        // 分流:使用者指定「略過 VPN」的 App 不走隧道
+        for (p in Prefs.bypassApps(this)) runCatching { b.addDisallowedApplication(p) }
 
         vpn = try {
             b.establish()
