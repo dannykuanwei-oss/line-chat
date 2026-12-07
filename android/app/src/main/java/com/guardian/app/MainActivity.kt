@@ -2,6 +2,7 @@ package com.guardian.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.role.RoleManager
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
@@ -51,6 +52,9 @@ import com.guardian.app.scan.FileScanner
 import com.guardian.app.scan.RansomScanResult
 import com.guardian.app.scan.RiskLevel
 import com.guardian.app.scan.TestSamples
+import com.guardian.app.scam.ScamDetector
+import com.guardian.app.scam.ScamSms
+import com.guardian.app.scam.SmsScanner
 import com.guardian.app.security.IpCheck
 import com.guardian.app.security.PwnedCheck
 import com.guardian.app.ui.theme.*
@@ -102,11 +106,10 @@ class MainActivity : ComponentActivity() {
 fun AppRoot() {
     var tab by remember { mutableStateOf(0) }
     val tabs = listOf(
-        "掃描 App" to Icons.Default.Security,
+        "掃描" to Icons.Default.Security,
         "網址檢查" to Icons.Default.Link,
-        "全面掃描" to Icons.Default.Radar,
+        "詐騙防護" to Icons.Default.Warning,
         "清除" to Icons.Default.CleaningServices,
-        "密碼" to Icons.Default.Password,
         "設定" to Icons.Default.Settings
     )
 
@@ -145,9 +148,8 @@ fun AppRoot() {
             when (tab) {
                 0 -> ScanScreen()
                 1 -> UrlScreen()
-                2 -> RansomScreen()
+                2 -> ScamScreen()
                 3 -> RemoveScreen()
-                4 -> PwnedScreen()
                 else -> SettingsScreen()
             }
         }
@@ -156,6 +158,35 @@ fun AppRoot() {
 
 @Composable
 fun ScanScreen() {
+    var mode by remember { mutableStateOf(0) }
+    Column(Modifier.fillMaxSize()) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Button(
+                onClick = { mode = 0 }, modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (mode == 0) Cyan else Card,
+                    contentColor = if (mode == 0) Color(0xFF04131A) else TxtDim
+                )
+            ) { Text("App 掃描", fontWeight = FontWeight.Bold) }
+            Button(
+                onClick = { mode = 1 }, modifier = Modifier.weight(1f),
+                colors = ButtonDefaults.buttonColors(
+                    containerColor = if (mode == 1) Cyan else Card,
+                    contentColor = if (mode == 1) Color(0xFF04131A) else TxtDim
+                )
+            ) { Text("檔案掃描", fontWeight = FontWeight.Bold) }
+        }
+        Box(Modifier.weight(1f)) {
+            if (mode == 0) AppScanContent() else FileScanContent()
+        }
+    }
+}
+
+@Composable
+fun AppScanContent() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var scanning by remember { mutableStateOf(false) }
@@ -309,7 +340,7 @@ fun UrlScreen() {
 }
 
 @Composable
-fun RansomScreen() {
+fun FileScanContent() {
     val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
     var scanning by remember { mutableStateOf(false) }
@@ -560,6 +591,178 @@ fun RemoveScreen() {
         Surface(color = Card, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
             Text("⛔ 全程不要付贖金——付了多半拿不回,還會被標記再次下手。也別相信任何「一鍵解鎖/破解」工具。",
                 color = Red, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+        }
+    }
+}
+
+@Composable
+fun ScamScreen() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+
+    // --- 簡訊詐騙掃描 ---
+    var smsBusy by remember { mutableStateOf(false) }
+    var smsDone by remember { mutableStateOf(false) }
+    var smsResults by remember { mutableStateOf<List<ScamSms>>(emptyList()) }
+    var smsHasPerm by remember { mutableStateOf(SmsScanner.hasPermission(ctx)) }
+
+    fun doSmsScan() {
+        smsBusy = true; smsDone = false
+        scope.launch {
+            val r = withContext(Dispatchers.IO) { SmsScanner.scanInbox(ctx) }
+            smsResults = r; smsBusy = false; smsDone = true
+        }
+    }
+
+    val smsPermLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        smsHasPerm = granted
+        if (granted) doSmsScan()
+    }
+
+    // --- 通話掃描(來電過濾角色)---
+    var hasCallRole by remember {
+        mutableStateOf(
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ctx.getSystemService(RoleManager::class.java)
+                    ?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
+            } else false
+        )
+    }
+    val roleLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            hasCallRole = ctx.getSystemService(RoleManager::class.java)
+                ?.isRoleHeld(RoleManager.ROLE_CALL_SCREENING) == true
+        }
+    }
+    fun requestCallRole() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val rm = ctx.getSystemService(RoleManager::class.java) ?: return
+            if (rm.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)) {
+                roleLauncher.launch(rm.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
+            }
+        }
+    }
+
+    fun openSettings(action: String) {
+        try { ctx.startActivity(Intent(action)) }
+        catch (_: Exception) { try { ctx.startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {} }
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Warning, null, tint = Color(0xFFFFB454), modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("詐騙防護", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        }
+        Text(
+            "偵測手機上的詐騙訊息——包含 Gmail、LINE、簡訊與各種 App 的畫面文字。" +
+                "發現高風險詐騙內容會立刻跳通知提醒你。",
+            color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp)
+        )
+
+        // 1) 即時畫面偵測(無障礙)
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("① 即時詐騙偵測(全手機)", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "開啟後,守護者會在背景讀取你正在看的畫面文字(Gmail、LINE、簡訊、瀏覽器等)," +
+                        "一偵測到像詐騙的內容——假中獎、假客服、要你點連結或給驗證碼——就當下跳通知警告你。",
+                    color = TxtDim, fontSize = 13.sp
+                )
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "註:文字只在手機本機比對,不會上傳。需要你到「無障礙」手動開啟「守護者防毒」。",
+                    color = Color(0xFF5C6F94), fontSize = 11.5.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedButton(
+                    onClick = { openSettings(Settings.ACTION_ACCESSIBILITY_SETTINGS) },
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = Cyan)
+                ) { Text("開啟無障礙設定") }
+            }
+        }
+
+        // 2) 簡訊詐騙掃描
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("② 簡訊詐騙掃描", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(6.dp))
+                Text("掃描收件匣裡的簡訊,找出可疑的詐騙訊息。", color = TxtDim, fontSize = 13.sp)
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    enabled = !smsBusy,
+                    onClick = {
+                        if (SmsScanner.hasPermission(ctx)) { smsHasPerm = true; doSmsScan() }
+                        else smsPermLauncher.launch(Manifest.permission.READ_SMS)
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
+                ) { Text(if (smsBusy) "掃描中…" else "開始掃描簡訊", fontWeight = FontWeight.Bold) }
+
+                if (smsDone) {
+                    Spacer(Modifier.height(12.dp))
+                    if (smsResults.isEmpty()) {
+                        Text("✓ 沒有在簡訊中發現可疑詐騙內容。", color = Color(0xFF53D08A), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    } else {
+                        Text("找到 ${smsResults.size} 則可疑訊息:", color = Color(0xFFFFB454), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                        Spacer(Modifier.height(8.dp))
+                        smsResults.forEach { s ->
+                            val high = s.verdict.level == ScamDetector.Level.HIGH
+                            val bg = if (high) Color(0xFF3A2430) else Color(0xFF33301A)
+                            Surface(color = bg, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 8.dp)) {
+                                Column(Modifier.padding(12.dp)) {
+                                    Text(
+                                        (if (high) "⚠️ 高風險詐騙  " else "⚠️ 可疑  ") + s.address,
+                                        color = if (high) Red else Color(0xFFFFB454),
+                                        fontWeight = FontWeight.Bold, fontSize = 13.sp
+                                    )
+                                    Spacer(Modifier.height(4.dp))
+                                    Text(s.snippet, color = TxtDim, fontSize = 12.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                                    if (s.verdict.reasons.isNotEmpty()) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text("原因:" + s.verdict.reasons.joinToString("、"),
+                                            color = Color(0xFF9FB0CC), fontSize = 11.sp)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // 3) 通話掃描
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("③ 通話掃描(來電過濾)", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "把守護者設為「來電過濾」App 後,接到可疑號碼(隱藏號碼、不明國際來電等)會跳通知提醒你小心詐騙。",
+                    color = TxtDim, fontSize = 13.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                    Text("此功能需要 Android 10 以上。", color = Color(0xFF5C6F94), fontSize = 12.sp)
+                } else if (hasCallRole) {
+                    Text("✓ 已設為來電過濾 App,來電會自動掃描。", color = Color(0xFF53D08A), fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                } else {
+                    Button(
+                        onClick = { requestCallRole() },
+                        colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
+                    ) { Text("設為來電過濾 App", fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
+
+        Surface(color = Card, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Text(
+                "⛔ 任何人要你「給驗證碼、匯款、點陌生連結、下載遠端操控 App」幾乎都是詐騙。先掛電話、不要點,打 165 反詐騙專線求證。",
+                color = Red, fontSize = 12.sp, modifier = Modifier.padding(12.dp)
+            )
         }
     }
 }

@@ -115,6 +115,24 @@ object Notifier {
         )
     }
 
+    /** 螢幕上偵測到疑似詐騙內容(Gmail / LINE / 簡訊 / 任何 App)。 */
+    fun warnScam(context: Context, source: String, reason: String) {
+        notify(
+            context, CH_PHISH, ("scam" + source + reason).hashCode(),
+            "🚨 疑似詐騙!($source)",
+            "$reason。別急著匯款、點連結或給驗證碼;可先向 165 反詐騙專線求證。"
+        )
+    }
+
+    /** 可疑來電提醒。 */
+    fun warnCall(context: Context, number: String, reason: String) {
+        notify(
+            context, CH_PHISH, ("call" + number).hashCode(),
+            "📞 可疑來電:$number",
+            "$reason。接到要求匯款 / 給驗證碼 / 操作 ATM 的電話,先掛斷並撥 165 求證。"
+        )
+    }
+
     private fun notify(context: Context, channel: String, id: Int, title: String, text: String) {
         val n = NotificationCompat.Builder(context, channel)
             .setSmallIcon(R.drawable.ic_shield)

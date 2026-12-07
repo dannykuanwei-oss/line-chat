@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityService
 import android.view.accessibility.AccessibilityEvent
 import android.view.accessibility.AccessibilityNodeInfo
 import com.guardian.app.notify.Notifier
+import com.guardian.app.scam.ScamDetector
 import com.guardian.app.url.UrlChecker
 import com.guardian.app.url.UrlVerdict
 
@@ -28,19 +29,58 @@ class UrlWatchService : AccessibilityService() {
 
     private var lastChecked: String = ""
     private var lastTime: Long = 0L
+    private var lastScamSig: Int = 0
+    private var lastScamTime: Long = 0L
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         event ?: return
         val root = rootInActiveWindow ?: return
         val pkg = event.packageName?.toString() ?: return
-        if (!pkg.contains("chrome") && !pkg.contains("firefox") &&
-            !pkg.contains("browser") && !pkg.contains("emmx") && !pkg.contains("opera")) {
-            return
+
+        // 1) 瀏覽器 → 網址釣魚檢查
+        if (isBrowser(pkg)) {
+            val candidate = findUrlInBar(root) ?: findUrlLikeText(root)
+            candidate?.let { handleUrl(it) }
         }
 
-        val candidate = findUrlInBar(root) ?: findUrlLikeText(root)
-        candidate?.let { handleUrl(it) }
+        // 2) 任何 App(Gmail / LINE / 簡訊…)→ 螢幕文字詐騙偵測(略過本 App 自己)
+        if (pkg != packageName) {
+            scanScreenForScam(root, pkg)
+        }
     }
+
+    private fun isBrowser(pkg: String): Boolean =
+        pkg.contains("chrome") || pkg.contains("firefox") || pkg.contains("browser") ||
+            pkg.contains("emmx") || pkg.contains("opera")
+
+    /** 讀取目前畫面上的文字,判讀是否疑似詐騙;高風險就立即跳通知。 */
+    private fun scanScreenForScam(root: AccessibilityNodeInfo, pkg: String) {
+        val sb = StringBuilder()
+        collectText(root, sb, 0)
+        if (sb.length < 12) return
+        val text = sb.toString()
+        val sig = text.hashCode()
+        val now = System.currentTimeMillis()
+        if (sig == lastScamSig && now - lastScamTime < 8000) return
+
+        val v = ScamDetector.check(text)
+        if (v.level == ScamDetector.Level.HIGH) {
+            lastScamSig = sig
+            lastScamTime = now
+            Notifier.warnScam(this, appLabel(pkg), v.reasons.firstOrNull() ?: "疑似詐騙內容")
+        }
+    }
+
+    private fun collectText(node: AccessibilityNodeInfo?, sb: StringBuilder, depth: Int) {
+        if (node == null || depth > 40 || sb.length > 4000) return
+        node.text?.let { if (it.isNotBlank()) sb.append(it).append(' ') }
+        for (i in 0 until node.childCount) collectText(node.getChild(i), sb, depth + 1)
+    }
+
+    private fun appLabel(pkg: String): String = runCatching {
+        val pm = packageManager
+        pm.getApplicationLabel(pm.getApplicationInfo(pkg, 0)).toString()
+    }.getOrDefault(pkg)
 
     private fun handleUrl(url: String) {
         val now = System.currentTimeMillis()

@@ -11,6 +11,9 @@
     <!-- Android 13+ 跳通知需要 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
+    <!-- 詐騙防護:掃描簡訊內容找詐騙(只讀本機,不上傳) -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+
     <!-- 掃描整支手機的檔案:Android 10 以下用讀取權限,Android 11+ 用「所有檔案存取權」。
          注意:MANAGE_EXTERNAL_STORAGE 上架 Google Play 需向 Google 申報(防毒屬可核准用途);
          自己編譯側載測試不受限。讀不到其他 App 的私有沙盒資料(系統保護,非 root 無法) -->
@@ -92,6 +95,16 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="network security: block connections to known phishing and malicious domains via local DNS filtering" />
+        </service>
+
+        <!-- 通話掃描:來電篩選服務,依號碼特徵提醒可疑來電 -->
+        <service
+            android:name=".service.ScamCallScreeningService"
+            android:permission="android.permission.BIND_SCREENING_SERVICE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.telecom.CallScreeningService" />
+            </intent-filter>
         </service>
 
         <!-- 開機自動恢復即時防護 -->
