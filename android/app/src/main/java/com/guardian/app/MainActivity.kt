@@ -1288,6 +1288,75 @@ fun SettingsScreen() {
         }
 
         Spacer(Modifier.height(12.dp))
+        var pwd by remember { mutableStateOf("") }
+        var pwdBusy by remember { mutableStateOf(false) }
+        var pwdResult by remember { mutableStateOf<PwnedCheck.Result?>(null) }
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp)) {
+                Text("🔑 密碼外洩檢查", color = Cyan, fontWeight = FontWeight.Bold)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "查你的密碼有沒有出現在已知的資料外洩事件裡(資料來源:Have I Been Pwned,逾 8 億筆外洩密碼)。" +
+                        "只送出密碼雜湊的前 5 碼(k-匿名),完整密碼絕不離開手機,也不需登入、不需 Email。",
+                    color = TxtDim, fontSize = 13.sp
+                )
+                Spacer(Modifier.height(12.dp))
+                OutlinedTextField(
+                    value = pwd,
+                    onValueChange = { pwd = it; pwdResult = null },
+                    label = { Text("輸入要檢查的密碼") },
+                    singleLine = true,
+                    visualTransformation = PasswordVisualTransformation(),
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+                    modifier = Modifier.fillMaxWidth(),
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFFE8EEFC)),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Cyan, unfocusedBorderColor = Color(0xFF2A3A57), cursorColor = Cyan
+                    )
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    enabled = !pwdBusy && pwd.isNotEmpty(),
+                    onClick = {
+                        pwdBusy = true; pwdResult = null
+                        scope.launch {
+                            val r = withContext(Dispatchers.IO) { PwnedCheck.check(pwd) }
+                            pwdBusy = false; pwdResult = r
+                        }
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
+                ) { Text(if (pwdBusy) "檢查中…" else "檢查", fontWeight = FontWeight.Bold) }
+
+                pwdResult?.let { r ->
+                    Spacer(Modifier.height(12.dp))
+                    val (bg, title, body) = when {
+                        r.error != null -> Triple(Color(0xFF14202E), "無法檢查", r.error ?: "查詢失敗")
+                        r.leaked -> Triple(
+                            Color(0xFF3A2430), "⚠️ 這個密碼已外洩",
+                            "在已知外洩資料中出現 ${r.count} 次。強烈建議:凡是用過這組密碼的帳號都立刻改掉,並改用沒用過的新密碼。"
+                        )
+                        else -> Triple(
+                            Color(0xFF14331F), "✓ 沒有在已知外洩中發現",
+                            "這組密碼目前沒被收錄在外洩資料庫,但這不代表 100% 安全。仍建議每個網站用不同密碼。"
+                        )
+                    }
+                    Surface(color = bg, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(title, color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                            Spacer(Modifier.height(6.dp))
+                            Text(body, color = TxtDim, fontSize = 13.sp)
+                        }
+                    }
+                }
+                Spacer(Modifier.height(8.dp))
+                Text(
+                    "註:查的是「這組密碼」有沒有流出,不是查你某個帳號被盜。查到外洩=這組密碼已被公開,請立刻換掉。",
+                    color = Color(0xFF5C6F94), fontSize = 11.5.sp
+                )
+            }
+        }
+
+        Spacer(Modifier.height(12.dp))
         Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp)) {
                 Text("🔔 通知權限", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold)
