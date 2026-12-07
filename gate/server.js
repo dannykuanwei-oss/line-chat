@@ -29,8 +29,27 @@ function sign(value) {
   return crypto.createHmac('sha256', SESSION_SECRET).update(value).digest('base64url');
 }
 
+// ---------- 開門密碼 ----------
+// 一開始用 GATE_PASSWORD；在網頁上改過之後，新密碼（只存雜湊）會存進家裡的 ESP32，
+// 所以雲端伺服器重開也不會忘記。
+function hashPassword(pw, salt = crypto.randomBytes(16).toString('hex')) {
+  return `${salt}:${crypto.scryptSync(pw, salt, 32).toString('hex')}`;
+}
+function verifyPassword(pw, stored) {
+  if (!stored || typeof pw !== 'string' || !pw) return false;
+  const [salt] = stored.split(':');
+  return safeEqual(hashPassword(pw, salt), stored);
+}
+const isHash = (h) => typeof h === 'string' && /^[0-9a-f]{32}:[0-9a-f]{64}$/.test(h);
+
+let passwordHash = GATE_PASSWORD ? hashPassword(GATE_PASSWORD) : '';
 // 換密碼後舊的登入全部失效：簽章裡含密碼的雜湊
-const pwTag = crypto.createHash('sha256').update('pw:' + GATE_PASSWORD).digest('base64url').slice(0, 10);
+let pwTag = '';
+function setPasswordHash(h) {
+  passwordHash = h;
+  pwTag = crypto.createHash('sha256').update('pw:' + h).digest('base64url').slice(0, 10);
+}
+setPasswordHash(passwordHash);
 
 function makeSession() {
   const exp = Date.now() + SESSION_DAYS * 86400e3;
@@ -136,7 +155,7 @@ const server = http.createServer(async (req, res) => {
       const locked = isLocked(ip);
       if (locked) return send(res, 429, { error: `錯太多次，請 ${locked} 分鐘後再試` });
       const { password } = await readJson(req);
-      if (!GATE_PASSWORD || typeof password !== 'string' || !safeEqual(password, GATE_PASSWORD)) {
+      if (!verifyPassword(password, passwordHash)) {
         recordFail(ip);
         log({ action: 'login_fail', ip });
         return send(res, 401, { error: '密碼錯誤' });
@@ -153,6 +172,31 @@ const server = http.createServer(async (req, res) => {
     }
 
     if (!checkSession(req)) return send(res, 401, { error: '請先登入' });
+
+    if (req.method === 'POST' && url.pathname === '/api/password') {
+      const ip = clientIp(req);
+      const locked = isLocked(ip);
+      if (locked) return send(res, 429, { error: `錯太多次，請 ${locked} 分鐘後再試` });
+      const { oldPassword, newPassword } = await readJson(req);
+      if (!verifyPassword(oldPassword, passwordHash)) {
+        recordFail(ip);
+        return send(res, 401, { error: '目前的密碼不對' });
+      }
+      if (typeof newPassword !== 'string' || newPassword.length < 6 || newPassword.length > 100) {
+        return send(res, 400, { error: '新密碼至少要 6 個字' });
+      }
+      const h = hashPassword(newPassword);
+      setPasswordHash(h);
+      const saved = device && device.readyState === 1;
+      if (saved) device.send(JSON.stringify({ type: 'setpw', hash: h }));
+      log({ action: 'password_changed', ip, savedOnDevice: saved });
+      return send(res, 200, {
+        ok: true,
+        warning: saved ? '' : '家裡控制器離線，新密碼還沒存到家裡，網站重開後會變回舊密碼。等控制器上線後再改一次。',
+      }, {
+        'Set-Cookie': `gate=${encodeURIComponent(makeSession())}; HttpOnly; SameSite=Strict; Path=/; Max-Age=${SESSION_DAYS * 86400}${secureCookie}`,
+      });
+    }
 
     if (req.method === 'GET' && url.pathname === '/api/status') {
       return send(res, 200, {
@@ -201,6 +245,10 @@ wss.on('connection', (ws, req) => {
   ws.on('message', (raw) => {
     deviceSeen = Date.now();
     let msg; try { msg = JSON.parse(raw); } catch { return; }
+    if (msg.type === 'hello' && isHash(msg.pw) && msg.pw !== passwordHash) {
+      setPasswordHash(msg.pw); // 用家裡存的密碼（之前在網頁上改過的）
+      log({ action: 'password_loaded_from_device' });
+    }
     if (msg.type === 'ack' && pending.has(msg.id)) {
       const p = pending.get(msg.id);
       clearTimeout(p.timer);

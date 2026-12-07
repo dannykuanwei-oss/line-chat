@@ -67,6 +67,22 @@ const post = (p, body, cookie = '') => fetch(base + p, {
   // 偽造 cookie
   assert.equal((await post('/api/press', { cmd: 'open' }, 'gate=9999999999999.x.y')).status, 401);
 
+  // 改密碼：舊密碼錯
+  await new Promise((res) => setTimeout(res, 50));
+  assert.equal((await post('/api/password', { oldPassword: 'xx', newPassword: 'new-pass-456' }, cookie)).status, 401);
+  // 改密碼：成功，並且送到 ESP32 存起來
+  const setpw = new Promise((res) => dev.once('message', (raw) => res(JSON.parse(raw))));
+  r = await post('/api/password', { oldPassword: 'test-password-123', newPassword: 'new-pass-456' }, cookie);
+  assert.equal(r.status, 200);
+  const newCookie = r.headers.get('set-cookie').split(';')[0];
+  const m = await setpw;
+  assert.equal(m.type, 'setpw');
+  // 舊的登入失效、舊密碼不能用、新密碼可以
+  assert.equal((await fetch(base + '/api/status', { headers: { Cookie: cookie } })).status, 401);
+  assert.equal((await fetch(base + '/api/status', { headers: { Cookie: newCookie } })).status, 200);
+  assert.equal((await post('/api/login', { password: 'test-password-123' })).status, 401);
+  assert.equal((await post('/api/login', { password: 'new-pass-456' })).status, 200);
+
   // 連錯 5 次會被鎖
   for (let i = 0; i < 5; i++) await post('/api/login', { password: 'wrong' });
   assert.equal((await post('/api/login', { password: 'test-password-123' })).status, 429);

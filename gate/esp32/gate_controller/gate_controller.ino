@@ -13,6 +13,7 @@
 #include <WiFi.h>
 #include <WebSocketsClient.h>
 #include <ArduinoJson.h>
+#include <Preferences.h>
 
 // ======== 請改成你自己的設定 ========
 const char* WIFI_SSID     = "你家的WiFi名稱";
@@ -33,6 +34,7 @@ const int PRESS_MS = 500;   // 模擬按住按鈕多久（毫秒）
 // ====================================
 
 WebSocketsClient ws;
+Preferences prefs;   // 存在板子裡的開門密碼（雜湊），在網頁上改密碼時更新
 const int LED = 2;  // 板子上的藍色 LED：亮 = 已連上網站
 
 void relayWrite(int pin, bool on) {
@@ -48,7 +50,14 @@ void press(int pin) {
 void onMessage(uint8_t* payload, size_t length) {
   JsonDocument doc;
   if (deserializeJson(doc, payload, length)) return;
-  if (strcmp(doc["type"] | "", "press") != 0) return;
+  const char* type = doc["type"] | "";
+
+  if (strcmp(type, "setpw") == 0) {          // 網頁上改了密碼 → 存進板子
+    prefs.putString("pw", doc["hash"] | "");
+    Serial.println("已儲存新密碼");
+    return;
+  }
+  if (strcmp(type, "press") != 0) return;
 
   const char* cmd = doc["cmd"] | "";
   int pin = -1;
@@ -70,7 +79,18 @@ void onMessage(uint8_t* payload, size_t length) {
 
 void onEvent(WStype_t type, uint8_t* payload, size_t length) {
   switch (type) {
-    case WStype_CONNECTED:    Serial.println("已連上網站"); digitalWrite(LED, HIGH); break;
+    case WStype_CONNECTED: {
+      Serial.println("已連上網站");
+      digitalWrite(LED, HIGH);
+      // 告訴網站之前改過的密碼（網站重開後才記得）
+      JsonDocument hello;
+      hello["type"] = "hello";
+      hello["pw"] = prefs.getString("pw", "");
+      String out;
+      serializeJson(hello, out);
+      ws.sendTXT(out);
+      break;
+    }
     case WStype_DISCONNECTED: Serial.println("跟網站斷線，稍後重連"); digitalWrite(LED, LOW); break;
     case WStype_TEXT:         onMessage(payload, length); break;
     default: break;
@@ -85,6 +105,7 @@ void setup() {
     relayWrite(pin, false);
   }
   pinMode(LED, OUTPUT);
+  prefs.begin("gate", false);
   Serial.begin(115200);
 
   WiFi.mode(WIFI_STA);

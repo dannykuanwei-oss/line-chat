@@ -56,6 +56,10 @@
   ul { list-style: none; margin: 0; padding: 0; font-size: 14px; color: #d1d5db; }
   li { padding: 8px 0; border-bottom: 1px solid #1f2937; display: flex; justify-content: space-between; gap: 8px; }
   li .ip { color: #6b7280; font-size: 12px; }
+  .pwbox { margin-top: 28px; background: #1f2937; border-radius: 14px; padding: 4px 16px; }
+  .pwbox summary { cursor: pointer; padding: 12px 0; font-size: 16px; }
+  .pwbox form { padding-bottom: 8px; }
+  .pwbox input { background: #111827; }
   .logout { display: block; margin: 28px auto 0; background: none; color: #6b7280; font-size: 14px; text-decoration: underline; }
 </style>
 </head>
@@ -75,12 +79,24 @@
   <section id="panel" class="hidden">
     <div class="status"><span class="dot" id="dot"></span><span id="statusText">檢查中…</span></div>
     <div class="pad">
-      <button class="btn open big" data-cmd="open">開門</button>
+      <button class="btn open" data-cmd="open"><span class="ico">⬆️</span>開門</button>
+      <button class="btn stop" data-cmd="stop"><span class="ico">⏸️</span>停止</button>
+      <button class="btn close" data-cmd="close"><span class="ico">⬇️</span>關門</button>
     </div>
     <div class="msg" id="msg"></div>
 
     <h2>最近操作</h2>
     <ul id="history"><li>還沒有紀錄</li></ul>
+    <details class="pwbox">
+      <summary>🔑 改密碼</summary>
+      <form id="pwForm">
+        <input type="password" id="oldPw" placeholder="目前的密碼" autocomplete="current-password" required>
+        <input type="password" id="newPw" placeholder="新密碼（至少 6 個字）" autocomplete="new-password" minlength="6" required>
+        <input type="password" id="newPw2" placeholder="再輸入一次新密碼" autocomplete="new-password" minlength="6" required>
+        <button class="primary" id="pwBtn">儲存新密碼</button>
+        <div class="msg" id="pwMsg"></div>
+      </form>
+    </details>
     <button class="logout" id="logout">登出</button>
   </section>
 </main>
@@ -102,7 +118,7 @@ async function api(path, body) {
 function show(view) {
   $('login').classList.toggle('hidden', view !== 'login');
   $('panel').classList.toggle('hidden', view !== 'panel');
-  $('sub').textContent = view === 'login' ? '請輸入開門密碼' : '按一下就開門';
+  $('sub').textContent = view === 'login' ? '請輸入開門密碼' : '按下按鈕控制大門';
   clearInterval(timer);
   if (view === 'panel') { refresh(); timer = setInterval(refresh, 5000); }
   else setTimeout(() => $('pw').focus(), 50);
@@ -150,6 +166,20 @@ document.querySelectorAll('.btn').forEach((btn) => {
     if (navigator.vibrate) navigator.vibrate(r.ok ? 60 : [80, 60, 80]);
     refresh();
   });
+});
+
+$('pwForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const m = $('pwMsg');
+  if ($('newPw').value !== $('newPw2').value) { m.className = 'msg err'; m.textContent = '兩次輸入的新密碼不一樣'; return; }
+  $('pwBtn').disabled = true;
+  const r = await api('/api/password', { oldPassword: $('oldPw').value, newPassword: $('newPw').value }).catch(() => ({ error: '網路錯誤' }));
+  $('pwBtn').disabled = false;
+  if (r.ok) {
+    $('pwForm').reset();
+    m.className = 'msg ' + (r.warning ? 'err' : 'ok');
+    m.textContent = r.warning ? '⚠️ ' + r.warning : '✅ 密碼已更新，其他手機要用新密碼重新登入';
+  } else { m.className = 'msg err'; m.textContent = r.error || '失敗'; }
 });
 
 $('logout').addEventListener('click', async () => { await api('/api/logout', {}); show('login'); });
