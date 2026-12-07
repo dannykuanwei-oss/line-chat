@@ -45,6 +45,8 @@
   .btn.stop { background: #f59e0b; }
   .btn.close { background: #3b82f6; }
   .btn .ico { font-size: 30px; }
+  .btn.big { width: 220px; height: 220px; margin: 12px auto; border-radius: 50%; font-size: 40px;
+    box-shadow: 0 0 0 10px rgba(16,185,129,.15), 0 12px 30px rgba(0,0,0,.4); }
 
   .msg { min-height: 24px; text-align: center; margin: 16px 0; font-size: 15px; }
   .msg.ok { color: #34d399; }
@@ -73,9 +75,7 @@
   <section id="panel" class="hidden">
     <div class="status"><span class="dot" id="dot"></span><span id="statusText">檢查中…</span></div>
     <div class="pad">
-      <button class="btn open" data-cmd="open"><span class="ico">⬆️</span>開門</button>
-      <button class="btn stop" data-cmd="stop"><span class="ico">⏸️</span>停止</button>
-      <button class="btn close" data-cmd="close"><span class="ico">⬇️</span>關門</button>
+      <button class="btn open big" data-cmd="open">開門</button>
     </div>
     <div class="msg" id="msg"></div>
 
@@ -102,7 +102,7 @@ async function api(path, body) {
 function show(view) {
   $('login').classList.toggle('hidden', view !== 'login');
   $('panel').classList.toggle('hidden', view !== 'panel');
-  $('sub').textContent = view === 'login' ? '請輸入開門密碼' : '按下按鈕控制大門';
+  $('sub').textContent = view === 'login' ? '請輸入開門密碼' : '按一下就開門';
   clearInterval(timer);
   if (view === 'panel') { refresh(); timer = setInterval(refresh, 5000); }
   else setTimeout(() => $('pw').focus(), 50);
