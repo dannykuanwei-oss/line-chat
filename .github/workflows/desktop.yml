@@ -64,3 +64,27 @@ jobs:
           gh release upload guardian-latest "${{ matrix.artifact }}" --clobber
           gh release edit guardian-latest --draft=false --prerelease \
             --title "Antivirus Vaccine 下載(手機 + 電腦)" --notes "$NOTES"
+
+  # 若 GitHub 的 macOS 機器配不到(近來常被取消),用 Linux 機器把先前已成功打包的
+  # Mac 版補到同一個下載頁,確保「一個連結」裡始終有 Mac 版可下載。
+  ensure-mac:
+    needs: build
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - name: Ensure a Mac installer exists on the single Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          have=$(gh release view guardian-latest --repo "$GITHUB_REPOSITORY" --json assets -q '.assets[].name' 2>/dev/null | grep -c 'Guardian-PC-Mac.dmg' || true)
+          if [ "$have" != "0" ]; then
+            echo "guardian-latest 已有 Mac 版,不需補。"
+            exit 0
+          fi
+          echo "guardian-latest 缺 Mac 版,嘗試從舊 Release 複製…"
+          if gh release download guardian-pc-latest --repo "$GITHUB_REPOSITORY" -p 'Guardian-PC-Mac.dmg' -D /tmp/macfb 2>/dev/null; then
+            gh release upload guardian-latest /tmp/macfb/Guardian-PC-Mac.dmg --repo "$GITHUB_REPOSITORY" --clobber
+            echo "已把備用 Mac 版補到 guardian-latest。"
+          else
+            echo "沒有可用的備用 Mac 版,略過。"
+          fi
