@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">Vaccine</string>
-    <string name="accessibility_label">Vaccine:釣魚網址即時防護</string>
+    <string name="app_name">Antivirus Vaccine</string>
+    <string name="accessibility_label">Antivirus Vaccine:釣魚網址即時防護</string>
     <string name="accessibility_desc">開啟後,當你在瀏覽器開啟疑似釣魚的網站時,會立即跳通知警告你。本服務只讀取網址做比對,不蒐集也不上傳任何內容。</string>
 </resources>
