@@ -11,9 +11,6 @@
     <!-- Android 13+ 跳通知需要 -->
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
-    <!-- 詐騙防護:掃描簡訊內容找詐騙(只讀本機,不上傳) -->
-    <uses-permission android:name="android.permission.READ_SMS" />
-
     <!-- 掃描整支手機的檔案:Android 10 以下用讀取權限,Android 11+ 用「所有檔案存取權」。
          注意:MANAGE_EXTERNAL_STORAGE 上架 Google Play 需向 Google 申報(防毒屬可核准用途);
          自己編譯側載測試不受限。讀不到其他 App 的私有沙盒資料(系統保護,非 root 無法) -->
@@ -51,20 +48,19 @@
             </intent-filter>
         </activity>
 
-        <!-- 無障礙服務:監看瀏覽器網址列,比對釣魚特徵後跳通知。
-             使用者必須在「設定 → 無障礙」手動開啟,才會生效。 -->
-        <service
-            android:name=".service.UrlWatchService"
-            android:exported="false"
-            android:label="@string/accessibility_label"
-            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+        <!-- 分享給 App 檢查:在簡訊 / LINE / Gmail 等把可疑訊息「分享」到本 App,
+             立刻用本機詐騙判讀給出風險提醒(合規做法,不需讀取權限)。 -->
+        <activity
+            android:name=".ShareCheckActivity"
+            android:exported="true"
+            android:label="@string/share_check_label"
+            android:theme="@style/Theme.Guardian">
             <intent-filter>
-                <action android:name="android.accessibilityservice.AccessibilityService" />
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
-            <meta-data
-                android:name="android.accessibilityservice"
-                android:resource="@xml/url_watch_config" />
-        </service>
+        </activity>
 
         <!-- 透明中繼頁:被即時防護叫起後立刻彈出系統移除視窗 -->
         <activity

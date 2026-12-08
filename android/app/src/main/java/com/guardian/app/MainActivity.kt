@@ -659,11 +659,59 @@ fun ScamScreen() {
             Text("詐騙防護", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
         }
         Text(
-            "偵測手機上的詐騙訊息——包含 Gmail、LINE、簡訊與各種 App 的畫面文字。" +
-                "發現高風險詐騙內容會立刻跳通知提醒你。",
+            "把可疑的簡訊、LINE、Gmail 訊息貼上或分享給 Antivirus Vaccine,立刻判斷是不是詐騙。" +
+                "判讀全在手機本機完成,不會上傳。",
             color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp)
         )
 
+        // 0) 貼上 / 分享訊息檢查(兩個版本都有)
+        var pasteText by remember { mutableStateOf("") }
+        var pasteVerdict by remember { mutableStateOf<ScamDetector.Verdict?>(null) }
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("貼上 / 分享訊息檢查", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    "在簡訊 / LINE / Gmail 把可疑訊息「分享」給本 App,或直接貼到下面,按檢查。",
+                    color = TxtDim, fontSize = 13.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = pasteText,
+                    onValueChange = { pasteText = it; pasteVerdict = null },
+                    label = { Text("貼上要檢查的訊息") },
+                    modifier = Modifier.fillMaxWidth().heightIn(min = 90.dp),
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFFE8EEFC)),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Cyan, unfocusedBorderColor = Color(0xFF2A3A57), cursorColor = Cyan
+                    )
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    enabled = pasteText.isNotBlank(),
+                    onClick = { pasteVerdict = ScamDetector.check(pasteText) },
+                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
+                ) { Text("檢查", fontWeight = FontWeight.Bold) }
+                pasteVerdict?.let { v ->
+                    Spacer(Modifier.height(12.dp))
+                    val (bg, title, tint) = when (v.level) {
+                        ScamDetector.Level.HIGH -> Triple(Color(0xFF3A2430), "⛔ 高風險詐騙", Red)
+                        ScamDetector.Level.SUSPICIOUS -> Triple(Color(0xFF33301A), "⚠️ 可疑", Color(0xFFFFB454))
+                        ScamDetector.Level.CLEAN -> Triple(Color(0xFF14331F), "✓ 沒有明顯詐騙特徵", Color(0xFF6FE3A6))
+                    }
+                    Surface(color = bg, shape = RoundedCornerShape(10.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(12.dp)) {
+                            Text(title, color = tint, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                            Spacer(Modifier.height(4.dp))
+                            v.reasons.forEach { Text("• $it", color = TxtDim, fontSize = 12.5.sp) }
+                        }
+                    }
+                }
+            }
+        }
+
+        // ①② 全自動偵測:只有 full 版(GitHub)才有;Google Play 合規版不含
+        if (BuildConfig.AUTO_SCAN) {
         // 1) 即時畫面偵測(無障礙)
         Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
             Column(Modifier.padding(16.dp)) {
@@ -734,6 +782,7 @@ fun ScamScreen() {
                 }
             }
         }
+        } // end if (BuildConfig.AUTO_SCAN)
 
         // 3) 通話掃描
         Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 12.dp)) {
@@ -1019,6 +1068,7 @@ fun SettingsScreen() {
                     color = Color(0xFF5C6F94), fontSize = 11.5.sp)
             }
         }
+        if (BuildConfig.AUTO_SCAN) {
         Spacer(Modifier.height(12.dp))
 
         Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()) {
@@ -1037,6 +1087,7 @@ fun SettingsScreen() {
                 ) { Text("前往開啟無障礙防護", fontWeight = FontWeight.Bold) }
             }
         }
+        } // end if (BuildConfig.AUTO_SCAN)
 
         Spacer(Modifier.height(12.dp))
         var updating by remember { mutableStateOf(false) }

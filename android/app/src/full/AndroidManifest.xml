@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  full 版專屬(全自動,給 GitHub 側載,不上 Google Play):
+  加回「自動讀簡訊」與「無障礙自動讀畫面」兩個 Google Play 會擋的功能。
+  play 版(合規、上架用)沒有這個檔,因此不含這些宣告。
+-->
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- 詐騙防護:自動掃描簡訊內容找詐騙(只讀本機,不上傳) -->
+    <uses-permission android:name="android.permission.READ_SMS" />
+
+    <application>
+        <!-- 無障礙服務:自動監看瀏覽器網址列與畫面文字,比對釣魚/詐騙特徵後跳通知。 -->
+        <service
+            android:name=".service.UrlWatchService"
+            android:exported="false"
+            android:label="@string/accessibility_label"
+            android:permission="android.permission.BIND_ACCESSIBILITY_SERVICE">
+            <intent-filter>
+                <action android:name="android.accessibilityservice.AccessibilityService" />
+            </intent-filter>
+            <meta-data
+                android:name="android.accessibilityservice"
+                android:resource="@xml/url_watch_config" />
+        </service>
+    </application>
+</manifest>

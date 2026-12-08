@@ -22,6 +22,21 @@ android {
         }
     }
 
+    // 兩個版本共用同一套程式:
+    //  full  = 全自動(含自動讀簡訊 / 無障礙讀畫面)→ 放 GitHub 側載
+    //  play  = 合規版(拿掉上述自動功能,改「分享/貼上給 App 檢查」)→ 上 Google Play
+    flavorDimensions += "edition"
+    productFlavors {
+        create("full") {
+            dimension = "edition"
+            buildConfigField("boolean", "AUTO_SCAN", "true")
+        }
+        create("play") {
+            dimension = "edition"
+            buildConfigField("boolean", "AUTO_SCAN", "false")
+        }
+    }
+
     compileOptions {
         isCoreLibraryDesugaringEnabled = true   // 讓 java.time 等 API 在 Android 7/7.1 也能用(WireGuard 需要)
         sourceCompatibility = JavaVersion.VERSION_17
@@ -32,6 +47,7 @@ android {
     }
     buildFeatures {
         compose = true
+        buildConfig = true
     }
 }
 
