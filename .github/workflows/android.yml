@@ -48,9 +48,9 @@ jobs:
           # 建立一次穩定的 Release(若不存在),之後只覆蓋同名檔,連結永遠不變
           gh release view guardian-latest >/dev/null 2>&1 || \
             gh release create guardian-latest \
-              --title "守護者防毒 · 下載(手機 + 電腦)" \
+              --title "Vaccine · 防毒疫苗 下載(手機 + 電腦)" \
               --notes "$NOTES" --prerelease --target "$GITHUB_SHA"
           gh release upload guardian-latest \
             android/app/build/outputs/apk/debug/app-debug.apk --clobber
           gh release edit guardian-latest --draft=false --prerelease \
-            --title "守護者防毒 · 下載(手機 + 電腦)" --notes "$NOTES"
+            --title "Vaccine · 防毒疫苗 下載(手機 + 電腦)" --notes "$NOTES"

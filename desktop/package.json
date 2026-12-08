@@ -16,7 +16,7 @@
   },
   "build": {
     "appId": "com.guardian.pc",
-    "productName": "Guardian",
+    "productName": "Vaccine",
     "directories": {
       "output": "dist"
     },

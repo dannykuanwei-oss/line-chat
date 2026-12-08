@@ -59,8 +59,8 @@ jobs:
           電腦版第一次開啟會跳安全警告(未簽章):Windows 點「其他資訊 → 仍要執行」;Mac 對 App 按右鍵 → 打開。自動編譯測試版。"
           gh release view guardian-latest >/dev/null 2>&1 || \
             gh release create guardian-latest \
-              --title "守護者防毒 · 下載(手機 + 電腦)" \
+              --title "Vaccine · 防毒疫苗 下載(手機 + 電腦)" \
               --notes "$NOTES" --prerelease --target "$GITHUB_SHA"
           gh release upload guardian-latest "${{ matrix.artifact }}" --clobber
           gh release edit guardian-latest --draft=false --prerelease \
-            --title "守護者防毒 · 下載(手機 + 電腦)" --notes "$NOTES"
+            --title "Vaccine · 防毒疫苗 下載(手機 + 電腦)" --notes "$NOTES"
