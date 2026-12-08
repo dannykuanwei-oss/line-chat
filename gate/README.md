@@ -1,6 +1,6 @@
 # 🏠 家裡大門遙控網站
 
-用手機網頁遠端控制家裡的電動門（鐵捲門、電動柵欄、電動滑門）。只要手機有網路，台北、高雄、國外都能開。
+用手機網頁或 **LINE** 遠端控制家裡的電動門（鐵捲門、電動柵欄、電動滑門）。只要手機有網路，台北、高雄、國外都能開。
 
 ```
 手機網頁 ──4G/5G 或 Wi-Fi──▶ 雲端網站（Render） ◀──家裡 Wi-Fi── ESP32 ──電線──▶ 繼電器 ──▶ 遙控器按鈕
@@ -131,6 +131,55 @@ ESP32 會主動連到網站，所以家裡路由器**不用**設定任何東西�
 | 按了有「喀」聲但門沒反應 | 把 `PRESS_MS` 改成 `1000`（按久一點），或檢查 COM/NO 是不是接到按鈕的正確兩腳 |
 | 一直顯示離線 | 看序列埠訊息：Wi-Fi 密碼、`SERVER_HOST`、`DEVICE_TOKEN` 有沒有打錯 |
 | 遙控器只有一顆按鈕（按一下開、再按停、再按關） | 只接繼電器 1，網頁上按「開門」就等於按一下遙控器 |
+
+---
+
+## 六、用 LINE 開門（選用）
+
+設定好之後，在 LINE 跟「家裡大門」官方帳號的聊天室下面，就會有 **開門／停止／關門** 按鈕。
+
+### 1. 建立 LINE 機器人（免費，約 5 分鐘）
+1. 用電腦打開 https://developers.line.biz/console/ ，用你的 LINE 帳號登入
+2. 建立一個 **Provider**（名字隨便取，例如「我家」）
+3. 建立 **Messaging API** channel，照畫面指示做，過程中會一起建立一個 LINE 官方帳號，名字取「家裡大門」
+4. 在 channel 的 **Basic settings** 頁面，複製 **Channel secret**
+5. 在 **Messaging API** 頁面最下面，按 **Issue** 產生 **Channel access token**，複製起來
+
+### 2. 填進 Render
+到 Render 的 `home-gate` → **Environment** → **Add Environment Variable**，加兩個：
+
+| Key | Value |
+|---|---|
+| `LINE_CHANNEL_SECRET` | 剛剛的 Channel secret |
+| `LINE_CHANNEL_ACCESS_TOKEN` | 剛剛的 Channel access token |
+
+按 **Save**，網站會自動重開。
+
+### 3. 把 LINE 接到網站
+1. 回到 LINE Developers 的 **Messaging API** 頁面
+2. **Webhook URL** 填 `https://home-gate-xxxx.onrender.com/line`（換成你的網址，最後加 `/line`）
+3. 按 **Verify**，看到 Success 就對了
+4. 打開 **Use webhook**
+5. 在同一頁把 **Auto-reply messages（自動回應訊息）** 關掉，不然它會一直回罐頭訊息
+
+### 4. 加好友、綁定
+1. 用手機掃 Messaging API 頁面上的 **QR code**，加「家裡大門」為好友
+2. 傳：`綁定 你的開門密碼`（例如 `綁定 abc123`）
+3. 看到「✅ 綁定成功」，就可以按下面的按鈕開門了
+4. 建議把剛剛那則含密碼的訊息收回
+5. 你爸、家人也照 1～3 做一次
+
+### LINE 指令
+| 傳什麼 | 做什麼 |
+|---|---|
+| `開門`／`停止`／`關門`（或按下面的按鈕） | 控制大門 |
+| `狀態` | 看家裡控制器有沒有在線上 |
+| `綁定 密碼` | 讓這個 LINE 帳號可以開門 |
+| `解除綁定` | 這個 LINE 帳號不能再開門 |
+
+- 沒綁定的人就算加了好友，也按不動
+- 綁定名單存在家裡的 ESP32，網站重開也不會忘記
+- 網頁上「最近操作」會顯示 `LINE`，代表是從 LINE 按的
 
 ---
 

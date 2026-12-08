@@ -57,6 +57,11 @@ void onMessage(uint8_t* payload, size_t length) {
     Serial.println("已儲存新密碼");
     return;
   }
+  if (strcmp(type, "setline") == 0) {        // LINE 綁定名單改了 → 存進板子
+    prefs.putString("line", doc["users"] | "");
+    Serial.println("已儲存 LINE 名單");
+    return;
+  }
   if (strcmp(type, "press") != 0) return;
 
   const char* cmd = doc["cmd"] | "";
@@ -86,6 +91,7 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
       JsonDocument hello;
       hello["type"] = "hello";
       hello["pw"] = prefs.getString("pw", "");
+      hello["line"] = prefs.getString("line", "");
       String out;
       serializeJson(hello, out);
       ws.sendTXT(out);

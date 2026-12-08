@@ -2,6 +2,19 @@
 process.env.PORT = '3999';
 process.env.GATE_PASSWORD = 'test-password-123';
 process.env.DEVICE_TOKEN = 'test-device-token';
+process.env.LINE_CHANNEL_SECRET = 'line-secret';
+process.env.LINE_CHANNEL_ACCESS_TOKEN = 'line-token';
+process.env.LINE_API_BASE = 'http://localhost:3997';
+
+// 假的 LINE 伺服器：記下機器人回了什麼
+const http = require('http');
+const replies = [];
+let onReply = () => {};
+http.createServer((req, res) => {
+  let b = ''; req.on('data', (c) => (b += c)); req.on('end', () => {
+    replies.push({ auth: req.headers.authorization, ...JSON.parse(b) }); res.end('{}'); onReply();
+  });
+}).listen(3997).unref();
 
 const assert = require('assert');
 const WebSocket = require('ws');
@@ -48,6 +61,7 @@ const post = (p, body, cookie = '') => fetch(base + p, {
   await new Promise((res) => dev.on('open', res));
   dev.on('message', (raw) => {
     const m = JSON.parse(raw);
+    if (m.type !== 'press') return;
     got.push(m.cmd);
     dev.send(JSON.stringify({ type: 'ack', id: m.id }));
   });
@@ -82,6 +96,43 @@ const post = (p, body, cookie = '') => fetch(base + p, {
   assert.equal((await fetch(base + '/api/status', { headers: { Cookie: newCookie } })).status, 200);
   assert.equal((await post('/api/login', { password: 'test-password-123' })).status, 401);
   assert.equal((await post('/api/login', { password: 'new-pass-456' })).status, 200);
+
+  // ---------- LINE ----------
+  const crypto = require('crypto');
+  const U = 'U' + 'a'.repeat(32);
+  async function line(events, sig) {
+    const body = JSON.stringify({ events });
+    return fetch(base + '/line', { method: 'POST', body, headers: {
+      'x-line-signature': sig || crypto.createHmac('sha256', 'line-secret').update(body).digest('base64') } });
+  }
+  async function say(text) {
+    const got = new Promise((res) => (onReply = res));
+    const r = await line([{ type: 'message', replyToken: 'tok' + Math.random(), source: { userId: U }, message: { type: 'text', text } }]);
+    assert.equal(r.status, 200);
+    await got;
+    return replies[replies.length - 1].messages[0].text;
+  }
+  // 假簽章會被擋
+  assert.equal((await line([], 'fake')).status, 401);
+  // 沒綁定不能開
+  got.length = 0;
+  assert.match(await say('開門'), /綁定/);
+  assert.deepEqual(got, []);
+  assert.match(await say('綁定 wrong'), /密碼錯誤/);
+  const lineSave = new Promise((res) => dev.once('message', (raw) => res(JSON.parse(raw))));
+  assert.match(await say('綁定 new-pass-456'), /綁定成功/);
+  const ls = await lineSave;
+  assert.equal(ls.type, 'setline'); assert.equal(ls.users, U);
+  assert.equal(replies[replies.length - 1].auth, 'Bearer line-token');
+  await new Promise((res) => setTimeout(res, 1100));
+  assert.match(await say('開門'), /已送出「開門」/);
+  await new Promise((res) => setTimeout(res, 1100));
+  assert.match(await say('關'), /已送出「關門」/);
+  assert.deepEqual(got, ['open', 'close']);
+  assert.ok(replies[replies.length - 1].messages[0].quickReply.items.length === 3);
+  assert.match(await say('狀態'), /在線上/);
+  assert.match(await say('解除綁定'), /已解除/);
+  assert.match(await say('開門'), /綁定/);
 
   // 連錯 5 次會被鎖
   for (let i = 0; i < 5; i++) await post('/api/login', { password: 'wrong' });
