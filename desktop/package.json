@@ -1,0 +1,51 @@
+{
+  "name": "guardian-pc",
+  "version": "1.0.0",
+  "description": "守護者防毒 電腦版 (Windows / macOS)",
+  "main": "main.js",
+  "author": "Guardian",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "dist": "electron-builder"
+  },
+  "devDependencies": {
+    "electron": "^31.7.7",
+    "electron-builder": "^24.13.3"
+  },
+  "build": {
+    "appId": "com.guardian.pc",
+    "productName": "Guardian",
+    "directories": {
+      "output": "dist"
+    },
+    "files": [
+      "main.js",
+      "preload.js",
+      "renderer/**"
+    ],
+    "win": {
+      "target": [
+        { "target": "nsis", "arch": ["x64"] }
+      ],
+      "artifactName": "Guardian-PC-Windows-Setup.${ext}"
+    },
+    "nsis": {
+      "oneClick": false,
+      "perMachine": false,
+      "allowToChangeInstallationDirectory": true,
+      "allowElevation": true
+    },
+    "mac": {
+      "target": [
+        { "target": "dmg", "arch": ["universal"] }
+      ],
+      "category": "public.app-category.utilities",
+      "artifactName": "Guardian-PC-Mac.${ext}",
+      "identity": null
+    },
+    "dmg": {
+      "writeUpdateInfo": false
+    }
+  }
+}

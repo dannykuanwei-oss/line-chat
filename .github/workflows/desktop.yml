@@ -1,0 +1,61 @@
+name: Build Desktop App (Windows / macOS)
+
+on:
+  push:
+    branches: [ "ccr-22e70408-xtehs6" ]
+    paths: [ "desktop/**", ".github/workflows/desktop.yml" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            artifact: desktop/dist/Guardian-PC-Windows-Setup.exe
+          - os: macos-latest
+            artifact: desktop/dist/Guardian-PC-Mac.dmg
+    runs-on: ${{ matrix.os }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Install dependencies
+        working-directory: desktop
+        run: npm install
+
+      - name: Build installer
+        working-directory: desktop
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: "false"
+          GH_TOKEN: ${{ github.token }}
+        run: npx electron-builder --publish never
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: guardian-pc-${{ matrix.os }}
+          path: ${{ matrix.artifact }}
+
+      - name: Publish to a stable Release
+        if: success()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view guardian-pc-latest >/dev/null 2>&1 || \
+            gh release create guardian-pc-latest \
+              --title "守護者防毒 (電腦版 Windows / Mac)" \
+              --notes "Windows 下載 Guardian-PC-Windows-Setup.exe;Mac 下載 Guardian-PC-Mac.dmg。未經簽章,第一次開啟需手動允許(見說明)。自動編譯版。" \
+              --prerelease --target "$GITHUB_SHA"
+          gh release upload guardian-pc-latest "${{ matrix.artifact }}" --clobber
+          gh release edit guardian-pc-latest --draft=false --prerelease

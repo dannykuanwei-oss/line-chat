@@ -1,0 +1,379 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>守護者防毒 · 電腦版</title>
+<style>
+  :root{
+    --bg:#0A121C; --card:#121D2E; --card2:#16233a; --cyan:#35D6E6; --cyan-d:#04131A;
+    --txt:#E8EEFC; --dim:#9FB0CC; --faint:#5C6F94; --red:#FF8BA7; --red-bg:#3A2430;
+    --amber:#FFB454; --amber-bg:#33301A; --green:#6FE3A6; --green-bg:#14331F; --line:#2A3A57;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;padding:0}
+  body{background:var(--bg);color:var(--txt);
+    font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei",Roboto,Helvetica,Arial,sans-serif;
+    min-height:100vh;line-height:1.6;user-select:none}
+  input,textarea{user-select:text}
+  .wrap{max-width:760px;margin:0 auto;padding:0 16px 60px}
+  header{display:flex;align-items:center;gap:12px;padding:18px 16px;background:var(--card);border-bottom:1px solid var(--line)}
+  header .logo{width:40px;height:40px;border-radius:11px;flex:none;background:linear-gradient(135deg,var(--cyan),#2b9fd6);display:flex;align-items:center;justify-content:center;font-size:22px}
+  header h1{font-size:19px;margin:0;font-weight:800}
+  header p{font-size:12.5px;margin:2px 0 0;color:var(--dim)}
+  .tabs{display:flex;gap:8px;max-width:760px;margin:16px auto 0;padding:0 16px;flex-wrap:wrap}
+  .tab{flex:1 1 0;min-width:96px;cursor:pointer;border:none;border-radius:12px;padding:11px 8px;font-size:13.5px;font-weight:700;color:var(--dim);background:var(--card);transition:.15s}
+  .tab.active{background:var(--cyan);color:var(--cyan-d)}
+  .panel{display:none;margin-top:18px}
+  .panel.active{display:block;animation:fade .2s}
+  @keyframes fade{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+  .card{background:var(--card);border-radius:16px;padding:18px;margin-bottom:14px}
+  h2{font-size:17px;margin:0 0 6px}
+  .sub{color:var(--dim);font-size:13.5px;margin:0 0 14px}
+  label{display:block;font-size:13px;color:var(--dim);margin:0 0 6px}
+  input[type=text],input[type=password],textarea{width:100%;background:var(--bg);border:1px solid var(--line);border-radius:11px;color:var(--txt);font-size:15px;padding:12px 13px;font-family:inherit;resize:vertical}
+  input:focus,textarea:focus{outline:none;border-color:var(--cyan)}
+  textarea{min-height:120px;line-height:1.55}
+  .row{display:flex;gap:10px;align-items:center;margin-top:12px;flex-wrap:wrap}
+  button.go{background:var(--cyan);color:var(--cyan-d);border:none;border-radius:11px;padding:12px 22px;font-size:15px;font-weight:800;cursor:pointer}
+  button.go:disabled{opacity:.5;cursor:default}
+  button.ghost{background:transparent;color:var(--cyan);border:1px solid var(--line);border-radius:11px;padding:11px 16px;font-size:13.5px;cursor:pointer;font-weight:600}
+  .result{margin-top:16px;border-radius:14px;padding:16px;display:none}
+  .result.show{display:block;animation:fade .2s}
+  .result h3{margin:0 0 8px;font-size:16px}
+  .result ul{margin:8px 0 0;padding-left:20px}
+  .result li{font-size:13.5px;color:var(--dim);margin:3px 0}
+  .r-red{background:var(--red-bg)}.r-red h3{color:var(--red)}
+  .r-amber{background:var(--amber-bg)}.r-amber h3{color:var(--amber)}
+  .r-green{background:var(--green-bg)}.r-green h3{color:var(--green)}
+  .r-neutral{background:var(--card2)}.r-neutral h3{color:var(--txt)}
+  .meter{height:9px;border-radius:6px;background:var(--line);overflow:hidden;margin:12px 0 4px}
+  .meter>i{display:block;height:100%;width:0;border-radius:6px;transition:.3s}
+  .note{color:var(--faint);font-size:11.8px;margin-top:12px;line-height:1.55}
+  .foot{color:var(--faint);font-size:12px;text-align:center;margin-top:24px;line-height:1.6}
+  .show-pw{font-size:12.5px;color:var(--cyan);cursor:pointer}
+  .stat{display:flex;gap:10px;flex-wrap:wrap;margin:6px 0 2px}
+  .stat .box{background:var(--card2);border-radius:10px;padding:8px 12px;font-size:13px;color:var(--dim)}
+  .stat .box b{color:var(--txt);font-size:16px;display:block}
+  .file{background:var(--card2);border-radius:10px;padding:11px 13px;margin-bottom:8px}
+  .file .fn{font-size:13.5px;font-weight:700;word-break:break-all}
+  .file .fp{font-size:11px;color:var(--faint);word-break:break-all;margin-top:2px}
+  .file .fr{font-size:12.5px;color:var(--dim);margin-top:4px}
+  .badge{display:inline-block;border-radius:6px;padding:1px 8px;font-size:11px;font-weight:700;margin-right:6px}
+  .b-red{background:var(--red);color:#2a0a14}.b-amber{background:var(--amber);color:#2a1e05}
+  .b-cyan{background:var(--cyan);color:var(--cyan-d)}
+  .step{display:flex;gap:12px;margin-bottom:12px}
+  .step .n{width:26px;height:26px;flex:none;border-radius:50%;background:rgba(53,214,230,.18);color:var(--cyan);display:flex;align-items:center;justify-content:center;font-weight:800;font-size:13px}
+  .step .t{font-weight:700;font-size:14.5px}
+  .step .d{font-size:13px;color:var(--dim);margin-top:2px}
+  .spin{display:inline-block;width:14px;height:14px;border:2px solid var(--line);border-top-color:var(--cyan);border-radius:50%;animation:sp .7s linear infinite;vertical-align:-2px;margin-right:6px}
+  @keyframes sp{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<header>
+  <div class="logo">🛡️</div>
+  <div>
+    <h1>守護者防毒 · 電腦版</h1>
+    <p>Windows / macOS — 所有檢查都在本機完成</p>
+  </div>
+</header>
+
+<div class="tabs">
+  <button class="tab active" data-tab="file">🗂️ 檔案掃描</button>
+  <button class="tab" data-tab="url">🔗 釣魚網址</button>
+  <button class="tab" data-tab="pw">🔑 密碼安全</button>
+  <button class="tab" data-tab="scam">⚠️ 詐騙訊息</button>
+  <button class="tab" data-tab="clean">🧹 勒索清除</button>
+</div>
+
+<div class="wrap">
+
+  <!-- FILE SCAN -->
+  <section class="panel active" id="panel-file">
+    <div class="card">
+      <h2>檔案掃描</h2>
+      <p class="sub">掃描資料夾裡有沒有勒索病毒加密檔、勒索通知檔、偽裝成文件的執行檔、副檔名與內容不符的可疑檔。全程在本機完成。</p>
+      <div class="row" id="folderBtns"></div>
+      <div class="row">
+        <button class="ghost" id="pickBtn">📁 選擇其他資料夾…</button>
+      </div>
+      <div id="scanStatus" class="note" style="display:none"></div>
+      <div class="result" id="fileRes"></div>
+      <p class="note">註:掃描只「讀取」檔案做判斷,不會修改或刪除任何東西。判「疑似加密 / 可疑」未必就是病毒(例如你自己壓縮或加密的檔也會高亂度),請以來源是否可信為準。</p>
+    </div>
+  </section>
+
+  <!-- URL -->
+  <section class="panel" id="panel-url">
+    <div class="card">
+      <h2>釣魚網址檢查</h2>
+      <p class="sub">貼上連結,判斷是不是假冒品牌 / 可疑網域的釣魚網站。不會連到該網站。</p>
+      <label>要檢查的網址</label>
+      <input type="text" id="urlIn" placeholder="例如:https://paypa1-secure.com/login" autocomplete="off" spellcheck="false">
+      <div class="row"><button class="go" id="urlBtn">檢查</button><button class="ghost" id="urlClear">清除</button></div>
+      <div class="result" id="urlRes"></div>
+      <p class="note">用網址特徵判讀(假冒品牌、可疑網域、IP 連結、誘導字詞…),能擋掉大多數釣魚連結但無法保證 100%。</p>
+    </div>
+  </section>
+
+  <!-- PASSWORD -->
+  <section class="panel" id="panel-pw">
+    <div class="card">
+      <h2>密碼外洩檢查</h2>
+      <p class="sub">查你的密碼有沒有出現在已知外洩事件裡。桌面版連線到 Have I Been Pwned(逾 8 億筆),只送密碼雜湊的前 5 碼(k-匿名),完整密碼絕不離開這台電腦。</p>
+      <label>輸入要檢查的密碼</label>
+      <input type="password" id="pwIn" placeholder="輸入密碼" autocomplete="off">
+      <div class="row"><button class="go" id="pwBtn">檢查</button><span class="show-pw" id="pwToggle">👁 顯示密碼</span></div>
+      <div class="result" id="pwRes"></div>
+      <p class="note">查的是「這組密碼」有沒有流出,不是查你某個帳號被盜。查到外洩=這組密碼已被公開,請立刻換掉。若沒有網路,會自動改用內建常見弱密碼清單比對。</p>
+    </div>
+  </section>
+
+  <!-- SCAM -->
+  <section class="panel" id="panel-scam">
+    <div class="card">
+      <h2>詐騙訊息檢查</h2>
+      <p class="sub">把可疑的訊息、Email 內容貼進來,判斷像不像詐騙。判讀在本機完成。</p>
+      <label>貼上訊息內容</label>
+      <textarea id="scamIn" placeholder="例如:【中華電信】您的帳單異常已停話,請點 http://xxx.cc 更新資料並輸入驗證碼…"></textarea>
+      <div class="row"><button class="go" id="scamBtn">檢查</button><button class="ghost" id="scamClear">清除</button></div>
+      <div class="result" id="scamRes"></div>
+      <p class="note">任何人要你「給驗證碼、匯款、點陌生連結、下載遠端操控軟體」幾乎都是詐騙。拿不準打 165 求證。</p>
+    </div>
+  </section>
+
+  <!-- CLEAN -->
+  <section class="panel" id="panel-clean">
+    <div class="card">
+      <h2>勒索病毒清除步驟(電腦)</h2>
+      <p class="sub">電腦被鎖、檔案被加密、跳出勒索畫面時,照這些步驟處理。注意:清病毒 ≠ 解開被加密的檔案。</p>
+      <div id="steps"></div>
+      <div class="result show r-red" style="margin-top:6px">
+        <h3>⛔ 絕對不要付贖金</h3>
+        <ul><li>付了多半拿不回,還會被標記再次下手。也別相信任何「一鍵解鎖 / 破解」工具。</li>
+        <li>加密型勒索:先保留被加密的檔,到 nomoreransom.org 查有沒有免費解藥,或從乾淨備份還原。</li></ul>
+      </div>
+    </div>
+  </section>
+
+  <p class="foot">
+    🔒 所有檢查都在你這台電腦本機完成,不會蒐集或上傳任何資料。<br>
+    手機請用 Android 版(可掃 App、攔來電、即時偵測詐騙)。
+  </p>
+</div>
+
+<script>
+/* tabs */
+document.querySelectorAll('.tab').forEach(function(t){
+  t.addEventListener('click',function(){
+    document.querySelectorAll('.tab').forEach(x=>x.classList.remove('active'));
+    document.querySelectorAll('.panel').forEach(x=>x.classList.remove('active'));
+    t.classList.add('active');
+    document.getElementById('panel-'+t.dataset.tab).classList.add('active');
+  });
+});
+function showRes(el,cls,title,reasons){
+  el.className='result show '+cls;
+  var h='<h3>'+title+'</h3>';
+  if(reasons&&reasons.length) h+='<ul>'+reasons.map(r=>'<li>'+r+'</li>').join('')+'</ul>';
+  el.innerHTML=h;
+}
+function esc(s){return String(s).replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));}
+function fmtSize(n){ if(n<1024)return n+' B'; if(n<1048576)return (n/1024).toFixed(0)+' KB'; return (n/1048576).toFixed(1)+' MB'; }
+
+/* ---------------- FILE SCAN ---------------- */
+var scanning=false;
+async function initFolders(){
+  var box=document.getElementById('folderBtns');
+  try{
+    var dirs=await window.guardian.defaultFolders();
+    box.innerHTML='';
+    dirs.forEach(function(d){
+      var b=document.createElement('button'); b.className='go'; b.textContent='掃描「'+d.label+'」';
+      b.onclick=function(){ runScan(d.path); };
+      box.appendChild(b);
+    });
+    if(!dirs.length) box.innerHTML='<span class="note">找不到常用資料夾,請用下方按鈕自選。</span>';
+  }catch(e){ box.innerHTML='<span class="note">無法載入資料夾清單。</span>'; }
+}
+window.guardian.onScanProgress(function(p){
+  var s=document.getElementById('scanStatus');
+  s.style.display='block';
+  s.innerHTML='<span class="spin"></span>掃描中… 已檢查 '+p.scanned+' 個檔案';
+});
+async function runScan(dir){
+  if(scanning) return; scanning=true;
+  var s=document.getElementById('scanStatus'); var res=document.getElementById('fileRes');
+  res.className='result'; s.style.display='block';
+  s.innerHTML='<span class="spin"></span>開始掃描:'+esc(dir);
+  try{
+    var r=await window.guardian.scanFolder(dir);
+    s.style.display='none';
+    renderScan(r,dir);
+  }catch(e){ s.innerHTML='掃描失敗:'+esc(e.message||String(e)); }
+  scanning=false;
+}
+function renderScan(r,dir){
+  var el=document.getElementById('fileRes');
+  var danger=(r.counts.RANSOM_NOTE||0)+(r.counts.ENCRYPTED||0)+(r.counts.DOUBLE_EXT||0);
+  var warn=(r.counts.SUSPICIOUS||0)+(r.counts.EXECUTABLE||0);
+  var cls,title;
+  if(danger>0){cls='r-red';title='⛔ 發現 '+danger+' 個高風險項目';}
+  else if(warn>0){cls='r-amber';title='⚠️ 發現 '+warn+' 個需留意的項目';}
+  else {cls='r-green';title='✓ 沒有發現可疑或被加密的檔案';}
+  var html='<h3>'+title+'</h3>';
+  html+='<div class="stat">'+
+    '<div class="box"><b>'+r.scanned+'</b>已掃描檔案</div>'+
+    '<div class="box"><b style="color:var(--red)">'+danger+'</b>高風險</div>'+
+    '<div class="box"><b style="color:var(--amber)">'+warn+'</b>需留意</div></div>';
+  html+='<div class="note">掃描位置:'+esc(dir)+'</div>';
+  if(r.flagged.length){
+    html+='<div style="margin-top:12px">';
+    r.flagged.forEach(function(f){
+      var bcls=(f.category==='RANSOM_NOTE'||f.category==='ENCRYPTED'||f.category==='DOUBLE_EXT')?'b-red':(f.category==='SUSPICIOUS'?'b-amber':'b-cyan');
+      html+='<div class="file"><div class="fn"><span class="badge '+bcls+'">'+esc(f.label)+'</span>'+esc(f.name)+' <span style="color:var(--faint);font-weight:400">('+fmtSize(f.size)+')</span></div>'+
+        '<div class="fp">'+esc(f.path)+'</div>'+
+        (f.reason?'<div class="fr">'+esc(f.reason)+'</div>':'')+'</div>';
+    });
+    if(r.truncated) html+='<div class="note">結果過多,僅顯示前 500 筆。</div>';
+    html+='</div>';
+  }
+  el.className='result show '+cls; el.innerHTML=html;
+}
+document.getElementById('pickBtn').onclick=async function(){
+  try{ var d=await window.guardian.pickFolder(); if(d) runScan(d); }catch(e){}
+};
+initFolders();
+
+/* ---------------- URL (same heuristics) ---------------- */
+var BRANDS=['paypal','apple','icloud','google','gmail','microsoft','office365','facebook','instagram','line','whatsapp','amazon','netflix','binance','coinbase','metamask','shopee','momo','post','fedex','dhl','ups','usps'];
+var BAD_TLD=['xyz','top','cc','tk','ml','ga','cf','gq','work','click','link','zip','mov','rest','fit','icu','vip','club','online','site','buzz','cam','sbs','lol','quest','live'];
+var SHORTENERS=['bit.ly','tinyurl.com','goo.gl','t.co','is.gd','cutt.ly','reurl.cc','ppt.cc','lihi.cc','pse.is','risu.io','short.io','rb.gy'];
+var LURE=['login','signin','sign-in','verify','secure','account','update','confirm','wallet','gift','bonus','free','prize','unlock','recover','support','billing','invoice','登入','驗證','帳號','安全','更新','確認','中獎','贈品','解鎖','補件','客服','退費','包裹'];
+function checkUrl(raw){
+  raw=(raw||'').trim(); if(!raw) return {level:'neutral',title:'請先貼上網址',reasons:[]};
+  var score=0,reasons=[],u=raw; if(!/^https?:\/\//i.test(u)) u='http://'+u;
+  var host='',pth='',proto='',parsed=null;
+  try{parsed=new URL(u);host=parsed.hostname.toLowerCase();pth=(parsed.pathname+parsed.search).toLowerCase();proto=parsed.protocol;}
+  catch(e){return {level:'amber',title:'⚠️ 這不是正常的網址格式',reasons:['無法解析,請確認有沒有貼錯或多了空白。']};}
+  var low=raw.toLowerCase();
+  if(raw.indexOf('@')>-1&&/^https?:\/\/[^/]*@/i.test(u)){score+=3;reasons.push('網址裡有「@」符號 — @ 後面才是真正連去的地方,常見導向假站手法。');}
+  if(/^\d{1,3}(\.\d{1,3}){3}$/.test(host)){score+=3;reasons.push('直接用 IP 位址當網址 — 正規網站極少這樣。');}
+  if(host.indexOf('xn--')>-1){score+=3;reasons.push('網域用 punycode(xn--)— 可能用相似字母假冒知名網站。');}
+  if(proto==='http:'){score+=1;reasons.push('沒有使用 https 加密連線。');}
+  var tld=host.split('.').pop();
+  if(BAD_TLD.indexOf(tld)>-1){score+=2;reasons.push('使用詐騙常用的網域結尾「.'+esc(tld)+'」。');}
+  if(SHORTENERS.some(s=>host===s||host.endsWith('.'+s))){score+=2;reasons.push('這是短網址 — 看不出真正目的地。');}
+  if(host.split('.').length-1>=4){score+=2;reasons.push('網域層級異常多 — 常把假站藏在正常名字前面。');}
+  if(host.length>30){score+=1;reasons.push('網域名稱異常長。');}
+  if((host.match(/-/g)||[]).length>=3){score+=1;reasons.push('網域含多個連字號「-」。');}
+  var hitBrand=null;
+  BRANDS.forEach(function(b){ if(host.indexOf(b)>-1||low.indexOf(b)>-1){var l=host.split('.');var sld=l.length>=2?l[l.length-2]:host; if(sld!==b&&host!==b+'.com'&&!host.endsWith('.'+b+'.com')&&!hitBrand)hitBrand=b;}});
+  if(hitBrand){score+=3;reasons.push('出現知名品牌字樣「'+esc(hitBrand)+'」,但網域不是它的官方網域 — 典型假冒釣魚。');}
+  var lh=LURE.filter(w=>(host+pth).indexOf(w)>-1);
+  if(lh.length){score+=Math.min(lh.length,3);reasons.push('含誘導字詞:'+lh.slice(0,4).map(esc).join('、'));}
+  if(/%[0-9a-f]{2}/i.test(host)){score+=2;reasons.push('網域被 % 編碼隱藏。');}
+  var level,title;
+  if(score>=6){level='red';title='⛔ 高風險 — 很像釣魚網站,別點、別輸入資料';}
+  else if(score>=3){level='amber';title='⚠️ 可疑 — 有多個風險特徵,請小心求證';}
+  else{level='green';title='✓ 沒有發現明顯釣魚特徵';}
+  if(!reasons.length)reasons.push('未偵測到可疑特徵。輸入帳密前請再確認網域沒拼錯。');
+  if(level==='green')reasons.unshift('網域:'+esc(host));
+  return {level:level,title:title,reasons:reasons};
+}
+document.getElementById('urlBtn').onclick=function(){var r=checkUrl(document.getElementById('urlIn').value);showRes(document.getElementById('urlRes'),'r-'+r.level,r.title,r.reasons);};
+document.getElementById('urlClear').onclick=function(){document.getElementById('urlIn').value='';document.getElementById('urlRes').className='result';};
+document.getElementById('urlIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();document.getElementById('urlBtn').click();}});
+
+/* ---------------- PASSWORD (online HIBP + offline fallback) ---------------- */
+var COMMON=new Set(['123456','123456789','12345678','1234567','12345','1234567890','1234','111111','123123','000000','password','password1','passw0rd','p@ssw0rd','qwerty','qwertyuiop','abc123','a123456','aa123456','123abc','654321','666666','888888','1q2w3e','1q2w3e4r','1qaz2wsx','iloveyou','admin','admin123','root','letmein','welcome','monkey','dragon','master','qazwsx','asdfgh','zxcvbnm','11111111','123321','5201314','woaini1314','qwe123','test123','abcd1234','p@ssword','a1b2c3']);
+function offlineStrength(pw){
+  var reasons=[],score=0,len=pw.length,lower=pw.toLowerCase();
+  var leaked=COMMON.has(lower)||COMMON.has(pw);
+  if(len>=12)score+=3;else if(len>=10)score+=2;else if(len>=8)score+=1;
+  var classes=(/[a-z]/.test(pw)?1:0)+(/[A-Z]/.test(pw)?1:0)+(/\d/.test(pw)?1:0)+(/[^A-Za-z0-9]/.test(pw)?1:0);
+  score+=classes;
+  if(/^\d+$/.test(pw)){reasons.push('整組都是數字 — 很容易被破解。');score-=2;}
+  if(/(.)\1\1/.test(pw)){reasons.push('含連續重複字元。');score-=1;}
+  if(/0123|1234|2345|3456|4567|5678|6789|abcd|qwer|asdf|zxcv/i.test(pw)){reasons.push('含鍵盤 / 順序排列。');score-=1;}
+  if(len<8){reasons.push('長度不足 8 碼。');}
+  return {leaked:leaked,score:score,classes:classes,len:len,reasons:reasons};
+}
+function renderPwResult(res){
+  var el=document.getElementById('pwRes');
+  el.className='result show r-'+res.level;
+  var meter='<div class="meter"><i style="width:'+res.pct+'%;background:'+res.color+'"></i></div>';
+  el.innerHTML='<h3>'+res.title+'</h3>'+meter+'<ul>'+res.reasons.map(x=>'<li>'+x+'</li>').join('')+'</ul>';
+}
+async function doPw(){
+  var pw=document.getElementById('pwIn').value;
+  var el=document.getElementById('pwRes');
+  if(!pw){ el.className='result show r-neutral'; el.innerHTML='<h3>請先輸入密碼</h3>'; return; }
+  el.className='result show r-neutral'; el.innerHTML='<h3><span class="spin"></span>檢查中…</h3>';
+  var st=offlineStrength(pw);
+  var online=null;
+  try{ online=await window.guardian.pwnedCheck(pw); }catch(e){ online={online:false,error:String(e)}; }
+  var reasons=[],level,title,pct,color;
+  if(online&&online.online){
+    if(online.leaked){
+      level='red';title='⛔ 這個密碼已外洩 — 立刻停用';pct=100;color='var(--red)';
+      reasons.push('在已知外洩資料中出現 '+online.count.toLocaleString()+' 次(資料來源:Have I Been Pwned,線上即時查詢)。');
+      reasons.push('凡是用過這組密碼的帳號都請立刻改成全新、沒用過的密碼。');
+    }else{
+      level='green';title='✓ 沒有在已知外洩中發現';pct=Math.min(100,40+st.score*8);color='var(--green)';
+      reasons.push('這組密碼目前沒被收錄在外洩資料庫(線上即時查詢,逾 8 億筆)。');
+    }
+  }else{
+    // 離線 fallback
+    reasons.push('⚠️ 目前無法連線查線上資料庫'+(online&&online.error?'('+esc(online.error)+')':'')+',改用內建常見弱密碼清單比對。');
+    if(st.leaked){level='red';title='⛔ 這是常見弱密碼 — 立刻停用';pct=100;color='var(--red)';reasons.push('這組密碼在「最常被使用的弱密碼」清單中。');}
+    else if(st.classes<=1||st.len<8||st.score<=2){level='amber';title='⚠️ 密碼偏弱';pct=Math.min(55,25+st.score*6);color='var(--amber)';}
+    else{level='green';title='✓ 沒落在常見弱密碼清單';pct=Math.min(85,40+st.score*8);color='var(--green)';}
+  }
+  st.reasons.forEach(r=>reasons.push(r));
+  reasons.push('小提醒:每個網站用不同密碼,搭配密碼管理器與兩步驟驗證(2FA)。');
+  renderPwResult({level:level,title:title,pct:pct,color:color,reasons:reasons});
+}
+document.getElementById('pwBtn').onclick=doPw;
+document.getElementById('pwIn').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();doPw();}});
+document.getElementById('pwToggle').onclick=function(){var i=document.getElementById('pwIn');if(i.type==='password'){i.type='text';this.textContent='🙈 隱藏密碼';}else{i.type='password';this.textContent='👁 顯示密碼';}};
+
+/* ---------------- SCAM ---------------- */
+var STRONG=['中獎','您中獎','恭喜您','退稅','退款','帳戶異常','帳號異常','帳戶凍結','凍結','解除凍結','解除限制','監管帳戶','安全帳戶','檢警','地檢署','涉及洗錢','通緝','法院','健保局','包裹','海關','補稅','欠費','停話','保證獲利','穩賺','飆股','內線','高獲利','老師帶單','帶你賺','加賴','加line','加賴id','私訊我','一對一','投資','虛擬貨幣','博弈','usdt','比特幣','點擊連結','點此','點我','輸入帳號','輸入密碼','提供驗證碼','更新資料','otp','一次性密碼','遠端協助','anydesk','teamviewer','解除分期','分期設定錯誤','誤設','操作atm','工本費','手續費','帳號將被停用','限時','立即處理','逾期','緊急','24小時內','你的帳號','重新驗證','帳戶安全','親愛的用戶','親愛的客戶','winner','prize','verify your account','bitcoin','gift card','urgent','suspended','click the link','confirm your','your account'];
+var ACTION=['匯款','轉帳','付款','繳費','輸入','提供','點','下載','安裝','聯繫客服','撥打','回撥','填寫','登入','驗證','提交','回覆','加入'];
+var URLRE=/https?:\/\/|[a-z0-9.-]+\.(com|net|org|xyz|top|cc|link|info|co|vip|club|site|online|tw|cn)(\/|\b)/i;
+function scamCheck(text){
+  text=(text||'').trim(); if(!text)return{level:'neutral',title:'請先貼上訊息內容',reasons:[]};
+  var t=text.toLowerCase(),score=0,reasons=[],hits=[];
+  STRONG.forEach(k=>{if(t.indexOf(k.toLowerCase())>-1&&hits.indexOf(k)<0)hits.push(k);});
+  if(hits.length){score+=hits.length*2;reasons.push('含詐騙常見字詞:'+hits.slice(0,5).map(esc).join('、'));}
+  var hasUrl=URLRE.test(t); if(hasUrl){score+=1;reasons.push('訊息含連結 — 小心假冒官網的釣魚頁,先別點。');}
+  var act=ACTION.some(a=>t.indexOf(a)>-1);
+  if(act&&(hits.length||hasUrl)){score+=2;reasons.push('要求你操作(匯款 / 輸入 / 點擊 / 下載)— 詐騙常見手法。');}
+  if(/驗證碼|otp|一次性密碼|密碼/.test(t)){score+=2;reasons.push('要你提供驗證碼 / 密碼 — 正規銀行、客服絕不會這樣要。');}
+  if(/警察|檢察|法務|監理|監管帳戶/.test(t)){score+=1;reasons.push('冒用公家機關名義 — 公務機關不會用電話要你操作帳戶。');}
+  var level,title;
+  if(score>=5){level='red';title='⛔ 高風險詐騙 — 強烈建議不要照做';}
+  else if(score>=2){level='amber';title='⚠️ 可疑 — 有詐騙特徵,請提高警覺';}
+  else{level='green';title='✓ 沒有發現明顯詐騙特徵';}
+  if(!reasons.length)reasons.push('未偵測到明顯詐騙話術。若對方要你匯款、給驗證碼或點連結,仍請先求證。');
+  if(level!=='green')reasons.push('👉 拿不準就掛掉 / 不要回,改打 165 反詐騙專線求證。');
+  return{level:level,title:title,reasons:reasons};
+}
+document.getElementById('scamBtn').onclick=function(){var r=scamCheck(document.getElementById('scamIn').value);showRes(document.getElementById('scamRes'),'r-'+r.level,r.title,r.reasons);};
+document.getElementById('scamClear').onclick=function(){document.getElementById('scamIn').value='';document.getElementById('scamRes').className='result';};
+
+/* ---------------- CLEAN steps ---------------- */
+var STEPS=[
+  ['1','立刻斷網','拔網路線 / 關 Wi-Fi,阻止勒索病毒繼續加密檔案與擴散到其他電腦、雲端硬碟。'],
+  ['2','不要重開機、不要付贖金','有些勒索在重開機後才完成加密;付贖金多半拿不回還會被盯上。'],
+  ['3','用防毒進安全模式掃描','Windows:開機時進「安全模式(含網路)」用防毒全盤掃描並清除。Mac:較少見,但可用可信防毒掃描。'],
+  ['4','移除可疑的新安裝程式','到「新增移除程式 / 應用程式」找最近安裝、來路不明的程式解除安裝。'],
+  ['5','保留加密檔、查免費解藥','別刪被加密的檔。到 nomoreransom.org 上傳勒索通知檔查有沒有對應的免費解密工具。'],
+  ['6','從乾淨備份還原','確認病毒清乾淨後,用先前的乾淨備份還原檔案;沒有備份就只能等解藥或接受損失。']
+];
+(function(){var c=document.getElementById('steps');STEPS.forEach(function(s){var d=document.createElement('div');d.className='step';d.innerHTML='<div class="n">'+s[0]+'</div><div><div class="t">'+s[1]+'</div><div class="d">'+s[2]+'</div></div>';c.appendChild(d);});})();
+</script>
+</body>
+</html>
