@@ -6,6 +6,8 @@ contextBridge.exposeInMainWorld('guardian', {
   pickFolder: () => ipcRenderer.invoke('pick-folder'),
   defaultFolders: () => ipcRenderer.invoke('default-folders'),
   scanFolder: (dir) => ipcRenderer.invoke('scan-folder', dir),
+  fullScanRoots: () => ipcRenderer.invoke('full-scan-roots'),
+  fullScan: (roots) => ipcRenderer.invoke('full-scan', roots),
   onScanProgress: (cb) => {
     ipcRenderer.removeAllListeners('scan-progress');
     ipcRenderer.on('scan-progress', (_e, data) => cb(data));

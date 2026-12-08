@@ -93,6 +93,24 @@ ipcMain.handle('default-folders', async () => {
   return out;
 });
 
+// 全面掃描要掃的根目錄:整個使用者資料夾 + 每一顆磁碟
+ipcMain.handle('full-scan-roots', async () => {
+  const roots = [];
+  const add = (p) => { try { if (p && fs.existsSync(p) && !roots.includes(p)) roots.push(p); } catch (_) {} };
+  if (process.platform === 'win32') {
+    // 每一個磁碟機代號 C:\ D:\ …
+    for (let i = 67; i <= 90; i++) { // C..Z
+      add(String.fromCharCode(i) + ':\\');
+    }
+    add(app.getPath('home'));
+  } else {
+    add(app.getPath('home'));
+    add('/Applications');
+    add('/Users/Shared');
+  }
+  return roots;
+});
+
 // 已知勒索病毒副檔名(明確的,避免誤判正常檔)
 const RANSOM_EXT = new Set(['locked','wncry','wcry','crypted','crypto','cerber','locky','zepto',
   'odin','aesir','thor','zzzzz','micro','encrypted','ezz','exx','ecc','vvv','ccc','abc','xyz',
@@ -209,25 +227,25 @@ function mk(category, label, name, filePath, reason, size) {
   return { category, label, name, path: filePath, reason, size };
 }
 
-ipcMain.handle('scan-folder', async (e, dir) => {
+// 全面掃描時跳過的系統 / 快取大目錄(否則掃一整顆碟會卡死又全是雜訊)
+const SKIP_DIRS = /^(node_modules|\.git|\$RECYCLE\.BIN|System Volume Information|\.cache|Library|Windows|Windows\.old|\$WinREAgent|Program Files|Program Files \(x86\)|ProgramData|PerfLogs|MSOCache|Recovery|AppData|\.Trash|\.npm|\.gradle|\.m2|proc|sys|dev|run|snap|\.local)$/i;
+
+function runScan(roots, sender, maxFiles) {
   const flagged = [];
   let scanned = 0;
   const counts = { HEALTHY: 0, SUSPICIOUS: 0, ENCRYPTED: 0, RANSOM_NOTE: 0, DOUBLE_EXT: 0, EXECUTABLE: 0 };
-  const sender = e.sender;
-  const MAX_FILES = 60000;
 
   function walk(d, depth) {
-    if (scanned >= MAX_FILES || depth > 12) return;
+    if (scanned >= maxFiles || depth > 14) return;
     let entries;
     try { entries = fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return; }
     for (const ent of entries) {
-      if (scanned >= MAX_FILES) return;
+      if (scanned >= maxFiles) return;
       const full = path.join(d, ent.name);
       try {
         if (ent.isSymbolicLink()) continue;
         if (ent.isDirectory()) {
-          // 跳過系統 / 快取大目錄,避免卡死
-          if (/^(node_modules|\.git|\$RECYCLE\.BIN|System Volume Information|\.cache|Library)$/i.test(ent.name)) continue;
+          if (SKIP_DIRS.test(ent.name)) continue;
           walk(full, depth + 1);
         } else if (ent.isFile()) {
           const r = classifyFile(full);
@@ -243,10 +261,27 @@ ipcMain.handle('scan-folder', async (e, dir) => {
       } catch (_) { /* 個別檔案出錯就略過 */ }
     }
   }
-  walk(dir, 0);
+  for (const root of roots) {
+    if (scanned >= maxFiles) break;
+    walk(root, 0);
+  }
 
-  // 風險排序
   const rank = { RANSOM_NOTE: 0, ENCRYPTED: 1, DOUBLE_EXT: 2, SUSPICIOUS: 3, EXECUTABLE: 4 };
   flagged.sort((a, b) => (rank[a.category] ?? 9) - (rank[b.category] ?? 9));
-  return { scanned, counts, flagged: flagged.slice(0, 500), truncated: flagged.length > 500 };
+  return {
+    scanned, counts,
+    flagged: flagged.slice(0, 500),
+    truncated: flagged.length > 500,
+    reachedCap: scanned >= maxFiles
+  };
+}
+
+ipcMain.handle('scan-folder', async (e, dir) => {
+  return runScan([dir], e.sender, 60000);
+});
+
+// 全面掃描:整台電腦(所有磁碟 + 使用者資料夾)
+ipcMain.handle('full-scan', async (e, roots) => {
+  const list = Array.isArray(roots) && roots.length ? roots : [app.getPath('home')];
+  return runScan(list, e.sender, 300000);
 });

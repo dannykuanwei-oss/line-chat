@@ -83,6 +83,7 @@
   <button class="tab active" data-tab="file">🗂️ 檔案掃描</button>
   <button class="tab" data-tab="url">🔗 釣魚網址</button>
   <button class="tab" data-tab="pw">🔑 密碼安全</button>
+  <button class="tab" data-tab="sms">📩 簡訊檢查</button>
   <button class="tab" data-tab="scam">⚠️ 詐騙訊息</button>
   <button class="tab" data-tab="clean">🧹 勒索清除</button>
 </div>
@@ -93,7 +94,11 @@
   <section class="panel active" id="panel-file">
     <div class="card">
       <h2>檔案掃描</h2>
-      <p class="sub">掃描資料夾裡有沒有勒索病毒加密檔、勒索通知檔、偽裝成文件的執行檔、副檔名與內容不符的可疑檔。全程在本機完成。</p>
+      <p class="sub">掃描有沒有勒索病毒加密檔、勒索通知檔、偽裝成文件的執行檔、副檔名與內容不符的可疑檔。全程在本機完成。</p>
+      <div class="row" style="margin-top:4px">
+        <button class="go" id="fullScanBtn" style="flex:1 1 100%;background:linear-gradient(135deg,var(--cyan),#2b9fd6)">🔍 全面掃描(整台電腦)</button>
+      </div>
+      <p class="note" style="margin-top:0">全面掃描會掃過所有磁碟與你的使用者資料夾(自動略過 Windows / 系統 / 快取等資料夾),檔案多時可能要數分鐘。也可以只掃下方單一資料夾:</p>
       <div class="row" id="folderBtns"></div>
       <div class="row">
         <button class="ghost" id="pickBtn">📁 選擇其他資料夾…</button>
@@ -127,6 +132,19 @@
       <div class="row"><button class="go" id="pwBtn">檢查</button><span class="show-pw" id="pwToggle">👁 顯示密碼</span></div>
       <div class="result" id="pwRes"></div>
       <p class="note">查的是「這組密碼」有沒有流出,不是查你某個帳號被盜。查到外洩=這組密碼已被公開,請立刻換掉。若沒有網路,會自動改用內建常見弱密碼清單比對。</p>
+    </div>
+  </section>
+
+  <!-- SMS -->
+  <section class="panel" id="panel-sms">
+    <div class="card">
+      <h2>簡訊檢查</h2>
+      <p class="sub">把收到的簡訊內容貼進來,判斷是不是詐騙簡訊(假冒銀行、電信、包裹、中獎、停話通知…)。判讀在本機完成。</p>
+      <label>貼上簡訊內容</label>
+      <textarea id="smsIn" placeholder="例如:【您有一件包裹因地址不詳無法派送,請點擊 http://xxx.cc 更新地址】"></textarea>
+      <div class="row"><button class="go" id="smsBtn">檢查</button><button class="ghost" id="smsClear">清除</button></div>
+      <div class="result" id="smsRes"></div>
+      <p class="note">電腦收不到你手機的簡訊,所以用「貼上」的方式檢查。手機 Android 版可以自動掃描收件匣裡的簡訊。偵測引擎與手機版完全相同。</p>
     </div>
   </section>
 
@@ -228,6 +246,7 @@ function renderScan(r,dir){
     '<div class="box"><b style="color:var(--red)">'+danger+'</b>高風險</div>'+
     '<div class="box"><b style="color:var(--amber)">'+warn+'</b>需留意</div></div>';
   html+='<div class="note">掃描位置:'+esc(dir)+'</div>';
+  if(r.reachedCap) html+='<div class="note">檔案數量很多,已掃描達上限後停止;如要更完整可改用單一資料夾分批掃描。</div>';
   if(r.flagged.length){
     html+='<div style="margin-top:12px">';
     r.flagged.forEach(function(f){
@@ -243,6 +262,19 @@ function renderScan(r,dir){
 }
 document.getElementById('pickBtn').onclick=async function(){
   try{ var d=await window.guardian.pickFolder(); if(d) runScan(d); }catch(e){}
+};
+document.getElementById('fullScanBtn').onclick=async function(){
+  if(scanning) return; scanning=true;
+  var s=document.getElementById('scanStatus'); var res=document.getElementById('fileRes');
+  res.className='result'; s.style.display='block';
+  s.innerHTML='<span class="spin"></span>全面掃描中…(整台電腦,請稍候)';
+  try{
+    var roots=await window.guardian.fullScanRoots();
+    var r=await window.guardian.fullScan(roots);
+    s.style.display='none';
+    renderScan(r, (roots&&roots.length?roots.join('、'):'整台電腦'));
+  }catch(e){ s.innerHTML='全面掃描失敗:'+esc(e.message||String(e)); }
+  scanning=false;
 };
 initFolders();
 
@@ -363,6 +395,10 @@ function scamCheck(text){
 }
 document.getElementById('scamBtn').onclick=function(){var r=scamCheck(document.getElementById('scamIn').value);showRes(document.getElementById('scamRes'),'r-'+r.level,r.title,r.reasons);};
 document.getElementById('scamClear').onclick=function(){document.getElementById('scamIn').value='';document.getElementById('scamRes').className='result';};
+
+/* ---------------- SMS (same engine as scam) ---------------- */
+document.getElementById('smsBtn').onclick=function(){var r=scamCheck(document.getElementById('smsIn').value);showRes(document.getElementById('smsRes'),'r-'+r.level,r.title,r.reasons);};
+document.getElementById('smsClear').onclick=function(){document.getElementById('smsIn').value='';document.getElementById('smsRes').className='result';};
 
 /* ---------------- CLEAN steps ---------------- */
 var STEPS=[
