@@ -45,7 +45,7 @@ object Notifier {
     fun vpnOngoing(context: Context): Notification =
         NotificationCompat.Builder(context, CH_SERVICE)
             .setSmallIcon(R.drawable.ic_shield)
-            .setContentTitle("Antivirus Vaccine 釣魚攔截運作中")
+            .setContentTitle("VirusShield 釣魚攔截運作中")
             .setContentText("正在過濾惡意網域的連線")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)
@@ -64,7 +64,7 @@ object Notifier {
     fun ongoing(context: Context): Notification =
         NotificationCompat.Builder(context, CH_SERVICE)
             .setSmallIcon(R.drawable.ic_shield)
-            .setContentTitle("Antivirus Vaccine 即時防護運作中")
+            .setContentTitle("VirusShield 即時防護運作中")
             .setContentText("正在監看新安裝的 App")
             .setOngoing(true)
             .setPriority(NotificationCompat.PRIORITY_LOW)

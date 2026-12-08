@@ -48,7 +48,7 @@ private fun ShareResult(text: String, onClose: () -> Unit) {
     ) {
         Text("詐騙檢查結果", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
         Spacer(Modifier.height(4.dp))
-        Text("Antivirus Vaccine · 本機判讀,內容不上傳", color = TxtDim, fontSize = 12.5.sp)
+        Text("VirusShield · 本機判讀,內容不上傳", color = TxtDim, fontSize = 12.5.sp)
         Spacer(Modifier.height(16.dp))
 
         val (bg, title, tint) = when (verdict.level) {

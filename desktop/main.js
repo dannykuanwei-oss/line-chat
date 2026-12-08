@@ -15,7 +15,7 @@ function createWindow() {
     minWidth: 640,
     minHeight: 600,
     backgroundColor: '#0A121C',
-    title: 'Antivirus Vaccine',
+    title: 'VirusShield',
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,

@@ -123,7 +123,7 @@ fun AppRoot() {
                 Icon(Icons.Default.Shield, null, tint = Cyan, modifier = Modifier.size(28.dp))
                 Spacer(Modifier.width(10.dp))
                 Column {
-                    Text("Antivirus Vaccine", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color(0xFFE8EEFC))
+                    Text("VirusShield", fontWeight = FontWeight.Bold, fontSize = 18.sp, color = Color(0xFFE8EEFC))
                     Text("手機資安即時防護", fontSize = 12.sp, color = TxtDim)
                 }
             }
@@ -200,7 +200,7 @@ fun AppScanContent() {
             results = r
             scanning = false; done = true
             val high = r.count { it.level == RiskLevel.HIGH }
-            if (high > 0) Notifier.warnApp(ctx, "⚠️ 發現 $high 個高風險 App", "點開 Antivirus Vaccine 查看詳情並移除。")
+            if (high > 0) Notifier.warnApp(ctx, "⚠️ 發現 $high 個高風險 App", "點開 VirusShield 查看詳情並移除。")
         }
     }
 
@@ -369,7 +369,7 @@ fun FileScanContent() {
             val bad = r.suspicious + r.encrypted + r.notes
             if (bad > 0) {
                 Notifier.warnApp(ctx, "偵測到 $bad 個可疑項目",
-                    "可疑/加密檔案 $bad 個,請開啟 Antivirus Vaccine 查看詳情。")
+                    "可疑/加密檔案 $bad 個,請開啟 VirusShield 查看詳情。")
             }
         }
     }
@@ -659,7 +659,7 @@ fun ScamScreen() {
             Text("詐騙防護", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
         }
         Text(
-            "把可疑的簡訊、LINE、Gmail 訊息貼上或分享給 Antivirus Vaccine,立刻判斷是不是詐騙。" +
+            "把可疑的簡訊、LINE、Gmail 訊息貼上或分享給 VirusShield,立刻判斷是不是詐騙。" +
                 "判讀全在手機本機完成,不會上傳。",
             color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp)
         )
@@ -718,13 +718,13 @@ fun ScamScreen() {
                 Text("① 即時詐騙偵測(全手機)", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "開啟後,Antivirus Vaccine 會在背景讀取你正在看的畫面文字(Gmail、LINE、簡訊、瀏覽器等)," +
+                    "開啟後,VirusShield 會在背景讀取你正在看的畫面文字(Gmail、LINE、簡訊、瀏覽器等)," +
                         "一偵測到像詐騙的內容——假中獎、假客服、要你點連結或給驗證碼——就當下跳通知警告你。",
                     color = TxtDim, fontSize = 13.sp
                 )
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "註:文字只在手機本機比對,不會上傳。需要你到「無障礙」手動開啟「Antivirus Vaccine」。",
+                    "註:文字只在手機本機比對,不會上傳。需要你到「無障礙」手動開啟「VirusShield」。",
                     color = Color(0xFF5C6F94), fontSize = 11.5.sp
                 )
                 Spacer(Modifier.height(10.dp))
@@ -790,7 +790,7 @@ fun ScamScreen() {
                 Text("③ 通話掃描(來電過濾)", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 16.sp)
                 Spacer(Modifier.height(6.dp))
                 Text(
-                    "把 Antivirus Vaccine 設為「來電過濾」App 後,接到可疑號碼(隱藏號碼、不明國際來電等)會跳通知提醒你小心詐騙。",
+                    "把 VirusShield 設為「來電過濾」App 後,接到可疑號碼(隱藏號碼、不明國際來電等)會跳通知提醒你小心詐騙。",
                     color = TxtDim, fontSize = 13.sp
                 )
                 Spacer(Modifier.height(10.dp))

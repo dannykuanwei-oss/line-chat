@@ -32,7 +32,7 @@ jobs:
         working-directory: android
         run: |
           cp app/build/outputs/apk/full/debug/app-full-debug.apk app-debug.apk
-          cp app/build/outputs/apk/play/debug/app-play-debug.apk Antivirus-Vaccine-PlayTest.apk
+          cp app/build/outputs/apk/play/debug/app-play-debug.apk VirusShield-PlayTest.apk
 
       - name: Upload APK artifacts
         uses: actions/upload-artifact@v4
@@ -40,7 +40,7 @@ jobs:
           name: guardian-apks
           path: |
             android/app-debug.apk
-            android/Antivirus-Vaccine-PlayTest.apk
+            android/VirusShield-PlayTest.apk
 
       - name: Publish APKs to the single download Release
         if: success()
@@ -49,7 +49,7 @@ jobs:
         run: |
           NOTES="一個連結,手機和電腦都在這裡:
           📱 Android 手機(完整全自動版)→ 下載 app-debug.apk(需允許安裝未知來源)
-          🧪 Android 合規測試版(Google Play 版,簡訊/LINE 改用分享檢查)→ 下載 Antivirus-Vaccine-PlayTest.apk
+          🧪 Android 合規測試版(Google Play 版,簡訊/LINE 改用分享檢查)→ 下載 VirusShield-PlayTest.apk
           💻 Windows 電腦 → 下載 Guardian-PC-Windows-Setup.exe
           💻 Mac 電腦 → 下載 Guardian-PC-Mac.dmg(Intel / M 系列通用)
 
@@ -57,9 +57,9 @@ jobs:
           # 建立一次穩定的 Release(若不存在),之後只覆蓋同名檔,連結永遠不變
           gh release view guardian-latest >/dev/null 2>&1 || \
             gh release create guardian-latest \
-              --title "Antivirus Vaccine 下載(手機 + 電腦)" \
+              --title "VirusShield 下載(手機 + 電腦)" \
               --notes "$NOTES" --prerelease --target "$GITHUB_SHA"
           gh release upload guardian-latest \
-            android/app-debug.apk android/Antivirus-Vaccine-PlayTest.apk --clobber
+            android/app-debug.apk android/VirusShield-PlayTest.apk --clobber
           gh release edit guardian-latest --draft=false --prerelease \
-            --title "Antivirus Vaccine 下載(手機 + 電腦)" --notes "$NOTES"
+            --title "VirusShield 下載(手機 + 電腦)" --notes "$NOTES"

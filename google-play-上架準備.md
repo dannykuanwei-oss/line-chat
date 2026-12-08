@@ -1,7 +1,7 @@
-# Antivirus Vaccine — Google Play 上架準備
+# VirusShield — Google Play 上架準備
 
 > 這份是「把東西先準備好」用的。不急著今天送審。
-> App 名稱:**Antivirus Vaccine**　套件名:`com.guardian.app`　版本:1.0 (versionCode 1)
+> App 名稱:**VirusShield**　套件名:`com.guardian.app`　版本:1.0 (versionCode 1)
 
 ---
 
@@ -34,7 +34,7 @@
 
 ## 2. 商店基本資訊
 
-- **App 名稱(50 字內)**:`Antivirus Vaccine`
+- **App 名稱(50 字內)**:`VirusShield`
 - **套件名稱**:`com.guardian.app`(上架後不能改,請確認)
 - **分類**:工具 (Tools) 或 商業 (視定位)
 - **預設語言**:繁體中文 (zh-TW);可再加英文 (en-US)
@@ -46,7 +46,7 @@
 
 ### 完整說明(zh-TW)
 ```
-Antivirus Vaccine(防毒疫苗)是一款專注「防詐騙」的手機安全工具。所有偵測與判讀都在你的手機本機完成,不蒐集、不上傳你的個人資料。
+VirusShield(防毒疫苗)是一款專注「防詐騙」的手機安全工具。所有偵測與判讀都在你的手機本機完成,不蒐集、不上傳你的個人資料。
 
 主要功能:
 • 釣魚網址檢查 — 貼上可疑連結,立刻判斷是不是假冒品牌、可疑網域的釣魚網站。
@@ -70,10 +70,10 @@ Antivirus Vaccine(防毒疫苗)是一款專注「防詐騙」的手機安全工�
 > 下面是可直接用的內容(中英各一段)。
 
 ```
-Antivirus Vaccine 隱私權政策
+VirusShield 隱私權政策
 最後更新:2026-12-08
 
-Antivirus Vaccine(以下稱「本 App」)重視你的隱私。本政策說明本 App 如何處理資料。
+VirusShield(以下稱「本 App」)重視你的隱私。本政策說明本 App 如何處理資料。
 
 1. 我們不蒐集、不儲存、不上傳你的個人資料。
    所有掃描與判讀(網址、訊息文字、檔案、已安裝 App、來電號碼)都在你的裝置本機完成,結果只顯示在你的手機上。
@@ -93,7 +93,7 @@ Antivirus Vaccine(以下稱「本 App」)重視你的隱私。本政策說明本
 5. 聯絡方式:[請填你願意公開的聯絡 Email]
 
 Privacy Policy (English)
-Antivirus Vaccine does not collect, store, or transmit any personal data. All scanning and analysis (URLs, message text, files, installed apps, incoming call numbers) happen locally on your device. The only network request is downloading public malicious-domain blocklists; no personal data is sent. No ads, no analytics, no third-party data sharing. Contact: [your public email]
+VirusShield does not collect, store, or transmit any personal data. All scanning and analysis (URLs, message text, files, installed apps, incoming call numbers) happen locally on your device. The only network request is downloading public malicious-domain blocklists; no personal data is sent. No ads, no analytics, no third-party data sharing. Contact: [your public email]
 ```
 
 ---

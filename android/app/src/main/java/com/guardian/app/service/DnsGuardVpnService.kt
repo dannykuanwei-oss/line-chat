@@ -55,7 +55,7 @@ class DnsGuardVpnService : VpnService() {
         }
 
         val b = Builder()
-            .setSession("Antivirus Vaccine 釣魚攔截")
+            .setSession("VirusShield 釣魚攔截")
             .addAddress(VPN_ADDR, 32)
             .addDnsServer(VPN_DNS)       // 讓系統把 DNS 查詢送到我們的假 DNS
             .addRoute(VPN_DNS, 32)       // 只把「送往假 DNS」的封包導進隧道,其餘流量不碰
