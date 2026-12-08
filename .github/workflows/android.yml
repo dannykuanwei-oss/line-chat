@@ -34,19 +34,23 @@ jobs:
           name: guardian-debug-apk
           path: android/app/build/outputs/apk/debug/app-debug.apk
 
-      - name: Publish APK to a stable Release
+      - name: Publish APK to the single download Release
         if: success()
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # 建立一次穩定的 Release(若不存在),之後只覆蓋 APK,避免刪除/重建造成的競態與草稿狀態
+          NOTES="一個連結,手機和電腦都在這裡:
+          📱 Android 手機 → 下載 app-debug.apk(需允許安裝未知來源)
+          💻 Windows 電腦 → 下載 Guardian-PC-Windows-Setup.exe
+          💻 Mac 電腦 → 下載 Guardian-PC-Mac.dmg(Intel / M 系列通用)
+
+          電腦版第一次開啟會跳安全警告(未簽章):Windows 點「其他資訊 → 仍要執行」;Mac 對 App 按右鍵 → 打開。自動編譯測試版。"
+          # 建立一次穩定的 Release(若不存在),之後只覆蓋同名檔,連結永遠不變
           gh release view guardian-latest >/dev/null 2>&1 || \
             gh release create guardian-latest \
-              --title "守護者防毒 (最新測試版 APK)" \
-              --notes "手機點下方的 app-debug.apk 下載安裝即可(需允許安裝未知來源)。這是自動編譯的 debug 版。" \
-              --prerelease --target "$GITHUB_SHA"
-          # 原地覆蓋同名 APK(連結永遠不變)
+              --title "守護者防毒 · 下載(手機 + 電腦)" \
+              --notes "$NOTES" --prerelease --target "$GITHUB_SHA"
           gh release upload guardian-latest \
             android/app/build/outputs/apk/debug/app-debug.apk --clobber
-          # 確保 Release 已發佈(非草稿),穩定下載連結才有效
-          gh release edit guardian-latest --draft=false --prerelease
+          gh release edit guardian-latest --draft=false --prerelease \
+            --title "守護者防毒 · 下載(手機 + 電腦)" --notes "$NOTES"

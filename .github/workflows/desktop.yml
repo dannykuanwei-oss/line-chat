@@ -45,16 +45,22 @@ jobs:
           name: guardian-pc-${{ matrix.os }}
           path: ${{ matrix.artifact }}
 
-      - name: Publish to a stable Release
+      - name: Publish to the single download Release
         if: success()
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release view guardian-pc-latest >/dev/null 2>&1 || \
-            gh release create guardian-pc-latest \
-              --title "守護者防毒 (電腦版 Windows / Mac)" \
-              --notes "Windows 下載 Guardian-PC-Windows-Setup.exe;Mac 下載 Guardian-PC-Mac.dmg。未經簽章,第一次開啟需手動允許(見說明)。自動編譯版。" \
-              --prerelease --target "$GITHUB_SHA"
-          gh release upload guardian-pc-latest "${{ matrix.artifact }}" --clobber
-          gh release edit guardian-pc-latest --draft=false --prerelease
+          NOTES="一個連結,手機和電腦都在這裡:
+          📱 Android 手機 → 下載 app-debug.apk(需允許安裝未知來源)
+          💻 Windows 電腦 → 下載 Guardian-PC-Windows-Setup.exe
+          💻 Mac 電腦 → 下載 Guardian-PC-Mac.dmg(Intel / M 系列通用)
+
+          電腦版第一次開啟會跳安全警告(未簽章):Windows 點「其他資訊 → 仍要執行」;Mac 對 App 按右鍵 → 打開。自動編譯測試版。"
+          gh release view guardian-latest >/dev/null 2>&1 || \
+            gh release create guardian-latest \
+              --title "守護者防毒 · 下載(手機 + 電腦)" \
+              --notes "$NOTES" --prerelease --target "$GITHUB_SHA"
+          gh release upload guardian-latest "${{ matrix.artifact }}" --clobber
+          gh release edit guardian-latest --draft=false --prerelease \
+            --title "守護者防毒 · 下載(手機 + 電腦)" --notes "$NOTES"
