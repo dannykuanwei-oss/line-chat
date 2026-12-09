@@ -81,6 +81,7 @@
 
 <div class="tabs">
   <button class="tab active" data-tab="file">🗂️ 檔案掃描</button>
+  <button class="tab" data-tab="app">🖥️ 應用程式</button>
   <button class="tab" data-tab="url">🔗 釣魚網址</button>
   <button class="tab" data-tab="pw">🔑 密碼安全</button>
   <button class="tab" data-tab="sms">📩 簡訊檢查</button>
@@ -106,6 +107,20 @@
       <div id="scanStatus" class="note" style="display:none"></div>
       <div class="result" id="fileRes"></div>
       <p class="note">註:掃描只「讀取」檔案做判斷,不會修改或刪除任何東西。判「疑似加密 / 可疑」未必就是病毒(例如你自己壓縮或加密的檔也會高亂度),請以來源是否可信為準。</p>
+    </div>
+  </section>
+
+  <!-- APP SCAN -->
+  <section class="panel" id="panel-app">
+    <div class="card">
+      <h2>應用程式掃描</h2>
+      <p class="sub">檢查「開機時自動啟動」的程式,以及躲在暫存 / 下載 / AppData 區的可疑執行檔 —— 這些是惡意程式最常藏身、最常偷偷自動執行的地方。全程在本機完成。</p>
+      <div class="row">
+        <button class="go" id="appScanBtn" style="flex:1 1 100%;background:linear-gradient(135deg,var(--cyan),#2b9fd6)">🖥️ 掃描應用程式與開機啟動項</button>
+      </div>
+      <div id="appStatus" class="note" style="display:none"></div>
+      <div class="result" id="appRes"></div>
+      <p class="note">正常知名程式(裝在 Program Files)不會被列為可疑;會標記的是「從暫存/下載區自動啟動」「亂碼檔名執行檔」「隱藏視窗/編碼指令」這類高風險特徵。標記 ≠ 一定是病毒,但不認得就別讓它開機自動跑。可疑檔可直接刪除。</p>
     </div>
   </section>
 
@@ -251,14 +266,34 @@ function renderScan(r,dir){
     html+='<div style="margin-top:12px">';
     r.flagged.forEach(function(f){
       var bcls=(f.category==='RANSOM_NOTE'||f.category==='ENCRYPTED'||f.category==='DOUBLE_EXT')?'b-red':(f.category==='SUSPICIOUS'?'b-amber':'b-cyan');
+      var canDel=(f.category==='DOUBLE_EXT'||f.category==='EXECUTABLE'||f.category==='SUSPICIOUS');
       html+='<div class="file"><div class="fn"><span class="badge '+bcls+'">'+esc(f.label)+'</span>'+esc(f.name)+' <span style="color:var(--faint);font-weight:400">('+fmtSize(f.size)+')</span></div>'+
         '<div class="fp">'+esc(f.path)+'</div>'+
-        (f.reason?'<div class="fr">'+esc(f.reason)+'</div>':'')+'</div>';
+        (f.reason?'<div class="fr">'+esc(f.reason)+'</div>':'')+
+        (canDel?'<button class="ghost" data-del="'+esc(f.path)+'" style="margin-top:7px;padding:6px 13px;color:var(--red);border-color:var(--red)">🗑️ 刪除此檔</button>':'')+
+        '</div>';
     });
     if(r.truncated) html+='<div class="note">結果過多,僅顯示前 500 筆。</div>';
+    html+='<div class="note">「疑似加密 / 勒索通知」刻意不提供刪除:萬一日後有免費解藥還能救。可疑執行檔 / 偽裝檔才給刪。</div>';
     html+='</div>';
   }
   el.className='result show '+cls; el.innerHTML=html;
+  wireDeletes(el);
+}
+
+/* 刪檔(檔案掃描 + 應用程式掃描共用) */
+async function delFile(p, btn){
+  if(!confirm('確定要刪除這個檔案嗎?刪除後無法復原:\n\n'+p)) return;
+  try{
+    var r=await window.guardian.deleteFile(p);
+    if(r&&r.ok){ btn.outerHTML='<span style="color:var(--green);font-size:12.5px;font-weight:700">已刪除 ✓</span>'; }
+    else alert('刪不掉這個檔('+((r&&r.error)||'未知原因')+')。\n可能正在使用或在受保護位置,請關掉相關程式後手動刪除。');
+  }catch(e){ alert('刪除失敗:'+(e.message||e)); }
+}
+function wireDeletes(container){
+  container.querySelectorAll('[data-del]').forEach(function(b){
+    b.onclick=function(){ delFile(b.getAttribute('data-del'), b); };
+  });
 }
 document.getElementById('pickBtn').onclick=async function(){
   try{ var d=await window.guardian.pickFolder(); if(d) runScan(d); }catch(e){}
@@ -277,6 +312,68 @@ document.getElementById('fullScanBtn').onclick=async function(){
   scanning=false;
 };
 initFolders();
+
+/* ---------------- APP SCAN ---------------- */
+var appScanning=false;
+document.getElementById('appScanBtn').onclick=async function(){
+  if(appScanning) return; appScanning=true;
+  var s=document.getElementById('appStatus'); var el=document.getElementById('appRes');
+  el.className='result'; s.style.display='block';
+  s.innerHTML='<span class="spin"></span>掃描開機啟動項與可疑執行檔…';
+  try{
+    var r=await window.guardian.appScan();
+    s.style.display='none';
+    renderAppScan(r);
+  }catch(e){ s.innerHTML='掃描失敗:'+esc(e.message||String(e)); }
+  appScanning=false;
+};
+function renderAppScan(r){
+  var el=document.getElementById('appRes');
+  var cls,title;
+  if(r.suspectCount>0){cls='r-amber';title='⚠️ 發現 '+r.suspectCount+' 個需留意的項目';}
+  else{cls='r-green';title='✓ 開機啟動項與使用者區沒有發現明顯可疑程式';}
+  var html='<h3>'+title+'</h3>';
+  html+='<div class="stat">'+
+    '<div class="box"><b>'+r.total+'</b>開機自動啟動項</div>'+
+    '<div class="box"><b style="color:var(--amber)">'+r.suspectCount+'</b>需留意</div>'+
+    '<div class="box"><b>'+r.checked+'</b>已檢查檔案</div></div>';
+  // 可疑自動啟動項
+  var susItems=(r.items||[]).filter(function(i){return i.suspicious;});
+  if(susItems.length){
+    html+='<div style="margin-top:12px"><div class="note" style="color:var(--amber);font-weight:700">⚠️ 可疑的開機自動啟動項</div>';
+    susItems.forEach(function(i){
+      html+='<div class="file"><div class="fn"><span class="badge b-amber">自動啟動</span>'+esc(i.name)+'</div>'+
+        '<div class="fp">位置:'+esc(i.location)+'<br>'+esc(i.command)+'</div>'+
+        '<div class="fr">'+i.reasons.map(esc).join('；')+'</div></div>';
+    });
+    html+='</div>';
+  }
+  // 可疑檔案(可刪)
+  if((r.flaggedFiles||[]).length){
+    html+='<div style="margin-top:12px"><div class="note" style="color:var(--red);font-weight:700">🦠 使用者區的可疑執行檔</div>';
+    r.flaggedFiles.forEach(function(f){
+      html+='<div class="file"><div class="fn"><span class="badge b-red">可疑</span>'+esc(f.name)+'</div>'+
+        '<div class="fp">'+esc(f.path)+'</div>'+
+        '<div class="fr">'+esc(f.reason)+'</div>'+
+        '<button class="ghost" data-del="'+esc(f.path)+'" style="margin-top:7px;padding:6px 13px;color:var(--red);border-color:var(--red)">🗑️ 刪除此檔</button></div>';
+    });
+    html+='</div>';
+  }
+  // 全部自動啟動項(讓使用者看清楚開機會跑什麼)
+  if((r.items||[]).length){
+    html+='<div style="margin-top:12px"><div class="note" style="font-weight:700">開機時會自動啟動的全部項目('+r.items.length+')</div>';
+    r.items.forEach(function(i){
+      html+='<div class="file" style="opacity:'+(i.suspicious?'1':'.72')+'"><div class="fn">'+(i.suspicious?'<span class="badge b-amber">留意</span>':'')+esc(i.name)+'</div>'+
+        '<div class="fp">'+esc(i.location)+' — '+esc(i.command)+'</div></div>';
+    });
+    html+='</div>';
+  }
+  if(!susItems.length && !(r.flaggedFiles||[]).length){
+    html+='<div class="note" style="margin-top:10px;color:var(--green)">沒有可疑的自動啟動程式或偽裝執行檔。若電腦仍怪怪的,用「檔案掃描 → 全面掃描」再查一次。</div>';
+  }
+  el.className='result show '+cls; el.innerHTML=html;
+  wireDeletes(el);
+}
 
 /* ---------------- URL (same heuristics) ---------------- */
 var BRANDS=['paypal','apple','icloud','google','gmail','microsoft','office365','facebook','instagram','line','whatsapp','amazon','netflix','binance','coinbase','metamask','shopee','momo','post','fedex','dhl','ups','usps'];

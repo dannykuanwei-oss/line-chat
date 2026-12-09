@@ -4,6 +4,7 @@ const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
 const https = require('https');
+const { execFile } = require('child_process');
 
 /* ============================================================
    視窗
@@ -278,6 +279,143 @@ function runScan(roots, sender, maxFiles) {
 
 ipcMain.handle('scan-folder', async (e, dir) => {
   return runScan([dir], e.sender, 60000);
+});
+
+/* ============================================================
+   應用程式掃描 — 檢查「開機自動啟動項」與使用者區的可疑執行檔
+   重點:正常程式裝在 Program Files;躲在 AppData/Temp/Downloads
+   又會開機自動啟動的,風險高。
+   ============================================================ */
+function regQuery(hive) {
+  return new Promise((resolve) => {
+    execFile('reg', ['query', hive], { timeout: 8000, windowsHide: true }, (err, stdout) => {
+      if (err || !stdout) return resolve([]);
+      const out = [];
+      stdout.split(/\r?\n/).forEach((line) => {
+        // 格式:    名稱    REG_SZ    值
+        const m = line.match(/^\s+(.+?)\s+REG_[A-Z_]+\s+(.+)$/);
+        if (m) out.push({ name: m[1].trim(), command: m[2].trim() });
+      });
+      resolve(out);
+    });
+  });
+}
+
+function autorunSuspect(cmd) {
+  const c = (cmd || '').toLowerCase();
+  const reasons = [];
+  if (/\\appdata\\|\\temp\\|\\tmp\\|\\downloads\\|\\公用\\|\\users\\public\\/i.test(c))
+    reasons.push('從使用者暫存/下載區自動啟動(正常程式通常在 Program Files)');
+  if (/\.(bat|cmd|vbs|js|jse|ps1|scr|hta|wsf|pif|com)(\b|"|\s|$)/i.test(c))
+    reasons.push('自動執行的是腳本/非常規執行檔');
+  if (/-enc|encodedcommand|-w hidden|-windowstyle hidden|frombase64|iex |invoke-expression|downloadstring|mshta|rundll32 javascript/i.test(c))
+    reasons.push('含隱藏視窗 / 編碼指令 / 遠端下載執行等可疑參數');
+  if (/[a-z0-9]{16,}\.exe/i.test(c))
+    reasons.push('執行檔名是一長串亂碼(惡意程式常見)');
+  return reasons;
+}
+
+function listDir(d) { try { return fs.readdirSync(d, { withFileTypes: true }); } catch (_) { return []; } }
+
+ipcMain.handle('app-scan', async () => {
+  const items = [];          // 開機自動啟動項
+  const flaggedFiles = [];   // 使用者區可疑檔
+  const push = (location, name, command) => {
+    const reasons = autorunSuspect(command);
+    items.push({ location, name, command, suspicious: reasons.length > 0, reasons });
+  };
+
+  if (process.platform === 'win32') {
+    const RUN = [
+      'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run',
+      'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\Run',
+      'HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce',
+      'HKLM\\Software\\Microsoft\\Windows\\CurrentVersion\\RunOnce'
+    ];
+    for (const hive of RUN) {
+      const rows = await regQuery(hive);
+      rows.forEach((r) => push('登錄檔 Run (' + (hive.startsWith('HKCU') ? '目前使用者' : '本機') + ')', r.name, r.command));
+    }
+    // 啟動資料夾
+    const startups = [];
+    if (process.env.APPDATA) startups.push(path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'));
+    if (process.env.ProgramData) startups.push(path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'));
+    startups.forEach((sf) => listDir(sf).forEach((ent) => {
+      if (ent.isFile() && !/^desktop\.ini$/i.test(ent.name)) push('啟動資料夾', ent.name, path.join(sf, ent.name));
+    }));
+  } else {
+    // macOS / Linux:LaunchAgents / LaunchDaemons
+    const home = app.getPath('home');
+    const agentDirs = [
+      path.join(home, 'Library', 'LaunchAgents'),
+      '/Library/LaunchAgents',
+      '/Library/LaunchDaemons'
+    ];
+    agentDirs.forEach((d) => listDir(d).forEach((ent) => {
+      if (ent.isFile() && ent.name.endsWith('.plist')) {
+        let cmd = ent.name;
+        try {
+          const txt = fs.readFileSync(path.join(d, ent.name), 'utf8');
+          const pm = txt.match(/<key>Program(Arguments)?<\/key>\s*<(string|array)>([\s\S]*?)<\/(string|array)>/i);
+          if (pm) cmd = pm[3].replace(/<\/?string>/g, ' ').replace(/\s+/g, ' ').trim();
+        } catch (_) {}
+        push('LaunchAgent/Daemon', ent.name, cmd);
+      }
+    }));
+  }
+
+  // 掃使用者可寫區的可疑執行檔(惡意程式常落腳處)
+  const hotspots = [];
+  const addHot = (p) => { try { if (p && fs.existsSync(p)) hotspots.push(p); } catch (_) {} };
+  if (process.platform === 'win32') {
+    addHot(process.env.TEMP);
+    addHot(process.env.APPDATA);
+    addHot(process.env.LOCALAPPDATA);
+    addHot(app.getPath('downloads'));
+  } else {
+    addHot(app.getPath('downloads'));
+    addHot('/tmp');
+    addHot(path.join(app.getPath('home'), 'Downloads'));
+  }
+  const EXEC = new Set(['exe','scr','bat','cmd','com','pif','vbs','vbe','js','jse','wsf','ps1','msi','jar','hta','apk','dmg','pkg','sh','command']);
+  const DOCX = new Set(['pdf','doc','docx','xls','xlsx','ppt','pptx','txt','jpg','jpeg','png','gif','mp4','mp3','zip']);
+  let checked = 0;
+  for (const root of hotspots) {
+    const walk = (d, depth) => {
+      if (depth > 3 || checked > 20000) return;
+      for (const ent of listDir(d)) {
+        if (checked > 20000) return;
+        const full = path.join(d, ent.name);
+        try {
+          if (ent.isSymbolicLink()) continue;
+          if (ent.isDirectory()) {
+            if (SKIP_DIRS.test(ent.name)) continue;
+            walk(full, depth + 1);
+          } else if (ent.isFile()) {
+            checked++;
+            const parts = ent.name.toLowerCase().split('.');
+            const ext = parts.length > 1 ? parts[parts.length - 1] : '';
+            const prev = parts.length > 2 ? parts[parts.length - 2] : '';
+            if (prev && DOCX.has(prev) && EXEC.has(ext)) {
+              flaggedFiles.push({ name: ent.name, path: full, reason: '雙副檔名偽裝:看似「.' + prev + '」文件,其實是「.' + ext + '」執行檔。' });
+            } else if (ext && EXEC.has(ext) && /[a-z0-9]{16,}\.(exe|scr|js|vbs|bat|cmd|com|ps1)$/i.test(ent.name)) {
+              flaggedFiles.push({ name: ent.name, path: full, reason: '檔名像一串亂碼的執行檔,常見於惡意程式。' });
+            }
+          }
+        } catch (_) {}
+      }
+    };
+    walk(root, 0);
+  }
+
+  const suspectCount = items.filter((i) => i.suspicious).length + flaggedFiles.length;
+  return { items, flaggedFiles, total: items.length, checked, suspectCount };
+});
+
+// 刪除應用程式掃描標記的可疑檔
+ipcMain.handle('delete-file', async (_e, filePath) => {
+  try { fs.unlinkSync(filePath); return { ok: true }; }
+  catch (err) { return { ok: false, error: err.message }; }
 });
 
 // 全面掃描:整台電腦(所有磁碟 + 使用者資料夾)

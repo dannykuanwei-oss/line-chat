@@ -8,7 +8,9 @@ data class FileReport(
     val name: String,
     val category: FileCategory,
     val detail: String,
-    val entropy: Double
+    val entropy: Double,
+    val path: String? = null,   // java.io.File 絕對路徑(可直接刪)
+    val uri: String? = null     // SAF document uri 字串(可透過 DocumentFile 刪)
 )
 
 /**

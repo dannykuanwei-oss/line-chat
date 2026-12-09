@@ -3,6 +3,7 @@ package com.guardian.app
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
+import android.provider.Settings
 import androidx.activity.ComponentActivity
 
 /**
@@ -16,12 +17,17 @@ class RemovePromptActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val pkg = intent?.getStringExtra(EXTRA_PKG)
         if (!pkg.isNullOrEmpty()) {
-            try {
-                startActivity(
-                    Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-            } catch (e: Exception) {
+            val attempts = listOf(
+                Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.parse("package:$pkg"))
+                    .putExtra(Intent.EXTRA_RETURN_RESULT, false)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            for (i in attempts) {
+                try { startActivity(i); break } catch (_: Exception) {}
             }
         }
         finish()

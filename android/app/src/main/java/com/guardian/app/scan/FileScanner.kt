@@ -61,6 +61,23 @@ object FileScanner {
         return summarize(reports)
     }
 
+    /**
+     * 刪除一個掃描報告對應的檔案(用於「消滅」可疑的惡意安裝檔/執行檔)。
+     * path 來自整機/資料夾掃描,uri 來自 SAF 選取的資料夾。成功回傳 true。
+     */
+    fun deleteReport(context: Context, report: FileReport): Boolean {
+        return try {
+            when {
+                report.path != null -> File(report.path).delete()
+                report.uri != null ->
+                    DocumentFile.fromSingleUri(context, Uri.parse(report.uri))?.delete() ?: false
+                else -> false
+            }
+        } catch (e: Exception) {
+            false
+        }
+    }
+
     /** 掃描使用者選取的資料夾(SAF)。 */
     fun scanTree(context: Context, treeUri: Uri): RansomScanResult {
         val root = DocumentFile.fromTreeUri(context, treeUri)
@@ -103,7 +120,8 @@ object FileScanner {
                         if (n <= 0) ByteArray(0) else buf.copyOf(n)
                     }
                     val head = sample.copyOf(minOf(HEAD_BYTES, sample.size))
-                    out.add(FileTriage.classify(f.name, head, FileTriage.entropyOf(sample)))
+                    out.add(FileTriage.classify(f.name, head, FileTriage.entropyOf(sample))
+                        .copy(path = f.absolutePath))
                 }
             } catch (e: Exception) {
                 // 讀不到的檔案/資料夾直接略過
@@ -130,7 +148,8 @@ object FileScanner {
                     continue
                 }
                 val head = sample.copyOf(minOf(HEAD_BYTES, sample.size))
-                out.add(FileTriage.classify(name, head, FileTriage.entropyOf(sample)))
+                out.add(FileTriage.classify(name, head, FileTriage.entropyOf(sample))
+                    .copy(uri = child.uri.toString()))
             }
         }
     }

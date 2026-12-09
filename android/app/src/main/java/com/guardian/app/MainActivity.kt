@@ -25,6 +25,7 @@ import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
+import android.widget.Toast
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -274,10 +275,7 @@ fun AppCard(app: AppRisk, ctx: Context) {
                 if (app.level == RiskLevel.HIGH || app.level == RiskLevel.MEDIUM) {
                     Spacer(Modifier.height(10.dp))
                     OutlinedButton(
-                        onClick = {
-                            val i = Intent(Intent.ACTION_DELETE, Uri.parse("package:${app.packageName}"))
-                            ctx.startActivity(i)
-                        },
+                        onClick = { uninstallApp(ctx, app.packageName) },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Red)
                     ) {
                         Icon(Icons.Default.Delete, null, Modifier.size(18.dp))
@@ -346,9 +344,11 @@ fun FileScanContent() {
     var scanning by remember { mutableStateOf(false) }
     var result by remember { mutableStateOf<RansomScanResult?>(null) }
     var isTest by remember { mutableStateOf(false) }
+    val deleted = remember { mutableStateListOf<String>() }
+    var confirmDelete by remember { mutableStateOf<FileReport?>(null) }
 
     fun runTestScan() {
-        scanning = true; result = null; isTest = true
+        scanning = true; result = null; isTest = true; deleted.clear()
         scope.launch {
             val r = withContext(Dispatchers.IO) {
                 val dir = TestSamples.create(ctx)
@@ -359,7 +359,7 @@ fun FileScanContent() {
     }
 
     fun runScan(all: Boolean, uri: Uri?) {
-        scanning = true; result = null; isTest = false
+        scanning = true; result = null; isTest = false; deleted.clear()
         scope.launch {
             val r = withContext(Dispatchers.IO) {
                 if (all) FileScanner.scanAllStorage(ctx)
@@ -526,15 +526,55 @@ fun FileScanContent() {
                     FileCategory.RANSOM_NOTE -> Red to "✉️"
                     FileCategory.UNKNOWN -> TxtDim to "❔"
                 }
-                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                val id = f.path ?: f.uri ?: f.name
+                val isDeleted = deleted.contains(id)
+                // 只有「可疑的惡意安裝檔/執行檔」才給刪(加密檔與勒索信刻意保留,留待解藥)
+                val canDelete = f.category == FileCategory.SUSPICIOUS && (f.path != null || f.uri != null)
+                Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
                     Text("$icon ", fontSize = 13.sp)
                     Column(Modifier.weight(1f)) {
-                        Text(f.name, color = c, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        Text(f.detail, color = TxtDim, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        Text(f.name, color = if (isDeleted) TxtDim else c, fontSize = 13.sp, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(if (isDeleted) "已刪除 ✓" else f.detail, color = if (isDeleted) Green else TxtDim, fontSize = 11.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                    }
+                    if (canDelete && !isDeleted) {
+                        Spacer(Modifier.width(6.dp))
+                        TextButton(onClick = { confirmDelete = f }) {
+                            Text("🗑️ 刪除", color = Red, fontSize = 13.sp)
+                        }
                     }
                 }
             }
         }
+    }
+
+    confirmDelete?.let { f ->
+        val id = f.path ?: f.uri ?: f.name
+        AlertDialog(
+            onDismissRequest = { confirmDelete = null },
+            title = { Text("刪除這個檔案?") },
+            text = {
+                Column {
+                    Text(f.name, fontWeight = FontWeight.Bold)
+                    Spacer(Modifier.height(6.dp))
+                    Text("這個檔案被判為可疑的安裝檔/執行檔。刪除後無法復原。若你確定不認得它、也沒要安裝,就可以刪掉。", fontSize = 13.sp)
+                }
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    val ok = FileScanner.deleteReport(ctx, f)
+                    if (ok) {
+                        deleted.add(id)
+                        Toast.makeText(ctx, "已刪除:${f.name}", Toast.LENGTH_SHORT).show()
+                    } else {
+                        Toast.makeText(ctx, "刪不掉這個檔(可能在受保護位置)。可到檔案管理員手動刪除。", Toast.LENGTH_LONG).show()
+                    }
+                    confirmDelete = null
+                }) { Text("刪除", color = Red) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDelete = null }) { Text("取消") }
+            }
+        )
     }
 }
 
@@ -544,6 +584,35 @@ fun StatCol(num: String, label: String, color: Color) {
         Text(num, color = color, fontWeight = FontWeight.Bold, fontSize = 26.sp)
         Text(label, color = TxtDim, fontSize = 11.sp)
     }
+}
+
+/**
+ * 叫出系統「解除安裝」視窗。不同手機/Android 版本處理的 Intent 不一樣,
+ * 所以依序嘗試三種做法,最後退路是直接開這個 App 的「應用程式資訊」頁,
+ * 讓使用者自己按解除安裝,保證一定有反應。
+ */
+fun uninstallApp(ctx: android.content.Context, pkg: String) {
+    val attempts = listOf(
+        Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.parse("package:$pkg"))
+            .putExtra(Intent.EXTRA_RETURN_RESULT, false)
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(Intent.ACTION_DELETE, Uri.parse("package:$pkg"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$pkg"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    )
+    for ((idx, i) in attempts.withIndex()) {
+        try {
+            ctx.startActivity(i)
+            if (idx == 2) {
+                Toast.makeText(ctx, "已開啟「應用程式資訊」頁,請在這裡按『解除安裝』移除。", Toast.LENGTH_LONG).show()
+            }
+            return
+        } catch (_: Exception) {
+            // 換下一種做法
+        }
+    }
+    Toast.makeText(ctx, "這支手機擋住了直接解除安裝。請到『設定 → 應用程式』手動移除。", Toast.LENGTH_LONG).show()
 }
 
 @Composable
