@@ -9,6 +9,8 @@ const mqtt = require('mqtt');
 const { chromium, devices } = require('playwright');
 
 const SALT = 'home-gate-v1', ITER = 20000;
+const SECRET = process.env.SECRET || '';   // 設 SECRET=32位十六進位 來測專屬暗碼
+const mat = (pw) => (SECRET ? SECRET + ':' + pw : pw);
 const PAGE = __dirname + '/index.html';
 
 // ---- 照 C++ 寫法手動實作 PBKDF2，並跟標準實作比對 ----
@@ -34,7 +36,7 @@ const makeTopic = (key) => 'hg1/' + crypto.createHash('sha256').update('topic:' 
   const URL = 'ws://localhost:18083';
 
   // ---- 模擬 ESP32 ----
-  let key = pbkdf2Manual('my-gate-pass');
+  let key = pbkdf2Manual(mat('my-gate-pass'));
   let topic = makeTopic(key);
   const pressed = [];
   const seen = [];
@@ -76,7 +78,7 @@ const makeTopic = (key) => 'hg1/' + crypto.createHash('sha256').update('topic:' 
   await new Promise((r) => web.listen(18084, r));
   const p = await ctx.newPage();
   const errs = []; p.on('pageerror', (e) => errs.push(e.message));
-  await p.goto('http://localhost:18084/');
+  await p.goto('http://localhost:18084/' + (SECRET ? '#' + SECRET : ''));
 
   // 錯的密碼 → 找不到控制器
   await p.fill('#pw', 'wrong-password'); await p.click('#loginBtn');
@@ -125,7 +127,7 @@ const makeTopic = (key) => 'hg1/' + crypto.createHash('sha256').update('topic:' 
   assert.equal(pressed.at(-1), 'open'); assert.equal(pressed.length, 4);
   console.log('✅ 改密碼後還能開門');
   // 轉送站上看到的 setkey 訊息裡沒有新金鑰原文
-  assert.equal(key.equals(crypto.pbkdf2Sync('brand-new-pass', SALT, ITER, 32, 'sha256')), true);
+  assert.equal(key.equals(crypto.pbkdf2Sync(mat('brand-new-pass'), SALT, ITER, 32, 'sha256')), true);
 
   // 舊密碼不能用了
   const p2 = await ctx.newPage(); await p2.goto('http://localhost:18084/');

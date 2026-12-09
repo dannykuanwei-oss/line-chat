@@ -23,7 +23,10 @@
 // ======== 請改成你自己的設定 ========
 const char* WIFI_SSID     = "你家的WiFi名稱";
 const char* WIFI_PASSWORD = "你家的WiFi密碼";
-const char* GATE_PASSWORD = "你的開門密碼";   // 至少 8 個字，越長越安全。之後可以在網頁上改
+const char* GATE_PASSWORD = "你的開門密碼";   // 之後可以在網頁上改
+// 專屬暗碼（選填，強烈建議）：32 個 0-9a-f 的字，要跟網址 # 後面那串一樣。
+// 有暗碼的話，開門密碼短一點也安全。
+const char* GATE_SECRET   = "";
 
 // 繼電器接腳（接到繼電器模組的 IN1 / IN2 / IN3）
 const int PIN_OPEN  = 26;
@@ -106,15 +109,16 @@ String makeTopic() {
 
 // 讀出金鑰：程式裡的密碼沒變 → 用之前存的（可能在網頁上改過）；程式裡的密碼改了 → 重新算
 void loadKey() {
+  String material = strlen(GATE_SECRET) ? String(GATE_SECRET) + ":" + GATE_PASSWORD : String(GATE_PASSWORD);
   uint8_t ch[32];
-  sha256((const uint8_t*)GATE_PASSWORD, strlen(GATE_PASSWORD), ch);
+  sha256((const uint8_t*)material.c_str(), material.length(), ch);
   String codeHash = toHex(ch, 32);
   String stored = prefs.getString("key", "");
   if (prefs.getString("code", "") == codeHash && fromHex(stored, gateKey, 32)) {
     Serial.println("使用已儲存的密碼");
   } else {
     Serial.println("第一次使用這組密碼，計算中（約幾秒）…");
-    pbkdf2(GATE_PASSWORD, gateKey);
+    pbkdf2(material.c_str(), gateKey);
     prefs.putString("key", toHex(gateKey, 32));
     prefs.putString("code", codeHash);
   }

@@ -84,8 +84,8 @@
     <details class="pwbox">
       <summary>🔑 改密碼</summary>
       <form id="pwForm">
-        <input type="password" id="newPw" placeholder="新密碼（至少 8 個字）" autocomplete="new-password" minlength="8" required>
-        <input type="password" id="newPw2" placeholder="再輸入一次新密碼" autocomplete="new-password" minlength="8" required>
+        <input type="password" id="newPw" placeholder="新密碼（至少 4 個字）" autocomplete="new-password" minlength="4" required>
+        <input type="password" id="newPw2" placeholder="再輸入一次新密碼" autocomplete="new-password" minlength="4" required>
         <button class="primary" id="pwBtn">儲存新密碼</button>
         <div class="msg" id="pwMsg"></div>
       </form>
@@ -113,9 +113,17 @@ const store = {
   del(k) { try { localStorage.removeItem(k); } catch {} },
 };
 
+// ===== 專屬暗碼（藏在網址 # 後面，不會傳到任何伺服器） =====
+const SECRET = (() => {
+  const h = location.hash.slice(1).toLowerCase();
+  if (/^[0-9a-f]{32}$/.test(h)) { store.set('gate-secret', h); return h; }
+  return store.get('gate-secret') || '';
+})();
+
 // ===== 密碼 → 金鑰 / 頻道 =====
 async function deriveKey(password) {
-  const base = await crypto.subtle.importKey('raw', enc.encode(password), 'PBKDF2', false, ['deriveBits']);
+  const material = SECRET ? SECRET + ':' + password : password;
+  const base = await crypto.subtle.importKey('raw', enc.encode(material), 'PBKDF2', false, ['deriveBits']);
   const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(SALT), iterations: ITER }, base, 256);
   return hex(bits);
 }
