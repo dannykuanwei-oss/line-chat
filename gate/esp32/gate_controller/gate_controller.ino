@@ -27,7 +27,7 @@ const int PIN_STOP  = 27;
 const int PIN_CLOSE = 25;
 
 // 多數便宜的繼電器模組是「低電位觸發」(LOW = 吸合)。
-// 如果上電時繼電器就一直喀喀亮著，把這裡改成 false。
+// 如果按了繼電器沒反應，或一上電就一直亮著，把這裡改成 false 試試。
 const bool RELAY_ACTIVE_LOW = true;
 
 const int PRESS_MS = 500;   // 模擬按住按鈕多久（毫秒）
@@ -37,8 +37,16 @@ WebSocketsClient ws;
 Preferences prefs;   // 存在板子裡的開門密碼（雜湊），在網頁上改密碼時更新
 const int LED = 2;  // 板子上的藍色 LED：亮 = 已連上網站
 
+// 低電位觸發的模組：吸合 = 輸出 LOW；放開 = 把腳位「放掉」（INPUT），
+// 這樣 5V 的繼電器模組也一定會放開（3.3V 的 HIGH 有時候放不開）
 void relayWrite(int pin, bool on) {
-  digitalWrite(pin, (on ^ RELAY_ACTIVE_LOW) ? HIGH : LOW);
+  if (RELAY_ACTIVE_LOW) {
+    if (on) { digitalWrite(pin, LOW); pinMode(pin, OUTPUT); digitalWrite(pin, LOW); }
+    else    { pinMode(pin, INPUT); }
+  } else {
+    pinMode(pin, OUTPUT);
+    digitalWrite(pin, on ? HIGH : LOW);
+  }
 }
 
 void press(int pin) {
@@ -106,8 +114,6 @@ void onEvent(WStype_t type, uint8_t* payload, size_t length) {
 void setup() {
   // 先把繼電器設成「放開」，避免開機時誤觸開門
   for (int pin : {PIN_OPEN, PIN_STOP, PIN_CLOSE}) {
-    relayWrite(pin, false);
-    pinMode(pin, OUTPUT);
     relayWrite(pin, false);
   }
   pinMode(LED, OUTPUT);
