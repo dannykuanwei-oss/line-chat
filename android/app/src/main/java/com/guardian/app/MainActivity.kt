@@ -49,6 +49,7 @@ import com.guardian.app.vpn.WgManager
 import com.guardian.app.scan.AppRisk
 import com.guardian.app.scan.AppScanner
 import com.guardian.app.scan.FileCategory
+import com.guardian.app.scan.FileReport
 import com.guardian.app.scan.FileScanner
 import com.guardian.app.scan.RansomScanResult
 import com.guardian.app.scan.RiskLevel
