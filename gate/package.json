@@ -5,7 +5,8 @@
   "main": "server.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node test.js"
+    "test": "node test.js",
+    "test:web": "node web/test.js"
   },
   "license": "ISC",
   "dependencies": {
@@ -13,5 +14,9 @@
   },
   "engines": {
     "node": ">=18"
+  },
+  "devDependencies": {
+    "aedes": "^0.51.3",
+    "mqtt": "5.10.1"
   }
 }
