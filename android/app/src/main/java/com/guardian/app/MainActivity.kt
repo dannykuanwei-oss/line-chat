@@ -805,16 +805,117 @@ fun GuidanceCard() {
 @Composable
 fun RemoveScreen() {
     val ctx = LocalContext.current
+    val premium = LocalPremium.current
+    val upgrade = LocalUpgrade.current
+    val scope = rememberCoroutineScope()
     fun open(action: String) {
         try { ctx.startActivity(Intent(action)) }
         catch (e: Exception) { try { ctx.startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {} }
     }
+
+    // 一鍵處置狀態
+    var busy by remember { mutableStateOf(false) }
+    var resultMsg by remember { mutableStateOf("") }
+    // 待移除的高風險 App,逐一跳系統移除視窗(Android 規定每支都要使用者確認)
+    var pendingPkgs by remember { mutableStateOf<List<String>>(emptyList()) }
+    var pkgIndex by remember { mutableStateOf(0) }
+    val nextStep = remember { mutableStateOf<(Int) -> Unit>({}) }
+    val uninstallLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) { nextStep.value(pkgIndex + 1) }
+    SideEffect {
+        nextStep.value = { idx ->
+            if (idx < pendingPkgs.size) {
+                pkgIndex = idx
+                try {
+                    uninstallLauncher.launch(
+                        Intent(Intent.ACTION_UNINSTALL_PACKAGE, Uri.parse("package:${pendingPkgs[idx]}"))
+                            .putExtra(Intent.EXTRA_RETURN_RESULT, true)
+                    )
+                } catch (_: Exception) { uninstallApp(ctx, pendingPkgs[idx]) }
+            } else if (pendingPkgs.isNotEmpty()) {
+                Toast.makeText(ctx, "App 移除流程結束", Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+
+    fun oneClickHandle() {
+        if (!premium) { upgrade(); return }
+        if (!FileScanner.hasStorageAccess(ctx)) {
+            Toast.makeText(ctx, "請先到「掃描 → 檔案掃描」授予『所有檔案存取權』,再回來按一鍵處置。", Toast.LENGTH_LONG).show()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                try {
+                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:${ctx.packageName}")))
+                } catch (_: Exception) {}
+            }
+            return
+        }
+        busy = true; resultMsg = ""
+        scope.launch {
+            // 1) 全機掃描 → 自動刪光可疑惡意檔
+            val (deletedCount, totalBad, highApps) = withContext(Dispatchers.IO) {
+                val scan = FileScanner.scanAllStorage(ctx)
+                val deletable = scan.reports.filter {
+                    it.category == FileCategory.SUSPICIOUS && (it.path != null || it.uri != null)
+                }
+                var ok = 0
+                for (f in deletable) if (FileScanner.deleteReport(ctx, f)) ok++
+                val apps = AppScanner.scan(ctx, includeSystem = false)
+                    .filter { it.level == RiskLevel.HIGH }
+                    .map { it.packageName }
+                Triple(ok, deletable.size, apps)
+            }
+            busy = false
+            resultMsg = "已自動清除 $deletedCount／$totalBad 個可疑惡意檔。" +
+                if (highApps.isNotEmpty())
+                    "另發現 ${highApps.size} 個高風險 App — 接著會一支一支跳出系統移除視窗,請逐一按「確定/解除安裝」(Android 規定每支都要你確認)。"
+                else "沒有發現高風險 App。"
+            if (highApps.isNotEmpty()) {
+                pendingPkgs = highApps; pkgIndex = 0
+                nextStep.value(0)
+            }
+        }
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.CleaningServices, null, tint = Cyan, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(8.dp))
             Text("清除勒索病毒", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
         }
+
+        Spacer(Modifier.height(12.dp))
+        Button(
+            onClick = { oneClickHandle() },
+            enabled = !busy,
+            modifier = Modifier.fillMaxWidth().height(54.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Red, contentColor = Color(0xFF2A0A14))
+        ) {
+            if (busy) {
+                CircularProgressIndicator(Modifier.size(20.dp), color = Color(0xFF2A0A14), strokeWidth = 2.dp)
+                Spacer(Modifier.width(10.dp)); Text("處置中…", fontWeight = FontWeight.Bold)
+            } else {
+                Icon(if (premium) Icons.Default.CleaningServices else Icons.Default.Lock, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text(if (premium) "🧹 一鍵處置中毒(自動掃描並清除)" else "🧹 一鍵處置中毒(需升級)", fontWeight = FontWeight.Bold)
+            }
+        }
+        Text(
+            "自動全機掃描,把可疑惡意檔「自動刪除」;高風險 App 會逐一跳出系統移除視窗讓你確認。" +
+                "已加密的檔不會刪(留待解藥)。",
+            color = Color(0xFF5C6F94), fontSize = 11.5.sp, modifier = Modifier.padding(top = 6.dp)
+        )
+        if (resultMsg.isNotBlank()) {
+            Spacer(Modifier.height(8.dp))
+            Surface(color = Green.copy(alpha = 0.12f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                Text(resultMsg, color = Green, fontSize = 12.5.sp, modifier = Modifier.padding(12.dp))
+            }
+        }
+        Spacer(Modifier.height(14.dp))
+        Text("或照步驟手動處理:", color = TxtDim, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+        Spacer(Modifier.height(8.dp))
         Text(
             "手機被鎖、跳出勒索畫面時,照這些步驟把病毒清掉、把手機搶回來。" +
                 "注意:清病毒 ≠ 解密檔案——清掉後「鎖螢幕型」就解決;「加密型」的檔案仍需到「全面掃描」查免費解藥或從備份救援。",
