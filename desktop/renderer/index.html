@@ -180,8 +180,14 @@
   <section class="panel" id="panel-clean">
     <div class="card">
       <h2>勒索病毒清除步驟(電腦)</h2>
-      <div class="result show r-green" style="margin:0 0 12px">
-        <h3>✅ 本程式可直接幫你清除</h3>
+      <div class="row" style="margin:0 0 6px">
+        <button class="go" id="oneClickBtn" style="flex:1 1 100%;background:var(--red);color:#2a0a14;font-size:16px;padding:14px">🧹 一鍵處置中毒(自動掃描並清除威脅)</button>
+      </div>
+      <p class="note" style="margin-top:0">一鍵掃描「開機自動啟動項 + 常用資料夾 + 暫存/下載區」,把抓到的惡意執行檔、偽裝檔、可疑開機啟動項**自動清除**。已被加密的檔不會刪(留待解藥)。系統層級項目可能要以系統管理員身分執行。</p>
+      <div class="result" id="oneClickRes"></div>
+
+      <div class="result show r-green" style="margin:10px 0 12px">
+        <h3>✅ 也可以手動逐項清除</h3>
         <ul>
           <li>到「🗂️ 檔案掃描」掃到的可疑/偽裝執行檔 → 按「🗑️ 刪除此檔」直接刪。</li>
           <li>到「🖥️ 應用程式」掃到的可疑開機啟動項 → 按「🧹 移除此啟動項」或「🧹 一鍵清除全部」,讓病毒無法開機後復活。</li>
@@ -562,6 +568,52 @@ var STEPS=[
   ['6','從乾淨備份還原','確認病毒清乾淨後,用先前的乾淨備份還原檔案;沒有備份就只能等解藥或接受損失。']
 ];
 (function(){var c=document.getElementById('steps');STEPS.forEach(function(s){var d=document.createElement('div');d.className='step';d.innerHTML='<div class="n">'+s[0]+'</div><div><div class="t">'+s[1]+'</div><div class="d">'+s[2]+'</div></div>';c.appendChild(d);});})();
+
+/* ---------------- 一鍵處置中毒 ---------------- */
+var oneClickBusy=false;
+document.getElementById('oneClickBtn').onclick=async function(){
+  if(oneClickBusy) return; oneClickBusy=true;
+  var btn=this, el=document.getElementById('oneClickRes');
+  btn.disabled=true;
+  el.className='result show r-neutral'; el.innerHTML='<h3><span class="spin"></span>正在掃描整機威脅…(開機啟動項 + 常用資料夾 + 暫存區)</h3>';
+  try{
+    var app=await window.guardian.appScan();
+    var fileThreats=[];
+    try{
+      var folders=await window.guardian.defaultFolders();
+      for(var i=0;i<folders.length;i++){
+        var r=await window.guardian.scanFolder(folders[i].path);
+        (r.flagged||[]).forEach(function(f){
+          if(f.category==='DOUBLE_EXT'||f.category==='EXECUTABLE'||f.category==='SUSPICIOUS') fileThreats.push(f);
+        });
+      }
+    }catch(e){}
+    var autos=(app.items||[]).filter(function(i){return i.suspicious && i.remove;});
+    var hotFiles=(app.flaggedFiles||[]);
+    var allFiles=fileThreats.concat(hotFiles);
+    var total=allFiles.length+autos.length;
+    if(total===0){
+      el.className='result show r-green';
+      el.innerHTML='<h3>✓ 掃描完成,沒有發現可清除的威脅</h3><div class="note">已檢查開機啟動項、常用資料夾與暫存/下載區。若電腦仍異常,可到「檔案掃描 → 全面掃描」做更徹底的整機掃描。</div>';
+      btn.disabled=false; oneClickBusy=false; return;
+    }
+    if(!confirm('掃到 '+total+' 個威脅:\n• 可疑檔 '+allFiles.length+' 個(會刪除)\n• 可疑開機啟動項 '+autos.length+' 個(會移除)\n\n要一鍵全部清除嗎?此動作無法復原。')){
+      el.className='result'; btn.disabled=false; oneClickBusy=false; return;
+    }
+    el.innerHTML='<h3><span class="spin"></span>清除中…</h3>';
+    var okF=0, okA=0, adminFail=0;
+    for(var j=0;j<allFiles.length;j++){ try{var d=await window.guardian.deleteFile(allFiles[j].path); if(d&&d.ok)okF++;}catch(e){} }
+    for(var k=0;k<autos.length;k++){ try{var a=await window.guardian.removeAutorun(autos[k].remove); if(a&&a.ok)okA++; else if(a&&a.needAdmin)adminFail++;}catch(e){} }
+    var html='<h3>🧹 一鍵處置完成</h3>';
+    html+='<div class="stat"><div class="box"><b style="color:var(--green)">'+okF+'</b>已刪可疑檔</div><div class="box"><b style="color:var(--green)">'+okA+'</b>已移除啟動項</div></div>';
+    if(adminFail>0) html+='<div class="note" style="color:var(--amber)">有 '+adminFail+' 個系統層級啟動項需要系統管理員權限:請在程式圖示按右鍵「以系統管理員身分執行」後再按一次一鍵處置。</div>';
+    html+='<div class="note">註:清的是可疑執行檔/偽裝檔/惡意開機項。已被加密的檔案不會刪(留待解藥),那種請照下方步驟處理。想更徹底可再到「檔案掃描 → 全面掃描」掃整台電腦。</div>';
+    el.className='result show r-green'; el.innerHTML=html;
+  }catch(e){
+    el.className='result show r-amber'; el.innerHTML='<h3>處置失敗</h3><div class="note">'+esc(e.message||String(e))+'</div>';
+  }
+  btn.disabled=false; oneClickBusy=false;
+};
 </script>
 </body>
 </html>
