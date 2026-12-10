@@ -96,6 +96,7 @@
   <section id="panel" class="hidden">
     <p class="me" id="me"></p>
     <div class="pending hidden" id="pendingBox">⏳ 等待管理員核准，核准後才能開門</div>
+    <div class="pending hidden" id="queuedBox">📨 註冊已經送出！家裡控制器連上網路後會自動完成註冊，不用再做什麼</div>
     <div class="status"><span class="dot" id="dot"></span><span id="statusText">連線中…</span></div>
     <div class="pad">
       <button class="btn open" data-cmd="open" disabled><span class="ico">⬆️</span>開門</button>
@@ -202,16 +203,17 @@ async function decryptInfo(text) {
 let me = store.get('gate-name'), key = store.get('gate-key');
 let client = null, online = false, onlineTimer = null, myVT = '', pendingKey = null, devState = '';
 let lastInfo = null, myRole = '', regMode = false, step = 1, stepVerifier = null;
+let regWaiting = !!me && store.get('gate-reg') === me;   // 註冊已送出，等控制器上線來完成
 const waiting = new Map();   // nonce -> resolve
 const vWait = new Map();     // topic -> resolve
 
 function setStatus(state) {
   online = state === 'online';
-  $('dot').className = 'dot ' + (state === 'online' ? 'on' : state === 'offline' ? 'off' : '');
+  $('dot').className = 'dot ' + (state === 'online' ? 'on' : '');
   $('statusText').textContent = {
     online: '家裡控制器在線上',
-    offline: '家裡控制器離線（停電或沒網路？）',
-    unknown: '家裡控制器沒有回應（還沒開機？）',
+    offline: '⏳ 等家裡控制器連上（燒好程式、插上電就會變綠燈）',
+    unknown: '⏳ 等家裡控制器連上（燒好程式、插上電就會變綠燈）',
     connecting: '連線中…',
     noserver: '連不上轉送站，請檢查手機網路',
   }[state];
@@ -234,6 +236,11 @@ function connect() {
       if (client !== c) return;
       const text = payload.toString();
       if (vWait.has(t)) { const r = vWait.get(t); vWait.delete(t); r(text); }
+      if (t === myVT && key && regWaiting) {
+        if (!text) return;
+        if (text === (await hmac(key, 'verify'))) { regWaiting = false; store.del('gate-reg'); showQueued(); return; }
+        return logout('這個帳號被別人先註冊走了，請換一個帳號重新註冊');
+      }
       if (t === myVT && key) {
         const okNow = text === (await hmac(key, 'verify')) || (pendingKey && text === (await hmac(pendingKey, 'verify')));
         if (!okNow) return logout(text ? '你的密碼已經改了，請重新登入' : '你的帳號已被刪除');
@@ -252,8 +259,9 @@ function connect() {
 }
 
 // 從轉送站拿這個人的登入資料（ESP32 放的保留訊息）
-async function fetchVerifier(name) {
-  const t = await vTopic(name);
+const regTopic = async (name) => BASE + '/reg/' + (await sha256hex('v:' + name)).slice(0, 16);
+async function fetchVerifier(name) { return fetchRetained(await vTopic(name)); }
+function fetchRetained(t) {
   return new Promise((resolve) => {
     const timer = setTimeout(() => { vWait.delete(t); client.unsubscribe(t); resolve(null); }, 6000);
     vWait.set(t, (v) => { clearTimeout(timer); if (t !== myVT) client.unsubscribe(t); resolve(v); });
@@ -272,6 +280,19 @@ async function sendCmd(c, { t = '', newKey = '', r = '', d = '', user = me, sign
   });
 }
 const houseKeyHex = async () => sha256hex('house:' + SECRET);
+
+// 控制器不在線上時的註冊：把簽好名的註冊單放在轉送站上（保留訊息），控制器一上線就會處理
+async function queueRegister(acct, nick, newKey) {
+  const signKey = await houseKeyHex(), c = 'register', n = nonce(), ts = Date.now(), t = '', r = '';
+  const k = xorHex(newKey, await hmac(signKey, 'rekey:' + n));
+  const h = await hmac(signKey, `${acct}|${c}|${ts}|${n}|${t}|${k}|${r}|${nick}`);
+  const topic = await regTopic(acct);
+  await new Promise((res) => client.publish(topic, JSON.stringify({ u: acct, c, ts, n, t, k, r, d: nick, h }), { qos: 1, retain: true }, res));
+}
+function showQueued() {
+  $('queuedBox').classList.toggle('hidden', !regWaiting);
+  if (regWaiting && me) $('me').textContent = `👤 帳號 ${me}（註冊等控制器上線）`;
+}
 
 // ===== 畫面 =====
 function fmt(sec) {
@@ -297,6 +318,7 @@ function renderInfo(info) {
   const mine = users.find((u) => u.n === me);
   myRole = mine ? mine.r : '';
   if (me) $('me').textContent = `👤 ${mine && mine.d ? mine.d : me}（帳號 ${me}${myRole ? `・${ROLES[myRole] || myRole}` : ''}）`;
+  showQueued();
   $('pendingBox').classList.toggle('hidden', myRole !== 'pending');
   updateButtons();
   $('adminBox').classList.toggle('hidden', myRole !== 'admin');
@@ -310,7 +332,7 @@ function renderInfo(info) {
 }
 function updateRegHint() {
   const none = lastInfo && (lastInfo.users || []).length === 0;
-  $('regHint').textContent = step !== 1 ? '' : regMode ? (none ? '👑 你是第一個註冊的人，會成為管理員' : '註冊後要等管理員核准才能開門') : (none ? '還沒有人註冊，請先按下面的「註冊」' : '');
+  $('regHint').textContent = step !== 1 ? '' : regMode ? (none ? '👑 你是第一個註冊的人，會成為管理員' : !lastInfo ? '👑 最早註冊的人會成為管理員，之後的人要等管理員核准' : '註冊後要等管理員核准才能開門') : (none ? '還沒有人註冊，請先按下面的「註冊」' : '');
 }
 
 function show(view) {
@@ -322,6 +344,7 @@ function show(view) {
 async function enterPanel() {
   $('me').textContent = `👤 ${me}`;
   if (lastInfo) renderInfo(lastInfo);
+  showQueued();
   show('panel');
   setStatus('connecting');
   clearTimeout(onlineTimer);
@@ -335,6 +358,7 @@ async function enterPanel() {
 
 function logout(why = '') {
   store.del('gate-key'); key = null;
+  regWaiting = false; store.del('gate-reg'); $('queuedBox').classList.add('hidden');
   if (client && myVT) client.unsubscribe(myVT);
   myVT = '';
   show('login');
@@ -360,10 +384,11 @@ async function nextStep() {
   $('nextBtn').disabled = true; $('loginMsg').className = 'msg'; $('loginMsg').textContent = '檢查中…';
   try {
     await connect();
-    stepVerifier = await fetchVerifier(acct);
+    let queued;
+    [stepVerifier, queued] = await Promise.all([fetchVerifier(acct), regTopic(acct).then(fetchRetained)]);
     const exists = !!stepVerifier;
-    if (regMode && exists) throw new Error('這個帳號已經有人用了，換一個');
-    if (!regMode && !exists) throw new Error(stepVerifier === null ? '找不到這個帳號（或家裡控制器還沒開過機）' : '找不到這個帳號');
+    if (regMode && (exists || queued)) throw new Error('這個帳號已經有人用了，換一個');
+    if (!regMode && !exists) throw new Error(queued ? '這個帳號還在等家裡控制器上線來完成註冊，請用註冊時那支手機' : '找不到這個帳號');
     $('loginMsg').textContent = '';
     $('who').textContent = regMode ? `暱稱：${nick}　帳號：${acct}` : `帳號：${acct}`;
     $('pw').value = ''; $('pw2').value = '';
@@ -387,9 +412,13 @@ async function finish() {
     await connect();
     const k = await deriveKey(acct, pw);
     if (regMode) {
-      if (devState !== 'online') throw new Error('家裡控制器要在線上才能註冊');
-      const r = await sendCmd('register', { user: acct, d: nick, newKey: k, signKey: await houseKeyHex() });
-      if (!r.ok) throw new Error(r.e || '註冊失敗');
+      if (devState === 'online') {
+        const r = await sendCmd('register', { user: acct, d: nick, newKey: k, signKey: await houseKeyHex() });
+        if (!r.ok) throw new Error(r.e || '註冊失敗');
+      } else {
+        await queueRegister(acct, nick, k);   // 控制器還沒上線：先送出，上線後自動完成
+        regWaiting = true; store.set('gate-reg', acct);
+      }
     } else {
       const v = stepVerifier || (await fetchVerifier(acct));
       if (!v) throw new Error('找不到這個帳號');

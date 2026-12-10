@@ -43,7 +43,8 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致');
   const pressed = [];
   const seen = [];
   const vTopic = (n) => base + '/v/' + sha('v:' + n).toString('hex').slice(0, 16);
-  const dev = mqtt.connect(URL, { clientId: 'gate-sim', will: { topic: base + '/status', payload: 'offline', retain: true, qos: 1 } });
+  let dev = null;
+  const regQueue = [];
   const pubV = (n) => dev.publish(vTopic(n), hmac(users[n].k, 'verify').toString('hex'), { retain: true });
   function pubInfo() {
     const pt = Buffer.from(JSON.stringify({ users: Object.entries(users).map(([n, u]) => ({ n, d: u.d, r: u.r })), log }));
@@ -57,22 +58,34 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致');
     dev.publish(base + '/info', JSON.stringify({ n: nh, c, t: hmac(logKey, `tag:${nh}:${c}`).toString('hex').slice(0, 32) }), { retain: true });
   }
   const addLog = (u, c, x) => { log.push({ t: Math.floor(Date.now() / 1000), u, c, ...(x ? { x } : {}) }); while (log.length > 15) log.shift(); };
-  dev.on('connect', () => {
-    dev.subscribe(base + '/cmd', { qos: 1 });
-    dev.publish(base + '/status', 'online', { retain: true });
-    Object.keys(users).forEach(pubV); pubInfo();
-  });
-  dev.on('message', (topic, p) => {
+  function startDevice() {
+    dev = mqtt.connect(URL, { clientId: 'gate-sim', will: { topic: base + '/status', payload: 'offline', retain: true, qos: 1 } });
+    dev.on('connect', () => {
+      dev.subscribe([base + '/cmd', base + '/reg/+'], { qos: 1 });
+      dev.publish(base + '/status', 'online', { retain: true });
+      Object.keys(users).forEach(pubV); pubInfo();
+      setTimeout(() => {   // 上線後照時間先後處理先送出的註冊單
+        regQueue.sort((a, b2) => a.ts - b2.ts).splice(0).forEach((q) => { handle(q.body, true); dev.publish(q.topic, '', { retain: true }); });
+      }, 500);
+    });
+    dev.on('message', (topic, p) => {
+      if (topic.startsWith(base + '/reg/')) { if (p.length) regQueue.push({ topic, body: p, ts: JSON.parse(p).ts }); return; }
+      handle(p, false);
+    });
+    return new Promise((r) => dev.on('connect', r));
+  }
+  function handle(p, queued) {
     const d = JSON.parse(p.toString());
     const { u = '', c = '', n = '', t = '', k = '', r = '', h = '' } = d; const nick = d.d || ''; const ts = d.ts || 0;
     const validAccount = (a) => /^[a-z0-9_.-]{3,20}$/.test(a); const validNick = (x) => x.length > 0 && Buffer.byteLength(x) <= 30 && !/[|"]/.test(x);
     if (n.length !== 16 || h.length !== 64) return;
+    if (queued && c !== 'register') return;
     let key;
     if (c === 'register') key = houseKey; else if (users[u]) key = users[u].k; else return;
     if (hmac(key, `${u}|${c}|${ts.toFixed(0)}|${n}|${t}|${k}|${r}|${nick}`).toString('hex') !== h) return;
     if (seen.includes(n)) return; seen.push(n);
     const ack = (ok, e) => dev.publish(base + '/ack', JSON.stringify({ n, ok, e }));
-    if (Math.abs(Date.now() - ts) > 90000) return ack(false, '時間對不上');
+    if (Math.abs(Date.now() - ts) > (queued ? 30 * 86400000 : 90000)) return ack(false, '時間對不上');
     const role = users[u] && users[u].r;
     if (['open', 'stop', 'close'].includes(c)) {
       if (role !== 'admin' && role !== 'user') return ack(false, '還在等管理員核准，不能開門');
@@ -106,8 +119,7 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致');
       if (t === u) return ack(false, '不能刪除自己');
       delete users[t]; ack(true); dev.publish(vTopic(t), '', { retain: true }); addLog(u, 'del', t); pubInfo();
     }
-  });
-  await new Promise((r) => dev.on('connect', r));
+  }
 
   // ---- 網頁 ----
   const html = fs.readFileSync(PAGE, 'utf8').replace('wss://broker.emqx.io:8084/mqtt', URL)
@@ -163,17 +175,32 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致');
     await p.waitForFunction(() => !document.getElementById('loginBtn').disabled && document.getElementById('loginMsg').textContent !== '註冊中…', null, { timeout: 15000 });
   }
 
-  // 爸爸第一個註冊 → 管理員
+  // 控制器還沒燒好（不在線上）也能先註冊
   const dad = await phone();
-  await dad.waitForFunction(() => document.getElementById('regHint').textContent.includes('還沒有人註冊'));
   await dad.click('#modeBtn');
-  assert.match(await text(dad, 'regHint'), /第一個註冊的人，會成為管理員/);
+  assert.match(await text(dad, 'regHint'), /最早註冊的人會成為管理員/);
   await register(dad, '爸爸', 'Dad', '8934');
   await dad.waitForSelector('#panel:not(.hidden)');
-  await dad.waitForFunction(() => document.getElementById('me').textContent.includes('爸爸（帳號 dad・管理員）'));
+  await dad.waitForSelector('#queuedBox:not(.hidden)');
+  await dad.waitForFunction(() => document.getElementById('statusText').textContent.includes('等家裡控制器連上'), null, { timeout: 10000 });
+  assert.ok(!(await text(dad, 'statusText')).includes('離線'));
+  await dad.waitForTimeout(50);
+  const mom = await phone();
+  assert.equal(await register(mom, '冒牌', 'dad', '5555'), false);
+  assert.match(await text(mom, 'loginMsg'), /已經有人用了/);
+  await register(mom, '媽媽', 'mom', '4444');
+  await mom.waitForSelector('#queuedBox:not(.hidden)');
+  await dad.reload(); await dad.waitForSelector('#queuedBox:not(.hidden)');
+  console.log('✅ 控制器還沒上線也能註冊（先送出，畫面不會寫「離線」）');
+
+  await startDevice();
+  await dad.waitForSelector('#queuedBox.hidden', { state: 'attached', timeout: 15000 });
+  await dad.waitForFunction(() => document.getElementById('me').textContent.includes('爸爸（帳號 dad・管理員）'), null, { timeout: 10000 });
+  await mom.waitForFunction(() => document.getElementById('me').textContent.includes('媽媽（帳號 mom・待核准）'), null, { timeout: 10000 });
+  assert.equal(users.dad.r, 'admin'); assert.equal(users.mom.r, 'pending');
   await press(dad, 'open', '開門');
   assert.deepEqual(pressed, ['dad:open']);
-  console.log('✅ 第一個註冊的「爸爸」自動變成管理員，可以開門');
+  console.log('✅ 控制器一上線自動完成註冊：最早註冊的爸爸是管理員，媽媽待核准');
 
   // 打錯密碼 / 不存在的名字
   const me = await phone();
@@ -211,7 +238,7 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致');
   // 爸爸核准小明
   await dad.click('#adminBox summary');
   await dad.waitForFunction(() => document.getElementById('users').textContent.includes('小明'));
-  await dad.selectOption('#users select', 'user');
+  await dad.selectOption('#users li:has-text("xiaoming") select', 'user');
   await dad.waitForFunction(() => document.getElementById('addMsg').textContent.includes('改成一般'));
   await me.waitForSelector('#pendingBox.hidden', { state: 'attached', timeout: 10000 });
   await me.waitForFunction(() => !document.querySelector('.btn.open').disabled);

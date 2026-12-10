@@ -28,6 +28,8 @@
 #include <time.h>
 #include <math.h>
 #include "mbedtls/md.h"
+#include <vector>
+#include <algorithm>
 
 // ======== 請改成你自己的設定 ========
 const char* WIFI_SSID      = "你家的WiFi名稱";
@@ -248,13 +250,15 @@ bool validNick(const String& t) {
 }
 
 // ---------- 收到指令 ----------
-void onMessage(char* topic, byte* payload, unsigned int length) {
+// queued = 控制器沒上線時先放在轉送站的註冊單（只能是 register）
+void handleCmd(const byte* payload, unsigned int length, bool queued) {
   JsonDocument doc;
   if (deserializeJson(doc, payload, length)) return;
   String u = doc["u"] | "", c = doc["c"] | "", n = doc["n"] | "", t = doc["t"] | "", k = doc["k"] | "",
          r = doc["r"] | "", d = doc["d"] | "", h = doc["h"] | "";
   double ts = doc["ts"] | 0.0;
   if (n.length() != 16 || h.length() != 64) return;
+  if (queued && c != "register") return;
 
   // 1. 用誰的金鑰檢查簽名？註冊用「家的金鑰」（有專屬暗碼才有），其他用這個人自己的金鑰
   uint8_t key[32];
@@ -269,7 +273,8 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   for (auto& s : seen) if (s == n) return;
   seen[seenIdx] = n; seenIdx = (seenIdx + 1) % 32;
   double now = (double)time(nullptr) * 1000.0;
-  if (fabs(now - ts) > 90000) { ack(n, false, "時間對不上，請檢查手機時間是否正確"); return; }
+  // 先送出的註冊單：30 天內有效
+  if (fabs(now - ts) > (queued ? 30.0 * 86400000.0 : 90000.0)) { ack(n, false, "時間對不上，請檢查手機時間是否正確"); return; }
 
   // 3. 開／停／關
   int pin = -1;
@@ -363,6 +368,35 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   }
 }
 
+// 轉送站的訊息進來
+struct QueuedReg { double ts; String topic, body; };
+std::vector<QueuedReg> regQueue;
+unsigned long connectedAt = 0;
+
+void onMessage(char* topic, byte* payload, unsigned int length) {
+  String tp(topic);
+  if (tp.startsWith(base + "/reg/")) {
+    if (length == 0 || regQueue.size() >= 20) return;
+    JsonDocument doc;
+    if (deserializeJson(doc, payload, length)) return;
+    regQueue.push_back({ doc["ts"] | 0.0, tp, String((const char*)payload, length) });
+    return;
+  }
+  handleCmd(payload, length, false);
+}
+
+// 上線 3 秒後，照註冊時間先後處理（最早註冊的人當管理員）
+void processRegQueue() {
+  if (regQueue.empty() || millis() - connectedAt < 3000) return;
+  std::sort(regQueue.begin(), regQueue.end(), [](const QueuedReg& a, const QueuedReg& b) { return a.ts < b.ts; });
+  std::vector<QueuedReg> q;
+  q.swap(regQueue);
+  for (auto& r : q) {
+    handleCmd((const byte*)r.body.c_str(), r.body.length(), true);
+    mqtt.publish(r.topic.c_str(), "", true);   // 處理完就從轉送站拿掉
+  }
+}
+
 // ---------- 連線 ----------
 void connectMqtt() {
   String id = "gate-" + String((uint32_t)ESP.getEfuseMac(), HEX) + "-" + String(esp_random() & 0xffff, HEX);
@@ -371,6 +405,8 @@ void connectMqtt() {
   if (mqtt.connect(id.c_str(), status.c_str(), 1, true, "offline")) {
     Serial.println("成功");
     mqtt.subscribe((base + "/cmd").c_str(), 1);
+    mqtt.subscribe((base + "/reg/+").c_str(), 1);
+    connectedAt = millis();
     mqtt.publish(status.c_str(), "online", true);
     for (JsonPair p : users.as<JsonObject>()) publishVerifier(p.key().c_str());
     publishInfo();
@@ -452,4 +488,5 @@ void loop() {
     if (lastTry == 0 || millis() - lastTry > 5000) { lastTry = millis(); connectMqtt(); }
   }
   mqtt.loop();
+  if (mqtt.connected()) processRegQueue();
 }
