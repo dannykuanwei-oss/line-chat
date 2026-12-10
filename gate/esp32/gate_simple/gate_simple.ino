@@ -235,12 +235,12 @@ void ack(const String& n, bool ok, const char* err = nullptr) {
   mqtt.publish((base + "/ack").c_str(), out.c_str());
 }
 
-// 帳號：3～20 個英文小寫、數字、底線、點、減號
+// 帳號：3～20 個英文、數字、標點符號（網頁會先轉成小寫，所以登入不分大小寫；不能有空白、| 和 "）
 bool validAccount(const String& a) {
   if (a.length() < 3 || a.length() > 20) return false;
   for (unsigned i = 0; i < a.length(); i++) {
     char ch = a[i];
-    if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || ch == '_' || ch == '.' || ch == '-')) return false;
+    if (ch < 0x21 || ch > 0x7e || (ch >= 'A' && ch <= 'Z') || ch == '|' || ch == '"') return false;
   }
   return true;
 }
@@ -304,7 +304,7 @@ void handleCmd(const byte* payload, unsigned int length, bool queued) {
   }
 
   if (c == "register" && hasKey) {
-    if (!validAccount(u)) { ack(n, false, "帳號只能用英文小寫、數字、_ . -，3～20 個字"); return; }
+    if (!validAccount(u)) { ack(n, false, "帳號只能用英文、數字、標點符號，3～20 個字"); return; }
     if (!validNick(d)) { ack(n, false, "暱稱不能有 | 或 \"，最多 10 個中文字"); return; }
     if (!users[u].isNull()) { ack(n, false, "這個帳號已經有人用了"); return; }
     if (userCount() >= MAX_USERS) { ack(n, false, "最多 10 個帳號"); return; }
@@ -326,7 +326,7 @@ void handleCmd(const byte* payload, unsigned int length, bool queued) {
     publishInfo();
   } else if (c == "adduser" && hasKey) {
     if (!isAdmin(u)) { ack(n, false, "只有管理員可以新增家人"); return; }
-    if (!validAccount(t)) { ack(n, false, "帳號只能用英文小寫、數字、_ . -，3～20 個字"); return; }
+    if (!validAccount(t)) { ack(n, false, "帳號只能用英文、數字、標點符號，3～20 個字"); return; }
     bool exists = !users[t].isNull();
     if (!exists && !validNick(d)) { ack(n, false, "請填暱稱（最多 10 個中文字）"); return; }
     if (!exists && userCount() >= MAX_USERS) { ack(n, false, "最多 10 個帳號"); return; }

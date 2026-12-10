@@ -78,7 +78,7 @@
   <form id="login" class="hidden" autocomplete="on">
     <div id="step1">
       <input id="nick" class="hidden" placeholder="暱稱（自己取，例如：小明）" maxlength="10">
-      <input id="acct" placeholder="帳號（英文小寫或數字）" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20">
+      <input id="acct" placeholder="帳號（英文、數字、標點符號）" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20">
       <p class="hint" id="regHint"></p>
       <button class="primary" id="nextBtn">下一步</button>
     </div>
@@ -129,7 +129,7 @@
       <h2>幫家人建立帳號／重設密碼</h2>
       <form id="addForm">
         <input id="addNick" placeholder="暱稱（重設密碼時可以不填）" maxlength="10">
-        <input id="addName" placeholder="帳號（英文小寫或數字）" maxlength="20" autocapitalize="none" autocorrect="off" spellcheck="false" required>
+        <input id="addName" placeholder="帳號（英文、數字、標點符號）" maxlength="20" autocapitalize="none" autocorrect="off" spellcheck="false" required>
         <input type="password" id="addPw" placeholder="他的密碼（至少 4 個字）" minlength="4" required>
         <button class="primary" id="addBtn">儲存</button>
         <div class="msg" id="addMsg"></div>
@@ -300,7 +300,10 @@ function fmt(sec) {
   return (d.toDateString() === new Date().toDateString() ? '' : `${d.getMonth() + 1}/${d.getDate()} `) +
     d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
-const ACCT_RE = /^[a-z0-9_.-]{3,20}$/;
+// 帳號：英文（大小寫都可以，登入時不分大小寫）、數字、標點符號
+const ACCT_RE = /^[\x21-\x7e]{3,20}$/;
+const normAcct = (a) => a.trim().toLowerCase();
+const acctOk = (a) => ACCT_RE.test(a) && !/[|"]/.test(a);
 function nickOf(acct) { const u = ((lastInfo && lastInfo.users) || []).find((x) => x.n === acct); return u && u.d ? u.d : acct; }
 const LOGTEXT = {
   open: () => '開門', stop: () => '停止', close: () => '關門', pw: () => '改了密碼',
@@ -376,11 +379,10 @@ function setStep(n) {
 
 // 第一頁：暱稱＋帳號 → 下一步
 async function nextStep() {
-  const acct = $('acct').value.trim().toLowerCase();
-  $('acct').value = acct;
+  const typed = $('acct').value.trim(), acct = normAcct(typed);
   const nick = $('nick').value.trim();
   if (regMode && (!nick || /[|"]/.test(nick))) return loginErr('請填暱稱（不能有 | 或 "）');
-  if (!ACCT_RE.test(acct)) return loginErr('帳號只能用英文小寫、數字、_ . -，3～20 個字');
+  if (!acctOk(acct)) return loginErr('帳號只能用英文、數字、標點符號（不能有空白、| 和 "），3～20 個字');
   $('nextBtn').disabled = true; $('loginMsg').className = 'msg'; $('loginMsg').textContent = '檢查中…';
   try {
     await connect();
@@ -390,7 +392,7 @@ async function nextStep() {
     if (regMode && (exists || queued)) throw new Error('這個帳號已經有人用了，換一個');
     if (!regMode && !exists) throw new Error(queued ? '這個帳號還在等家裡控制器上線來完成註冊，請用註冊時那支手機' : '找不到這個帳號');
     $('loginMsg').textContent = '';
-    $('who').textContent = regMode ? `暱稱：${nick}　帳號：${acct}` : `帳號：${acct}`;
+    $('who').textContent = regMode ? `暱稱：${nick}　帳號：${typed}` : `帳號：${typed}`;
     $('pw').value = ''; $('pw2').value = '';
     setStep(2);
     setTimeout(() => $('pw').focus(), 50);
@@ -400,7 +402,7 @@ async function nextStep() {
 
 // 第二頁：密碼 → 登入／註冊
 async function finish() {
-  const acct = $('acct').value, nick = $('nick').value.trim(), pw = $('pw').value;
+  const acct = normAcct($('acct').value), nick = $('nick').value.trim(), pw = $('pw').value;
   if (!pw) return loginErr('請輸入密碼');
   if (regMode) {
     if (pw.length < 4) return loginErr('密碼至少 4 個字');
@@ -484,8 +486,8 @@ $('nickForm').addEventListener('submit', async (e) => {
 
 $('addForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const m = $('addMsg'), name = $('addName').value.trim().toLowerCase(), nick = $('addNick').value.trim();
-  if (!ACCT_RE.test(name)) { m.className = 'msg err'; m.textContent = '帳號只能用英文小寫、數字、_ . -，3～20 個字'; return; }
+  const m = $('addMsg'), name = normAcct($('addName').value), nick = $('addNick').value.trim();
+  if (!acctOk(name)) { m.className = 'msg err'; m.textContent = '帳號只能用英文、數字、標點符號（不能有空白、| 和 "），3～20 個字'; return; }
   if (/[|"]/.test(nick)) { m.className = 'msg err'; m.textContent = '暱稱不能有 | 或 "'; return; }
   if (!online) { m.className = 'msg err'; m.textContent = '家裡控制器要在線上（綠燈）'; return; }
   $('addBtn').disabled = true; m.className = 'msg'; m.textContent = '儲存中…';
@@ -513,7 +515,7 @@ function setMode(reg) {
   $('nick').classList.toggle('hidden', !reg);
   $('pw2').classList.toggle('hidden', !reg);
   $('loginBtn').textContent = reg ? '註冊' : '登入';
-  $('acct').placeholder = reg ? '帳號（自己取，英文小寫或數字，例如：xiaoming）' : '帳號';
+  $('acct').placeholder = reg ? '帳號（自己取，英文、數字、標點符號都可以，例如：Ming.Wang）' : '帳號';
   $('modeBtn').textContent = reg ? '已經有帳號？登入' : '還沒有帳號？註冊';
   $('sub').textContent = reg ? '註冊新帳號' : '請登入';
   $('pw').autocomplete = reg ? 'new-password' : 'current-password';
