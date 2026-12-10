@@ -58,6 +58,7 @@ import com.guardian.app.scam.ScamDetector
 import com.guardian.app.scam.ScamSms
 import com.guardian.app.scam.SmsScanner
 import com.guardian.app.billing.BillingManager
+import com.guardian.app.billing.LicenseVerifier
 import com.guardian.app.security.IpCheck
 import com.guardian.app.security.PwnedCheck
 import com.guardian.app.ui.theme.*
@@ -117,8 +118,9 @@ fun AppRoot() {
     val premiumReal by billing.isPremium.collectAsState()
     val price by billing.priceText.collectAsState()
     val status by billing.status.collectAsState()
-    // full 版(側載)無法經 Play 扣款,直接視為已解鎖;play 版(上架)才真的用訂閱狀態
-    val premium = BuildConfig.AUTO_SCAN || premiumReal
+    // 解鎖條件:有效授權碼(自家金流/序號)或 Google Play 訂閱(上架版)任一即可
+    var licenseValid by remember { mutableStateOf(LicenseVerifier.verify(Prefs.license(ctx)).valid) }
+    val premium = licenseValid || premiumReal
     var showUpgrade by remember { mutableStateOf(false) }
     LaunchedEffect(premium) { if (premium) showUpgrade = false }
 
@@ -182,6 +184,12 @@ fun AppRoot() {
         UpgradeDialog(
             price = price,
             status = status,
+            showGoogle = !BuildConfig.AUTO_SCAN,
+            onActivate = { key ->
+                val r = LicenseVerifier.verify(key)
+                if (r.valid) { Prefs.setLicense(ctx, key.trim()); licenseValid = true }
+                r
+            },
             onSubscribe = { (ctx as? Activity)?.let { billing.launchSubscribe(it) } },
             onRestore = { billing.refresh() },
             onDismiss = { showUpgrade = false }
@@ -193,43 +201,62 @@ fun AppRoot() {
 fun UpgradeDialog(
     price: String?,
     status: String,
+    showGoogle: Boolean,
+    onActivate: (String) -> LicenseVerifier.Result,
     onSubscribe: () -> Unit,
     onRestore: () -> Unit,
     onDismiss: () -> Unit
 ) {
+    var key by remember { mutableStateOf("") }
+    var msg by remember { mutableStateOf("") }
     AlertDialog(
         onDismissRequest = onDismiss,
-        title = { Text("升級 Premium 解鎖「清除病毒」") },
+        title = { Text("解鎖「清除病毒」功能") },
         text = {
-            Column {
-                Text("偵測與掃描永遠免費。要「刪除惡意檔 / 一鍵清除 / 移除可疑 App」這些清除動作,需訂閱 Premium。", fontSize = 13.sp)
+            Column(Modifier.verticalScroll(rememberScrollState())) {
+                Text("偵測與掃描永遠免費。要「刪除惡意檔 / 一鍵清除 / 移除可疑 App」這些清除動作,需開通 Premium。", fontSize = 13.sp)
                 Spacer(Modifier.height(10.dp))
-                Text("Premium 可用:", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
                 listOf(
                     "🗑️ 刪除掃到的惡意檔",
                     "🧹 一鍵清除全部可疑檔",
                     "📱 一鍵帶你移除可疑 App"
                 ).forEach { Text("• $it", color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
-                Spacer(Modifier.height(12.dp))
-                Text(
-                    "費用:${price ?: "以 Google Play 顯示為準"} / 每月,自動續訂。" +
-                        "可隨時在 Google Play →「訂閱」取消;取消後到當期結束前仍可使用。",
-                    color = Color(0xFF5C6F94), fontSize = 11.5.sp
+
+                Spacer(Modifier.height(14.dp))
+                Text("輸入授權碼開通", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Spacer(Modifier.height(6.dp))
+                OutlinedTextField(
+                    value = key, onValueChange = { key = it },
+                    placeholder = { Text("貼上你的授權碼", fontSize = 13.sp) },
+                    modifier = Modifier.fillMaxWidth(), singleLine = false, minLines = 2
                 )
-                if (status.isNotBlank()) {
-                    Spacer(Modifier.height(8.dp))
-                    Text(status, color = Amber, fontSize = 12.sp)
+                if (msg.isNotBlank()) {
+                    Spacer(Modifier.height(6.dp))
+                    Text(msg, color = Amber, fontSize = 12.sp)
+                }
+                Text("付款後會收到授權碼;開通後離線也能用,到期後再續約換新碼。",
+                    color = Color(0xFF5C6F94), fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
+
+                if (showGoogle) {
+                    Spacer(Modifier.height(12.dp))
+                    Text("或用 Google Play 訂閱(${price ?: "價格以 Play 為準"} / 每月,自動續訂,可隨時取消)",
+                        color = TxtDim, fontSize = 11.5.sp)
+                    if (status.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(status, color = Amber, fontSize = 12.sp)
+                    }
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = onSubscribe) {
-                Text("訂閱(每月)", color = Cyan, fontWeight = FontWeight.Bold)
-            }
+            TextButton(onClick = {
+                val r = onActivate(key)
+                msg = if (r.valid) "開通成功!" else "✗ ${r.reason}"
+            }) { Text("開通", color = Cyan, fontWeight = FontWeight.Bold) }
         },
         dismissButton = {
             Row {
-                TextButton(onClick = onRestore) { Text("已訂閱?還原", color = TxtDim) }
+                if (showGoogle) TextButton(onClick = onSubscribe) { Text("Play 訂閱", color = TxtDim) }
                 TextButton(onClick = onDismiss) { Text("稍後") }
             }
         }

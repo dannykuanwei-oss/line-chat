@@ -11,6 +11,7 @@ object Prefs {
     private const val KEY_WG_CONF = "wg_conf"
     private const val KEY_ADBLOCK = "adblock_on"
     private const val KEY_BYPASS = "bypass_apps"
+    private const val KEY_LICENSE = "license_key"
 
     private fun prefs(c: Context) = c.getSharedPreferences(FILE, Context.MODE_PRIVATE)
 
@@ -38,4 +39,9 @@ object Prefs {
         prefs(c).getStringSet(KEY_BYPASS, emptySet())?.toHashSet() ?: emptySet()
     fun setBypassApps(c: Context, pkgs: Set<String>) =
         prefs(c).edit().putStringSet(KEY_BYPASS, HashSet(pkgs)).apply()
+
+    /** 已啟用的授權碼(自家金流 + 序號方案用)。 */
+    fun license(c: Context): String = prefs(c).getString(KEY_LICENSE, "") ?: ""
+    fun setLicense(c: Context, key: String) = prefs(c).edit().putString(KEY_LICENSE, key).apply()
+    fun clearLicense(c: Context) = prefs(c).edit().remove(KEY_LICENSE).apply()
 }
