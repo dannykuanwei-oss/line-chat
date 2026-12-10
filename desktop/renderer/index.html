@@ -186,6 +186,20 @@
       <p class="note" style="margin-top:0">一鍵掃描「開機自動啟動項 + 常用資料夾 + 暫存/下載區」,把抓到的惡意執行檔、偽裝檔、可疑開機啟動項**自動清除**。已被加密的檔不會刪(留待解藥)。系統層級項目可能要以系統管理員身分執行。</p>
       <div class="result" id="oneClickRes"></div>
 
+      <div class="card" style="margin-top:14px">
+        <h3 style="margin-top:0">🔑 解藥查詢(救回被加密的檔案)</h3>
+        <p class="sub">清掉病毒 ≠ 救回檔案。被加密的檔要靠「解藥」。這裡幫你辨識是哪一隻勒索病毒、有沒有免費解藥。⚠️ 沒有任何工具能破解所有勒索病毒,聲稱「一鍵破解」的多半是詐騙。</p>
+        <div class="row" style="margin:6px 0">
+          <button class="go" id="decAutoBtn" style="flex:1 1 100%;background:linear-gradient(135deg,var(--cyan),#2b9fd6)">🔍 自動偵測勒索病毒種類(掃整台電腦)</button>
+        </div>
+        <input type="text" id="decInput" placeholder="或輸入加密副檔名 / 勒索信檔名(例:.locky、photo.jpg.wncry、_readme.txt)" style="margin:4px 0 8px"/>
+        <div class="row">
+          <button class="go" id="decLookupBtn" style="flex:1">查詢</button>
+          <button class="ghost" id="decNmrBtn" style="flex:1">免費解藥資料庫</button>
+        </div>
+        <div class="result" id="decRes"></div>
+      </div>
+
       <div class="result show r-green" style="margin:10px 0 12px">
         <h3>✅ 也可以手動逐項清除</h3>
         <ul>
@@ -275,6 +289,15 @@ function renderScan(r,dir){
     '<div class="box"><b style="color:var(--amber)">'+warn+'</b>需留意</div></div>';
   html+='<div class="note">掃描位置:'+esc(dir)+'</div>';
   if(r.reachedCap) html+='<div class="note">檔案數量很多,已掃描達上限後停止;如要更完整可改用單一資料夾分批掃描。</div>';
+  if(r.family){
+    var fav=r.family.decryptorAvailable;
+    html+='<div class="result show '+(fav?'r-green':'r-amber')+'" style="margin-top:12px">'+
+      '<h3>🧬 勒索病毒家族:'+esc(r.family.name)+'</h3>'+
+      '<div style="font-weight:700;margin:2px 0 6px">'+(fav?'✅ 有免費解藥 / 已知弱點':'❌ 無已知免費解法')+'</div>'+
+      '<div class="note">'+esc(r.family.note)+'</div>'+
+      '<button class="go" id="scanDecBtn" data-url="'+esc(r.family.url)+'" style="margin-top:10px">'+(fav?'🔑 開啟免費解藥工具':'🔑 上傳樣本比對')+'</button>'+
+      '</div>';
+  }
   if(r.flagged.length){
     html+='<div style="margin-top:12px">';
     r.flagged.forEach(function(f){
@@ -292,6 +315,8 @@ function renderScan(r,dir){
   }
   el.className='result show '+cls; el.innerHTML=html;
   wireDeletes(el);
+  var sdb=el.querySelector('#scanDecBtn');
+  if(sdb) sdb.onclick=function(){ window.guardian.openUrl(this.getAttribute('data-url')); };
 }
 
 /* 刪檔(檔案掃描 + 應用程式掃描共用) */
@@ -614,6 +639,44 @@ document.getElementById('oneClickBtn').onclick=async function(){
   }
   btn.disabled=false; oneClickBusy=false;
 };
+
+/* ===== 🔑 解藥查詢 ===== */
+function renderDecFamily(fam, matched){
+  var el=document.getElementById('decRes');
+  var cls=fam.decryptorAvailable?'r-green':'r-amber';
+  var head=(matched===false)
+    ? '<h3>查不到對應的已知家族</h3><div class="note">建議用 No More Ransom 的 Crypto Sheriff 上傳被加密的檔案或勒索信比對。</div>'
+    : '';
+  var avail=fam.decryptorAvailable?'✅ 有免費解藥 / 已知弱點':'❌ 無已知免費解法';
+  var btnLabel=fam.decryptorAvailable?'🔑 開啟免費解藥工具':'🔑 上傳樣本比對';
+  el.className='result show '+cls;
+  el.innerHTML=head+
+    '<h3>🧬 家族:'+esc(fam.name)+'</h3>'+
+    '<div style="font-weight:700;margin:2px 0 6px">'+avail+'</div>'+
+    '<div class="note">'+esc(fam.note)+'</div>'+
+    '<button class="go" id="decOpenBtn" style="margin-top:10px">'+btnLabel+'</button>';
+  var ob=document.getElementById('decOpenBtn');
+  if(ob) ob.onclick=function(){ window.guardian.openUrl(fam.url); };
+}
+document.getElementById('decAutoBtn').onclick=async function(){
+  var btn=this, el=document.getElementById('decRes');
+  btn.disabled=true;
+  el.className='result show'; el.innerHTML='<h3><span class="spin"></span>偵測中…(掃描整台電腦)</h3>';
+  try{
+    var roots=await window.guardian.fullScanRoots();
+    var r=await window.guardian.fullScan(roots);
+    if(r && r.family){ renderDecFamily(r.family, true); }
+    else { el.className='result show r-green'; el.innerHTML='<h3>✅ 沒有偵測到被加密的檔案或勒索信</h3><div class="note">你的電腦看起來沒被勒索病毒加密。</div>'; }
+  }catch(e){ el.className='result show r-amber'; el.innerHTML='<h3>偵測失敗</h3><div class="note">'+esc(e.message||String(e))+'</div>'; }
+  btn.disabled=false;
+};
+document.getElementById('decLookupBtn').onclick=async function(){
+  var q=document.getElementById('decInput').value.trim();
+  if(!q) return;
+  try{ var res=await window.guardian.ransomLookup(q); renderDecFamily(res.family, res.matched); }catch(e){}
+};
+document.getElementById('decInput').addEventListener('keydown',function(ev){ if(ev.key==='Enter') document.getElementById('decLookupBtn').click(); });
+document.getElementById('decNmrBtn').onclick=function(){ window.guardian.openUrl('https://www.nomoreransom.org/'); };
 </script>
 </body>
 </html>

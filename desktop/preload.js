@@ -11,6 +11,8 @@ contextBridge.exposeInMainWorld('guardian', {
   appScan: () => ipcRenderer.invoke('app-scan'),
   deleteFile: (p) => ipcRenderer.invoke('delete-file', p),
   removeAutorun: (r) => ipcRenderer.invoke('remove-autorun', r),
+  ransomLookup: (q) => ipcRenderer.invoke('ransom-lookup', q),
+  openUrl: (u) => ipcRenderer.invoke('open-url', u),
   onScanProgress: (cb) => {
     ipcRenderer.removeAllListeners('scan-progress');
     ipcRenderer.on('scan-progress', (_e, data) => cb(data));

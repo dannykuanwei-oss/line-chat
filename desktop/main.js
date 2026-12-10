@@ -1,5 +1,5 @@
 'use strict';
-const { app, BrowserWindow, ipcMain, dialog } = require('electron');
+const { app, BrowserWindow, ipcMain, dialog, shell } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const crypto = require('crypto');
@@ -131,6 +131,81 @@ const HIGH_ENTROPY_NORMAL = new Set(['zip','rar','7z','gz','bz2','xz','tar','jpg
 // 看起來像文件、但常被偽裝的「安全」副檔名(雙副檔名攻擊用)
 const DOCUMENT_EXT = new Set(['pdf','doc','docx','xls','xlsx','ppt','pptx','txt','jpg','jpeg',
   'png','gif','mp4','mp3','zip','rar']);
+
+/* ============================================================
+   勒索病毒家族 + 免費解藥(「解藥」)資料庫 — 與手機版一致
+   辨識是哪一隻勒索病毒,再指向官方/資安社群釋出的免費解密工具。
+   ⚠️ 沒有工具能破解所有勒索病毒;只有設計有瑕疵的才有免費解藥。
+   ============================================================ */
+const NO_MORE_RANSOM = 'https://www.nomoreransom.org/';
+const NMR_TOOLS = 'https://www.nomoreransom.org/en/decryption-tools.html';
+const NMR_SHERIFF = 'https://www.nomoreransom.org/crypto-sheriff.php';
+const EMSISOFT_DJVU = 'https://www.emsisoft.com/en/ransomware-decryption/stop-djvu/';
+
+const RANSOM_BY_EXT = {
+  wncry: 'WannaCry', wcry: 'WannaCry',
+  locky: 'Locky', zepto: 'Locky', odin: 'Locky',
+  vvv: 'TeslaCrypt', ecc: 'TeslaCrypt', ezz: 'TeslaCrypt', micro: 'TeslaCrypt',
+  cerber: 'Cerber',
+  djvu: 'STOP/Djvu', stop: 'STOP/Djvu',
+  phobos: 'Phobos', ryk: 'Ryuk', ryuk: 'Ryuk',
+  crab: 'GandCrab', sage: 'Sage',
+  lockbit: 'LockBit', makop: 'Makop', mallox: 'Mallox', venus: 'Venus',
+  conti: 'Conti', dharma: 'Dharma'
+};
+
+const RANSOM_FAMILIES = {
+  'WannaCry': { name: 'WannaCry', decryptorAvailable: true, note: '部分情況可用 wanakiwi/wannakey 從記憶體搶救金鑰(需未重開機)。', url: NMR_TOOLS },
+  'TeslaCrypt': { name: 'TeslaCrypt', decryptorAvailable: true, note: '作者已公開主金鑰,有免費官方解密工具可完整還原。', url: NMR_TOOLS },
+  'GandCrab': { name: 'GandCrab', decryptorAvailable: true, note: 'No More Ransom 提供多版本免費解密工具。', url: NMR_TOOLS },
+  'STOP/Djvu': { name: 'STOP/Djvu', decryptorAvailable: true, note: '離線金鑰加密的檔案可用 Emsisoft 解密工具還原(線上金鑰則不行)。', url: EMSISOFT_DJVU },
+  'Sage': { name: 'Sage', decryptorAvailable: true, note: 'No More Ransom 提供 Sage 的免費解密工具。', url: NMR_TOOLS },
+  'Locky': { name: 'Locky', decryptorAvailable: false, note: '加密嚴謹,目前沒有免費解密工具,只能靠乾淨備份還原。', url: NMR_SHERIFF },
+  'Cerber': { name: 'Cerber', decryptorAvailable: false, note: '新版無已知弱點,無法破解,只能靠備份還原。', url: NMR_SHERIFF },
+  'Phobos': { name: 'Phobos', decryptorAvailable: false, note: '無已知通用解法,只能靠備份還原。', url: NMR_SHERIFF },
+  'Ryuk': { name: 'Ryuk', decryptorAvailable: false, note: '針對性攻擊、加密嚴謹,無免費解法。', url: NMR_SHERIFF },
+  'LockBit': { name: 'LockBit', decryptorAvailable: false, note: '加密嚴謹,無通用免費解法,只能靠備份還原。', url: NMR_SHERIFF },
+  'Makop': { name: 'Makop', decryptorAvailable: false, note: '無已知通用解法,只能靠備份還原。', url: NMR_SHERIFF },
+  'Mallox': { name: 'Mallox', decryptorAvailable: false, note: '無已知通用解法,只能靠備份還原。', url: NMR_SHERIFF },
+  'Venus': { name: 'Venus', decryptorAvailable: false, note: '無已知通用解法,只能靠備份還原。', url: NMR_SHERIFF },
+  'Conti': { name: 'Conti', decryptorAvailable: false, note: '無已知通用解法,只能靠備份還原。', url: NMR_SHERIFF },
+  'Dharma': { name: 'Dharma', decryptorAvailable: false, note: '無已知通用解法,只能靠備份還原。', url: NMR_SHERIFF }
+};
+
+const RANSOM_UNKNOWN = {
+  name: '未知家族', decryptorAvailable: false,
+  note: '無法辨識家族。建議用 No More Ransom 的 Crypto Sheriff 上傳樣本比對,並保留檔案等待未來可能釋出的解密工具。',
+  url: NMR_SHERIFF
+};
+
+function identifyFamily(flagged) {
+  if (!Array.isArray(flagged)) return RANSOM_UNKNOWN;
+  for (const r of flagged) {
+    const nm = (r && r.name ? String(r.name) : '').toLowerCase();
+    const ext = nm.includes('.') ? nm.slice(nm.lastIndexOf('.') + 1) : '';
+    if (RANSOM_BY_EXT[ext]) return RANSOM_FAMILIES[RANSOM_BY_EXT[ext]] || RANSOM_UNKNOWN;
+  }
+  for (const r of flagged) {
+    if (r && r.category === 'RANSOM_NOTE' && String(r.name).toLowerCase().includes('_readme')) {
+      return RANSOM_FAMILIES['STOP/Djvu'];
+    }
+  }
+  return RANSOM_UNKNOWN;
+}
+
+function lookupFamily(input) {
+  const q = String(input || '').trim().toLowerCase().replace(/^[.*\s]+/, '');
+  if (!q) return null;
+  const ext = q.includes('.') ? q.slice(q.lastIndexOf('.') + 1) : q;
+  if (RANSOM_BY_EXT[ext]) return RANSOM_FAMILIES[RANSOM_BY_EXT[ext]];
+  if (RANSOM_BY_EXT[q]) return RANSOM_FAMILIES[RANSOM_BY_EXT[q]];
+  if (q.includes('_readme')) return RANSOM_FAMILIES['STOP/Djvu'];
+  for (const key of Object.keys(RANSOM_FAMILIES)) {
+    const nl = key.toLowerCase();
+    if (q === nl || q.includes(nl) || nl.includes(q)) return RANSOM_FAMILIES[key];
+  }
+  return null;
+}
 
 function shannonEntropy(buf) {
   if (!buf.length) return 0;
@@ -269,11 +344,13 @@ function runScan(roots, sender, maxFiles) {
 
   const rank = { RANSOM_NOTE: 0, ENCRYPTED: 1, DOUBLE_EXT: 2, SUSPICIOUS: 3, EXECUTABLE: 4 };
   flagged.sort((a, b) => (rank[a.category] ?? 9) - (rank[b.category] ?? 9));
+  const hasRansom = (counts.ENCRYPTED || 0) > 0 || (counts.RANSOM_NOTE || 0) > 0;
   return {
     scanned, counts,
     flagged: flagged.slice(0, 500),
     truncated: flagged.length > 500,
-    reachedCap: scanned >= maxFiles
+    reachedCap: scanned >= maxFiles,
+    family: hasRansom ? identifyFamily(flagged) : null
   };
 }
 
@@ -418,6 +495,24 @@ ipcMain.handle('app-scan', async () => {
 
   const suspectCount = items.filter((i) => i.suspicious).length + flaggedFiles.length;
   return { items, flaggedFiles, total: items.length, checked, suspectCount };
+});
+
+// 🔑 解藥查詢:手動輸入副檔名/勒索信檔名/家族名稱 → 回家族與免費解藥資訊
+ipcMain.handle('ransom-lookup', async (_e, input) => {
+  const fam = lookupFamily(input);
+  return { matched: !!fam, family: fam || RANSOM_UNKNOWN };
+});
+
+// 用系統預設瀏覽器開啟外部連結(只允許 https，避免被塞惡意協定)
+ipcMain.handle('open-url', async (_e, url) => {
+  try {
+    const u = String(url || '');
+    if (!/^https:\/\//i.test(u)) return { ok: false, error: '只允許 https 連結' };
+    await shell.openExternal(u);
+    return { ok: true };
+  } catch (err) {
+    return { ok: false, error: (err && err.message) || String(err) };
+  }
 });
 
 // 刪除應用程式掃描標記的可疑檔
