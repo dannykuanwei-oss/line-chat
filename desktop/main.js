@@ -241,6 +241,16 @@ function magicMismatch(buf, ext) {
   return !check();                 // 有規則但檔頭對不上 → 不符
 }
 
+// 有 magic-byte 規則可驗證的副檔名(結構化檔:圖片/文件/壓縮)
+const MAGIC_KNOWN = new Set(['jpg', 'jpeg', 'png', 'gif', 'pdf', 'zip', 'docx', 'xlsx', 'pptx', 'rar', 'mp3', 'mp4']);
+
+// 高風險位置:下載 / 暫存 / 桌面。放在這些地方的執行檔才提醒,
+// 避免把 Program Files 等正常位置成千上萬個程式與腳本全部誤判成病毒。
+function inRiskyLocation(fp) {
+  const p = String(fp).toLowerCase().replace(/\\/g, '/');
+  return /\/(downloads?|temp|tmp|desktop|appdata\/local\/temp)\//.test(p);
+}
+
 function classifyFile(fp) {
   let st;
   try { st = fs.statSync(fp); } catch (_) { return null; }
@@ -251,27 +261,31 @@ function classifyFile(fp) {
   const ext = parts.length > 1 ? parts[parts.length - 1] : '';
   const prevExt = parts.length > 2 ? parts[parts.length - 2] : '';
 
-  // 勒索通知檔
+  // 1) 勒索通知檔(特徵明確)
   for (const re of RANSOM_NOTE) {
     if (re.test(name)) return mk('RANSOM_NOTE', '勒索通知檔', name, fp,
       '這像是勒索病毒留下的「付贖金說明」檔。看到它代表電腦可能已被勒索病毒感染。', st.size);
   }
-  // 勒索副檔名
+  // 2) 已知勒索病毒副檔名(特徵明確)
   if (RANSOM_EXT.has(ext)) return mk('ENCRYPTED', '疑似被勒索病毒加密', name, fp,
     '副檔名「.' + ext + '」是已知勒索病毒會加上的。檔案可能已被加密鎖住。', st.size);
 
-  // 雙副檔名偽裝:看似文件,其實是執行檔/腳本
+  // 3) 雙副檔名偽裝:看似文件,其實是執行檔/腳本 —— 真正危險,一律標記
   if (prevExt && DOCUMENT_EXT.has(prevExt) && EXEC_EXT.has(ext)) {
     return mk('DOUBLE_EXT', '雙副檔名偽裝(危險)', name, fp,
       '檔名看起來像「.' + prevExt + '」文件,實際上是可執行檔「.' + ext + '」。這是木馬常見偽裝,別點開。', st.size);
   }
-  // 可執行檔(提醒,非一定是病毒)
+  // 4) 可執行檔/腳本:只有在「下載 / 暫存 / 桌面」等高風險位置才提醒。
+  //    正常安裝位置(Program Files…)的程式不報,避免大量誤判。
   if (EXEC_EXT.has(ext)) {
-    return mk('EXECUTABLE', '可執行檔 / 腳本', name, fp,
-      '這是可執行檔或腳本(.' + ext + ')。若來路不明請勿執行;確定是你要的程式才開。', st.size);
+    if (inRiskyLocation(fp)) {
+      return mk('EXECUTABLE', '下載區的執行檔 / 腳本', name, fp,
+        '在下載/暫存/桌面發現可執行檔(.' + ext + ')。若不是你自己下載要用的程式,請勿執行。', st.size);
+    }
+    return mk('HEALTHY', '', name, fp, '', st.size);
   }
 
-  // 讀檔頭做進一步判斷
+  // 5) 讀檔頭做內容判斷
   let head = Buffer.alloc(0);
   try {
     const fd = fs.openSync(fp, 'r');
@@ -281,22 +295,28 @@ function classifyFile(fp) {
     head = b.slice(0, n);
   } catch (_) { /* 讀不到就跳過內容判斷 */ }
 
-  if (head.length >= 16) {
+  if (head.length >= 32) {
     const entropy = shannonEntropy(head);
-    const mismatch = magicMismatch(head, ext);
     const normalHighEntropy = HIGH_ENTROPY_NORMAL.has(ext);
-    // 高熵 + 不是本來就該高熵的格式 → 疑似被加密
-    if (entropy > 7.5 && !normalHighEntropy && ext !== '') {
+    const known = MAGIC_KNOWN.has(ext);
+    const mismatch = known && magicMismatch(head, ext);
+    // 結構化檔(圖片/文件)內容卻是高亂度亂碼 → 典型被加密特徵
+    if (mismatch && entropy >= 7.9) {
       return mk('ENCRYPTED', '疑似加密 / 內容異常', name, fp,
-        '檔案內容亂度極高(像被加密),而「.' + ext + '」正常不該這樣。未必是病毒,但建議確認來源與是否能正常開啟。', st.size);
+        '自稱 .' + ext + ' 但內容是高亂度亂碼,符合被加密的特徵(也可能是檔案損毀)。', st.size);
     }
-    // 檔頭與副檔名不符(但沒有高熵)→ 可疑偽裝
-    if (mismatch && !normalHighEntropy) {
-      return mk('SUSPICIOUS', '副檔名與實際內容不符', name, fp,
-        '檔頭顯示它其實不是「.' + ext + '」。可能被改過副檔名偽裝,未必是病毒,開啟前請留意。', st.size);
+    // 結構化檔內容不符但非高亂度 → 多半是改名/損毀,未必是病毒
+    if (mismatch) {
+      return mk('SUSPICIOUS', '副檔名與內容不符', name, fp,
+        '檔頭顯示它其實不是「.' + ext + '」,可能被改過副檔名或檔案損毀(未必是病毒)。', st.size);
+    }
+    // 未知副檔名、亂度極高、又不是本來就該高亂度的壓縮/影音 → 提醒但說明未必是病毒
+    if (!normalHighEntropy && !known && ext !== '' && entropy >= 7.95) {
+      return mk('SUSPICIOUS', '內容幾乎完全隨機', name, fp,
+        '內容亂度極高(壓縮檔或加密檔都會這樣)。你認得這個檔就沒關係,不認得才需留意。', st.size);
     }
   }
-  return mk('HEALTHY', '正常', name, fp, '', st.size);
+  return mk('HEALTHY', '', name, fp, '', st.size);
 }
 
 function mk(category, label, name, filePath, reason, size) {
