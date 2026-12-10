@@ -61,6 +61,9 @@ dependencies {
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.8.1")
     implementation("androidx.documentfile:documentfile:1.0.1")
 
+    // Google Play 訂閱(Premium 解鎖「清除病毒」功能)
+    implementation("com.android.billingclient:billing-ktx:7.1.1")
+
     // 遠端 VPN(WireGuard):匯入設定檔連到外部 VPN 伺服器以隱藏 IP
     implementation("com.wireguard.android:tunnel:1.0.20260102")
     coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.2")

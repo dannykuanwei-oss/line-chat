@@ -57,6 +57,7 @@ import com.guardian.app.scan.TestSamples
 import com.guardian.app.scam.ScamDetector
 import com.guardian.app.scam.ScamSms
 import com.guardian.app.scam.SmsScanner
+import com.guardian.app.billing.BillingManager
 import com.guardian.app.security.IpCheck
 import com.guardian.app.security.PwnedCheck
 import com.guardian.app.ui.theme.*
@@ -103,9 +104,24 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+// Premium(訂閱)狀態與「要求升級」動作,透過 CompositionLocal 傳到各畫面
+val LocalPremium = staticCompositionLocalOf { false }
+val LocalUpgrade = staticCompositionLocalOf<() -> Unit> { {} }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun AppRoot() {
+    val ctx = LocalContext.current
+    val billing = remember { BillingManager(ctx.applicationContext) }
+    LaunchedEffect(Unit) { billing.connect() }
+    val premiumReal by billing.isPremium.collectAsState()
+    val price by billing.priceText.collectAsState()
+    val status by billing.status.collectAsState()
+    // full 版(側載)無法經 Play 扣款,直接視為已解鎖;play 版(上架)才真的用訂閱狀態
+    val premium = BuildConfig.AUTO_SCAN || premiumReal
+    var showUpgrade by remember { mutableStateOf(false) }
+    LaunchedEffect(premium) { if (premium) showUpgrade = false }
+
     var tab by remember { mutableStateOf(0) }
     val tabs = listOf(
         "掃描" to Icons.Default.Security,
@@ -146,16 +162,78 @@ fun AppRoot() {
             }
         }
     ) { pad ->
-        Box(Modifier.padding(pad)) {
-            when (tab) {
-                0 -> ScanScreen()
-                1 -> UrlScreen()
-                2 -> ScamScreen()
-                3 -> RemoveScreen()
-                else -> SettingsScreen()
+        CompositionLocalProvider(
+            LocalPremium provides premium,
+            LocalUpgrade provides { showUpgrade = true }
+        ) {
+            Box(Modifier.padding(pad)) {
+                when (tab) {
+                    0 -> ScanScreen()
+                    1 -> UrlScreen()
+                    2 -> ScamScreen()
+                    3 -> RemoveScreen()
+                    else -> SettingsScreen()
+                }
             }
         }
     }
+
+    if (showUpgrade) {
+        UpgradeDialog(
+            price = price,
+            status = status,
+            onSubscribe = { (ctx as? Activity)?.let { billing.launchSubscribe(it) } },
+            onRestore = { billing.refresh() },
+            onDismiss = { showUpgrade = false }
+        )
+    }
+}
+
+@Composable
+fun UpgradeDialog(
+    price: String?,
+    status: String,
+    onSubscribe: () -> Unit,
+    onRestore: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("升級 Premium 解鎖「清除病毒」") },
+        text = {
+            Column {
+                Text("偵測與掃描永遠免費。要「刪除惡意檔 / 一鍵清除 / 移除可疑 App」這些清除動作,需訂閱 Premium。", fontSize = 13.sp)
+                Spacer(Modifier.height(10.dp))
+                Text("Premium 可用:", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                listOf(
+                    "🗑️ 刪除掃到的惡意檔",
+                    "🧹 一鍵清除全部可疑檔",
+                    "📱 一鍵帶你移除可疑 App"
+                ).forEach { Text("• $it", color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
+                Spacer(Modifier.height(12.dp))
+                Text(
+                    "費用:${price ?: "以 Google Play 顯示為準"} / 每月,自動續訂。" +
+                        "可隨時在 Google Play →「訂閱」取消;取消後到當期結束前仍可使用。",
+                    color = Color(0xFF5C6F94), fontSize = 11.5.sp
+                )
+                if (status.isNotBlank()) {
+                    Spacer(Modifier.height(8.dp))
+                    Text(status, color = Amber, fontSize = 12.sp)
+                }
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = onSubscribe) {
+                Text("訂閱(每月)", color = Cyan, fontWeight = FontWeight.Bold)
+            }
+        },
+        dismissButton = {
+            Row {
+                TextButton(onClick = onRestore) { Text("已訂閱?還原", color = TxtDim) }
+                TextButton(onClick = onDismiss) { Text("稍後") }
+            }
+        }
+    )
 }
 
 @Composable
@@ -275,12 +353,14 @@ fun AppCard(app: AppRisk, ctx: Context) {
                 }
                 if (app.level == RiskLevel.HIGH || app.level == RiskLevel.MEDIUM) {
                     Spacer(Modifier.height(10.dp))
+                    val premium = LocalPremium.current
+                    val upgrade = LocalUpgrade.current
                     OutlinedButton(
-                        onClick = { uninstallApp(ctx, app.packageName) },
+                        onClick = { if (premium) uninstallApp(ctx, app.packageName) else upgrade() },
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = Red)
                     ) {
-                        Icon(Icons.Default.Delete, null, Modifier.size(18.dp))
-                        Spacer(Modifier.width(6.dp)); Text("移除這個 App")
+                        Icon(if (premium) Icons.Default.Delete else Icons.Default.Lock, null, Modifier.size(18.dp))
+                        Spacer(Modifier.width(6.dp)); Text(if (premium) "移除這個 App" else "移除這個 App(需升級)")
                     }
                 }
             }
@@ -348,6 +428,8 @@ fun FileScanContent() {
     val deleted = remember { mutableStateListOf<String>() }
     var confirmDelete by remember { mutableStateOf<FileReport?>(null) }
     var confirmDeleteAll by remember { mutableStateOf<List<FileReport>?>(null) }
+    val premium = LocalPremium.current
+    val upgrade = LocalUpgrade.current
 
     fun runTestScan() {
         scanning = true; result = null; isTest = true; deleted.clear()
@@ -527,13 +609,17 @@ fun FileScanContent() {
             }
             if (deletable.isNotEmpty()) {
                 Button(
-                    onClick = { confirmDeleteAll = deletable },
+                    onClick = { if (premium) confirmDeleteAll = deletable else upgrade() },
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(containerColor = Red, contentColor = Color(0xFF2A0A14))
                 ) {
-                    Icon(Icons.Default.Delete, null, Modifier.size(18.dp))
-                    Spacer(Modifier.width(6.dp)); Text("🧹 一鍵清除全部可疑檔 (${deletable.size})", fontWeight = FontWeight.Bold)
+                    Icon(if (premium) Icons.Default.Delete else Icons.Default.Lock, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        if (premium) "🧹 一鍵清除全部可疑檔 (${deletable.size})" else "🧹 一鍵清除全部可疑檔(需升級)",
+                        fontWeight = FontWeight.Bold
+                    )
                 }
                 Spacer(Modifier.height(8.dp))
             }
@@ -557,8 +643,8 @@ fun FileScanContent() {
                     }
                     if (canDelete && !isDeleted) {
                         Spacer(Modifier.width(6.dp))
-                        TextButton(onClick = { confirmDelete = f }) {
-                            Text("🗑️ 刪除", color = Red, fontSize = 13.sp)
+                        TextButton(onClick = { if (premium) confirmDelete = f else upgrade() }) {
+                            Text(if (premium) "🗑️ 刪除" else "🗑️ 刪除🔒", color = Red, fontSize = 13.sp)
                         }
                     }
                 }
@@ -1152,8 +1238,41 @@ fun SettingsScreen() {
         else wgMsg = "未授權 VPN,無法連線"
     }
 
+    val premium = LocalPremium.current
+    val upgrade = LocalUpgrade.current
+
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Text("即時防護設定", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        Spacer(Modifier.height(14.dp))
+
+        // Premium 會員狀態
+        Surface(
+            color = if (premium) Green.copy(alpha = 0.12f) else Cyan.copy(alpha = 0.12f),
+            shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(Modifier.padding(16.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Icon(if (premium) Icons.Default.Verified else Icons.Default.WorkspacePremium,
+                        null, tint = if (premium) Green else Cyan, modifier = Modifier.size(24.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(if (premium) "Premium 會員(已解鎖清除功能)" else "升級 Premium",
+                        color = if (premium) Green else Cyan, fontWeight = FontWeight.Bold, fontSize = 15.sp)
+                }
+                Spacer(Modifier.height(6.dp))
+                Text(
+                    if (premium) "你已可使用刪除惡意檔、一鍵清除、移除可疑 App 等清除功能。訂閱管理請到 Google Play →「訂閱」。"
+                    else "偵測與掃描免費。訂閱後解鎖「刪除惡意檔 / 一鍵清除 / 移除可疑 App」等清除功能,每月自動續訂、可隨時取消。",
+                    color = TxtDim, fontSize = 12.5.sp
+                )
+                if (!premium) {
+                    Spacer(Modifier.height(10.dp))
+                    Button(
+                        onClick = upgrade,
+                        colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
+                    ) { Text("查看訂閱方案", fontWeight = FontWeight.Bold) }
+                }
+            }
+        }
         Spacer(Modifier.height(14.dp))
 
         var rtOn by remember { mutableStateOf(Prefs.isRealtimeOn(ctx)) }
