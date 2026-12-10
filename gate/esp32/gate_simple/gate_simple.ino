@@ -3,8 +3,11 @@
  *
  * 手機網頁 ──網路──▶ 免費公用轉送站（MQTT） ──網路──▶ 這塊 ESP32 ──▶ 繼電器 ──▶ 遙控器 / 控制箱
  *
- * 這塊 ESP32 就是「資料庫」：家人帳號、密碼（只存加密後的金鑰）、開門紀錄都存在這裡，
- * 在網頁上新增家人、改密碼都不用再燒程式。
+ * 這塊 ESP32 就是「資料庫」：家人帳號、權限、密碼（只存加密後的金鑰）、開門紀錄都存在這裡。
+ * 程式裡不用寫帳號：第一個在網頁上註冊的人自動變成管理員，之後的人註冊後要等管理員核准。
+ * 權限：管理員（可以開門＋管理家人）、一般（可以開門）、待核准（不能開門）。
+ *
+ * ★ 忘記管理員密碼：插著電，按住板子上的 BOOT 鍵 10 秒，所有帳號和紀錄會清空，重新註冊。
  *
  * 安全：
  *   - 每個指令都用「專屬暗碼＋名字＋密碼」算出的金鑰簽名，別人沒辦法假造
@@ -28,9 +31,6 @@
 // ======== 請改成你自己的設定 ========
 const char* WIFI_SSID      = "你家的WiFi名稱";
 const char* WIFI_PASSWORD  = "你家的WiFi密碼";
-// 管理員帳號（可以在網頁上新增／刪除家人）。之後密碼可以在網頁上改
-const char* OWNER_NAME     = "管理員";
-const char* OWNER_PASSWORD = "你的開門密碼";
 // 專屬暗碼：32 個 0-9a-f 的字，要跟手機網址 # 後面那串一樣（必填）
 const char* HOUSE_SECRET   = "";
 
@@ -44,7 +44,6 @@ const int PIN_CLOSE = 25;
 const bool RELAY_ACTIVE_LOW = true;
 const int PRESS_MS = 500;   // 模擬按住按鈕多久（毫秒）
 // ====================================
-// ★ 忘記管理員密碼：改掉上面的 OWNER_PASSWORD 重新燒一次（家人帳號和紀錄會清空）
 
 // 轉送站（要跟網頁裡的一樣，通常不用改）
 const char* MQTT_HOST = "broker.emqx.io";
@@ -61,7 +60,8 @@ const int LED = 2;  // 板子上的藍色 LED：亮 = 已連上轉送站
 
 String base;            // 頻道
 uint8_t logKey[32];     // 加密紀錄用
-JsonDocument users;     // {"名字": {"k": "金鑰hex", "a": true/false}}
+uint8_t houseKey[32];   // 註冊用（有專屬暗碼的人才能註冊）
+JsonDocument users;     // {"名字": {"k": "金鑰hex", "r": "admin" / "user" / "pending"}}
 JsonDocument logDoc;    // [{"t": 秒, "u": 名字, "c": "open", "x": "對象"}]
 String seen[32];        // 最近用過的指令編號（防重播）
 int seenIdx = 0;
@@ -131,28 +131,30 @@ bool userKey(const String& name, uint8_t key[32]) {
   if (u.isNull()) return false;
   return fromHex(u["k"] | "", key, 32);
 }
-bool isAdmin(const String& name) { return users[name]["a"] | false; }
+String roleOf(const String& name) { return users[name]["r"] | ""; }
+bool isAdmin(const String& name) { return roleOf(name) == "admin"; }
+bool canPress(const String& name) { String r = roleOf(name); return r == "admin" || r == "user"; }
+
+void wipeAll() {
+  users.clear();
+  users.to<JsonObject>();
+  saveUsers();
+  prefs.putString("log", "[]");
+}
 
 void loadAll() {
-  String material = String(HOUSE_SECRET) + ":" + OWNER_NAME + ":" + OWNER_PASSWORD;
-  String codeHash = sha256Hex(material);
-  bool ok = prefs.getString("code", "") == codeHash &&
-            !deserializeJson(users, prefs.getString("users", "{}")) && userCount() > 0;
-  if (!ok) {
-    Serial.println("第一次使用這組設定，建立管理員帳號（約幾秒）…");
-    users.clear();
-    uint8_t k[32];
-    pbkdf2(material, k);
-    users[OWNER_NAME]["k"] = toHex(k, 32);
-    users[OWNER_NAME]["a"] = true;
-    saveUsers();
+  String codeHash = sha256Hex(String("secret:") + HOUSE_SECRET);
+  if (prefs.getString("code", "") != codeHash || deserializeJson(users, prefs.getString("users", "{}")) || !users.is<JsonObject>()) {
+    Serial.println("新的專屬暗碼，清空帳號，等第一個人註冊");
+    wipeAll();
     prefs.putString("code", codeHash);
-    prefs.putString("log", "[]");
   }
   if (deserializeJson(logDoc, prefs.getString("log", "[]")) || !logDoc.is<JsonArray>()) logDoc.to<JsonArray>();
   base = "hg2/" + sha256Hex(String("topic:") + HOUSE_SECRET).substring(0, 32);
   String lk = String("log:") + HOUSE_SECRET;
   sha256((const uint8_t*)lk.c_str(), lk.length(), logKey);
+  String hk = String("house:") + HOUSE_SECRET;
+  sha256((const uint8_t*)hk.c_str(), hk.length(), houseKey);
   Serial.printf("帳號數：%d\n", userCount());
 }
 
@@ -172,7 +174,7 @@ void publishInfo() {
   for (JsonPair p : users.as<JsonObject>()) {
     JsonObject o = ul.add<JsonObject>();
     o["n"] = p.key().c_str();
-    o["a"] = p.value()["a"] | false;
+    o["r"] = p.value()["r"] | "";
   }
   info["log"] = logDoc;
   String pt; serializeJson(info, pt);
@@ -196,7 +198,7 @@ void publishInfo() {
   mqtt.publish((base + "/info").c_str(), (const uint8_t*)payload.c_str(), payload.length(), true);
 }
 
-void addLog(const String& u, const char* c, const String& x = "") {
+void addLog(const String& u, const String& c, const String& x = "") {
   JsonArray a = logDoc.as<JsonArray>();
   JsonObject e = a.add<JsonObject>();
   e["t"] = (uint32_t)time(nullptr);
@@ -229,7 +231,7 @@ void ack(const String& n, bool ok, const char* err = nullptr) {
   mqtt.publish((base + "/ack").c_str(), out.c_str());
 }
 
-bool validName(const String& t) {
+bool validName(const String& t) {  // 名字自己選：1～10 個中文字（30 bytes）
   return t.length() >= 1 && t.length() <= 30 && t.indexOf('|') < 0 && t.indexOf('"') < 0;
 }
 
@@ -237,16 +239,18 @@ bool validName(const String& t) {
 void onMessage(char* topic, byte* payload, unsigned int length) {
   JsonDocument doc;
   if (deserializeJson(doc, payload, length)) return;
-  String u = doc["u"] | "", c = doc["c"] | "", n = doc["n"] | "", t = doc["t"] | "", k = doc["k"] | "", h = doc["h"] | "";
+  String u = doc["u"] | "", c = doc["c"] | "", n = doc["n"] | "", t = doc["t"] | "", k = doc["k"] | "",
+         r = doc["r"] | "", h = doc["h"] | "";
   double ts = doc["ts"] | 0.0;
   if (n.length() != 16 || h.length() != 64) return;
 
-  // 1. 這個人存在嗎？簽名對嗎？（不對就直接忽略）
+  // 1. 用誰的金鑰檢查簽名？註冊用「家的金鑰」（有專屬暗碼才有），其他用這個人自己的金鑰
   uint8_t key[32];
-  if (!userKey(u, key)) return;
+  if (c == "register") memcpy(key, houseKey, 32);
+  else if (!userKey(u, key)) return;
   char tsb[24];
   snprintf(tsb, sizeof tsb, "%.0f", ts);
-  String m = u + "|" + c + "|" + tsb + "|" + n + "|" + t + "|" + k;
+  String m = u + "|" + c + "|" + tsb + "|" + n + "|" + t + "|" + k + "|" + r;
   if (!safeEqual(hmacHex(key, m), h)) { Serial.println("簽名不對，忽略"); return; }
 
   // 2. 防重播：用過的編號不能再用、時間要在 90 秒內
@@ -255,34 +259,46 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   double now = (double)time(nullptr) * 1000.0;
   if (fabs(now - ts) > 90000) { ack(n, false, "時間對不上，請檢查手機時間是否正確"); return; }
 
-  // 3. 執行
+  // 3. 開／停／關
   int pin = -1;
   if (c == "open") pin = PIN_OPEN;
   else if (c == "stop") pin = PIN_STOP;
   else if (c == "close") pin = PIN_CLOSE;
-
   if (pin >= 0) {
+    if (!canPress(u)) { ack(n, false, "還在等管理員核准，不能開門"); return; }
     Serial.printf("%s：%s\n", u.c_str(), c.c_str());
     press(pin);
     ack(n, true);
-    addLog(u, c.c_str());
+    addLog(u, c);
     publishInfo();
     return;
   }
 
-  // 改密碼／新增家人：新金鑰用自己的金鑰加密後才傳過來
+  // 新金鑰都是用簽名金鑰加密後才傳過來
   uint8_t newKey[32];
   bool hasKey = false;
   if (k.length()) {
     uint8_t enc[32], pad[32];
     if (!fromHex(k, enc, 32)) return;
-    String r = "rekey:" + n;
-    hmacSha256(key, 32, (const uint8_t*)r.c_str(), r.length(), pad);
+    String rk = "rekey:" + n;
+    hmacSha256(key, 32, (const uint8_t*)rk.c_str(), rk.length(), pad);
     for (int i = 0; i < 32; i++) newKey[i] = enc[i] ^ pad[i];
     hasKey = true;
   }
 
-  if (c == "setkey" && hasKey) {
+  if (c == "register" && hasKey) {
+    if (!validName(u)) { ack(n, false, "名字不能有 | 或 \"，最多 10 個中文字"); return; }
+    if (!users[u].isNull()) { ack(n, false, "這個名字已經有人用了"); return; }
+    if (userCount() >= MAX_USERS) { ack(n, false, "最多 10 個帳號"); return; }
+    bool first = userCount() == 0;
+    users[u]["k"] = toHex(newKey, 32);
+    users[u]["r"] = first ? "admin" : "pending";   // 第一個人是管理員
+    saveUsers();
+    ack(n, true);
+    publishVerifier(u);
+    addLog(u, "reg");
+    publishInfo();
+  } else if (c == "setkey" && hasKey) {
     users[u]["k"] = toHex(newKey, 32);
     saveUsers();
     ack(n, true);
@@ -295,11 +311,21 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
     bool exists = !users[t].isNull();
     if (!exists && userCount() >= MAX_USERS) { ack(n, false, "最多 10 個帳號"); return; }
     users[t]["k"] = toHex(newKey, 32);
-    if (!exists) users[t]["a"] = false;
+    if (!exists) users[t]["r"] = "user";
     saveUsers();
     ack(n, true);
     publishVerifier(t);
     addLog(u, exists ? "reset" : "add", t);
+    publishInfo();
+  } else if (c == "setrole") {
+    if (!isAdmin(u)) { ack(n, false, "只有管理員可以改權限"); return; }
+    if (t == u) { ack(n, false, "不能改自己的權限"); return; }
+    if (users[t].isNull()) { ack(n, false, "沒有這個人"); return; }
+    if (r != "admin" && r != "user" && r != "pending") return;
+    users[t]["r"] = r;
+    saveUsers();
+    ack(n, true);
+    addLog(u, "role-" + r, t);
     publishInfo();
   } else if (c == "deluser") {
     if (!isAdmin(u)) { ack(n, false, "只有管理員可以刪除家人"); return; }
@@ -336,13 +362,14 @@ void setup() {
   // 先把繼電器設成「放開」，避免開機時誤觸開門
   for (int pin : { PIN_OPEN, PIN_STOP, PIN_CLOSE }) relayWrite(pin, false);
   pinMode(LED, OUTPUT);
+  pinMode(0, INPUT_PULLUP);   // BOOT 鍵
   Serial.begin(115200);
   delay(200);
   if (strlen(HOUSE_SECRET) != 32) {
     Serial.println("⚠️ 請先填好 HOUSE_SECRET（32 個 0-9a-f 的字）");
     while (true) delay(1000);
   }
-  prefs.begin("gate2", false);
+  prefs.begin("gate3", false);
   loadAll();
 
   WiFi.mode(WIFI_STA);
@@ -365,8 +392,28 @@ void setup() {
   mqtt.setCallback(onMessage);
 }
 
+// 按住 BOOT 鍵 10 秒：清空所有帳號和紀錄
+void checkResetButton() {
+  static unsigned long downSince = 0;
+  if (digitalRead(0) == LOW) {
+    if (!downSince) downSince = millis();
+    if (millis() - downSince > 10000) {
+      Serial.println("清空所有帳號和紀錄！");
+      for (JsonPair p : users.as<JsonObject>()) mqtt.publish(verifierTopic(p.key().c_str()).c_str(), "", true);
+      wipeAll();
+      if (mqtt.connected()) publishInfo();
+      for (int i = 0; i < 10; i++) { digitalWrite(LED, i % 2); delay(150); }   // 閃燈表示完成
+      downSince = 0;
+      ESP.restart();
+    }
+  } else {
+    downSince = 0;
+  }
+}
+
 void loop() {
   static unsigned long lastTry = 0, lostSince = 0;
+  checkResetButton();
 
   if (WiFi.status() != WL_CONNECTED) {
     digitalWrite(LED, LOW);
