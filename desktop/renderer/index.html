@@ -180,7 +180,14 @@
   <section class="panel" id="panel-clean">
     <div class="card">
       <h2>勒索病毒清除步驟(電腦)</h2>
-      <p class="sub">電腦被鎖、檔案被加密、跳出勒索畫面時,照這些步驟處理。注意:清病毒 ≠ 解開被加密的檔案。</p>
+      <div class="result show r-green" style="margin:0 0 12px">
+        <h3>✅ 本程式可直接幫你清除</h3>
+        <ul>
+          <li>到「🗂️ 檔案掃描」掃到的可疑/偽裝執行檔 → 按「🗑️ 刪除此檔」直接刪。</li>
+          <li>到「🖥️ 應用程式」掃到的可疑開機啟動項 → 按「🧹 移除此啟動項」或「🧹 一鍵清除全部」,讓病毒無法開機後復活。</li>
+        </ul>
+      </div>
+      <p class="sub">下面是「<b>檔案已經被加密</b>」時的處置步驟 —— 這部分沒有任何程式能一鍵還原(加密檔要靠解藥或備份),所以只能照步驟做。清病毒 ≠ 解開被加密的檔案。</p>
       <div id="steps"></div>
       <div class="result show r-red" style="margin-top:6px">
         <h3>⛔ 絕對不要付贖金</h3>
@@ -327,7 +334,9 @@ document.getElementById('appScanBtn').onclick=async function(){
   }catch(e){ s.innerHTML='掃描失敗:'+esc(e.message||String(e)); }
   appScanning=false;
 };
+var appScanResult=null;
 function renderAppScan(r){
+  appScanResult=r;
   var el=document.getElementById('appRes');
   var cls,title;
   if(r.suspectCount>0){cls='r-amber';title='⚠️ 發現 '+r.suspectCount+' 個需留意的項目';}
@@ -337,14 +346,22 @@ function renderAppScan(r){
     '<div class="box"><b>'+r.total+'</b>開機自動啟動項</div>'+
     '<div class="box"><b style="color:var(--amber)">'+r.suspectCount+'</b>需留意</div>'+
     '<div class="box"><b>'+r.checked+'</b>已檢查檔案</div></div>';
-  // 可疑自動啟動項
-  var susItems=(r.items||[]).filter(function(i){return i.suspicious;});
+  // 一鍵清除全部標記項目
+  if(r.suspectCount>0){
+    html+='<button class="go" id="cleanAllBtn" style="width:100%;margin-top:10px;background:var(--red);color:#2a0a14">🧹 一鍵清除全部標記項目('+r.suspectCount+')</button>';
+    html+='<div class="note" style="margin-top:4px">會刪掉下面標為可疑的執行檔,並移除可疑的開機自動啟動項(讓病毒無法開機後自己復活)。本機系統(HKLM / 系統 LaunchDaemon)的項目可能需要系統管理員權限。</div>';
+  }
+  // 可疑自動啟動項(可移除)
+  var susItems=(r.items||[]).map(function(i,idx){return {i:i,idx:idx};}).filter(function(x){return x.i.suspicious;});
   if(susItems.length){
     html+='<div style="margin-top:12px"><div class="note" style="color:var(--amber);font-weight:700">⚠️ 可疑的開機自動啟動項</div>';
-    susItems.forEach(function(i){
-      html+='<div class="file"><div class="fn"><span class="badge b-amber">自動啟動</span>'+esc(i.name)+'</div>'+
+    susItems.forEach(function(x){
+      var i=x.i;
+      html+='<div class="file" data-auro="'+x.idx+'"><div class="fn"><span class="badge b-amber">自動啟動</span>'+esc(i.name)+'</div>'+
         '<div class="fp">位置:'+esc(i.location)+'<br>'+esc(i.command)+'</div>'+
-        '<div class="fr">'+i.reasons.map(esc).join('；')+'</div></div>';
+        '<div class="fr">'+i.reasons.map(esc).join('；')+'</div>'+
+        (i.remove?'<button class="ghost" data-auro-rm="'+x.idx+'" style="margin-top:7px;padding:6px 13px;color:var(--red);border-color:var(--red)">🧹 移除此啟動項</button>':'')+
+        '</div>';
     });
     html+='</div>';
   }
@@ -373,6 +390,44 @@ function renderAppScan(r){
   }
   el.className='result show '+cls; el.innerHTML=html;
   wireDeletes(el);
+  // 移除單一啟動項
+  el.querySelectorAll('[data-auro-rm]').forEach(function(b){
+    b.onclick=function(){ removeAutorunUI(parseInt(b.getAttribute('data-auro-rm'),10), b); };
+  });
+  var cab=document.getElementById('cleanAllBtn');
+  if(cab) cab.onclick=cleanAll;
+}
+async function removeAutorunUI(idx, btn){
+  var it=appScanResult&&appScanResult.items[idx];
+  if(!it||!it.remove) return;
+  if(btn&&!confirm('確定移除這個開機自動啟動項嗎?\n\n'+it.name+'\n'+it.command+'\n\n(只是不讓它開機自動執行;若對應檔案是病毒,請到「檔案掃描」或下方可疑檔清單刪除檔案本身。)')) return;
+  try{
+    var r=await window.guardian.removeAutorun(it.remove);
+    if(r&&r.ok){ if(btn) btn.outerHTML='<span style="color:var(--green);font-size:12.5px;font-weight:700">已移除啟動項 ✓</span>'; return true; }
+    else {
+      var msg=(r&&r.needAdmin)?'這個項目屬於「本機/系統」層級,需要系統管理員權限才能移除。請以系統管理員身分執行本程式後再試。':('移除失敗:'+((r&&r.error)||'未知'));
+      if(btn) alert(msg);
+      return false;
+    }
+  }catch(e){ if(btn) alert('移除失敗:'+(e.message||e)); return false; }
+}
+async function cleanAll(){
+  var r=appScanResult; if(!r) return;
+  var susItems=(r.items||[]).map(function(i,idx){return idx;}).filter(function(idx){return r.items[idx].suspicious && r.items[idx].remove;});
+  var files=(r.flaggedFiles||[]);
+  if(!confirm('要清除全部標記項目嗎?\n\n• 可疑執行檔 '+files.length+' 個(會刪除檔案)\n• 可疑開機啟動項 '+susItems.length+' 個(會停止開機自動執行)\n\n此動作無法復原。')) return;
+  var okFiles=0, okAuto=0, failAdmin=0;
+  for(var k=0;k<files.length;k++){
+    try{ var d=await window.guardian.deleteFile(files[k].path); if(d&&d.ok) okFiles++; }catch(e){}
+  }
+  for(var j=0;j<susItems.length;j++){
+    var it=r.items[susItems[j]];
+    try{ var a=await window.guardian.removeAutorun(it.remove); if(a&&a.ok) okAuto++; else if(a&&a.needAdmin) failAdmin++; }catch(e){}
+  }
+  var msg='清除完成:\n已刪除可疑檔 '+okFiles+'/'+files.length+'\n已移除啟動項 '+okAuto+'/'+susItems.length;
+  if(failAdmin>0) msg+='\n\n有 '+failAdmin+' 個系統層級項目需要系統管理員權限,請以管理員身分重開本程式再清一次。';
+  alert(msg);
+  document.getElementById('appScanBtn').click(); // 重新掃描看結果
 }
 
 /* ---------------- URL (same heuristics) ---------------- */

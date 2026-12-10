@@ -320,9 +320,9 @@ function listDir(d) { try { return fs.readdirSync(d, { withFileTypes: true }); }
 ipcMain.handle('app-scan', async () => {
   const items = [];          // 開機自動啟動項
   const flaggedFiles = [];   // 使用者區可疑檔
-  const push = (location, name, command) => {
+  const push = (location, name, command, remove) => {
     const reasons = autorunSuspect(command);
-    items.push({ location, name, command, suspicious: reasons.length > 0, reasons });
+    items.push({ location, name, command, suspicious: reasons.length > 0, reasons, remove });
   };
 
   if (process.platform === 'win32') {
@@ -334,14 +334,21 @@ ipcMain.handle('app-scan', async () => {
     ];
     for (const hive of RUN) {
       const rows = await regQuery(hive);
-      rows.forEach((r) => push('登錄檔 Run (' + (hive.startsWith('HKCU') ? '目前使用者' : '本機') + ')', r.name, r.command));
+      rows.forEach((r) => push(
+        '登錄檔 Run (' + (hive.startsWith('HKCU') ? '目前使用者' : '本機') + ')',
+        r.name, r.command,
+        { type: 'reg', hive, valueName: r.name, admin: hive.startsWith('HKLM') }
+      ));
     }
     // 啟動資料夾
     const startups = [];
     if (process.env.APPDATA) startups.push(path.join(process.env.APPDATA, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'));
     if (process.env.ProgramData) startups.push(path.join(process.env.ProgramData, 'Microsoft', 'Windows', 'Start Menu', 'Programs', 'Startup'));
     startups.forEach((sf) => listDir(sf).forEach((ent) => {
-      if (ent.isFile() && !/^desktop\.ini$/i.test(ent.name)) push('啟動資料夾', ent.name, path.join(sf, ent.name));
+      if (ent.isFile() && !/^desktop\.ini$/i.test(ent.name)) {
+        const full = path.join(sf, ent.name);
+        push('啟動資料夾', ent.name, full, { type: 'file', path: full });
+      }
     }));
   } else {
     // macOS / Linux:LaunchAgents / LaunchDaemons
@@ -353,13 +360,14 @@ ipcMain.handle('app-scan', async () => {
     ];
     agentDirs.forEach((d) => listDir(d).forEach((ent) => {
       if (ent.isFile() && ent.name.endsWith('.plist')) {
+        const full = path.join(d, ent.name);
         let cmd = ent.name;
         try {
-          const txt = fs.readFileSync(path.join(d, ent.name), 'utf8');
+          const txt = fs.readFileSync(full, 'utf8');
           const pm = txt.match(/<key>Program(Arguments)?<\/key>\s*<(string|array)>([\s\S]*?)<\/(string|array)>/i);
           if (pm) cmd = pm[3].replace(/<\/?string>/g, ' ').replace(/\s+/g, ' ').trim();
         } catch (_) {}
-        push('LaunchAgent/Daemon', ent.name, cmd);
+        push('LaunchAgent/Daemon', ent.name, cmd, { type: 'file', path: full, admin: d.startsWith('/Library') });
       }
     }));
   }
@@ -416,6 +424,29 @@ ipcMain.handle('app-scan', async () => {
 ipcMain.handle('delete-file', async (_e, filePath) => {
   try { fs.unlinkSync(filePath); return { ok: true }; }
   catch (err) { return { ok: false, error: err.message }; }
+});
+
+// 移除一個開機自動啟動項(讓病毒無法開機復活):刪登錄檔值或刪啟動檔
+ipcMain.handle('remove-autorun', async (_e, remove) => {
+  try {
+    if (!remove) return { ok: false, error: '沒有可移除的目標' };
+    if (remove.type === 'reg') {
+      await new Promise((resolve, reject) => {
+        execFile('reg', ['delete', remove.hive, '/v', remove.valueName, '/f'],
+          { timeout: 8000, windowsHide: true },
+          (err) => err ? reject(err) : resolve());
+      });
+      return { ok: true };
+    }
+    if (remove.type === 'file') {
+      fs.unlinkSync(remove.path);
+      return { ok: true };
+    }
+    return { ok: false, error: '未知的移除類型' };
+  } catch (err) {
+    const admin = remove && remove.admin;
+    return { ok: false, error: (err && err.message) || String(err), needAdmin: admin };
+  }
 });
 
 // 全面掃描:整台電腦(所有磁碟 + 使用者資料夾)
