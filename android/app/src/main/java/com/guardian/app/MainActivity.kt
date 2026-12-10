@@ -129,7 +129,8 @@ fun AppRoot() {
         "掃描" to Icons.Default.Security,
         "網址檢查" to Icons.Default.Link,
         "詐騙防護" to Icons.Default.Warning,
-        "清除" to Icons.Default.CleaningServices,
+        "清除" to Icons.Default.Build,
+        "自動清除" to Icons.Default.CleaningServices,
         "設定" to Icons.Default.Settings
     )
 
@@ -174,6 +175,7 @@ fun AppRoot() {
                     1 -> UrlScreen()
                     2 -> ScamScreen()
                     3 -> RemoveScreen()
+                    4 -> AutoCleanScreen()
                     else -> SettingsScreen()
                 }
             }
@@ -803,15 +805,11 @@ fun GuidanceCard() {
 }
 
 @Composable
-fun RemoveScreen() {
+fun AutoCleanScreen() {
     val ctx = LocalContext.current
     val premium = LocalPremium.current
     val upgrade = LocalUpgrade.current
     val scope = rememberCoroutineScope()
-    fun open(action: String) {
-        try { ctx.startActivity(Intent(action)) }
-        catch (e: Exception) { try { ctx.startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {} }
-    }
 
     // 一鍵處置狀態
     var busy by remember { mutableStateOf(false) }
@@ -882,10 +880,13 @@ fun RemoveScreen() {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.CleaningServices, null, tint = Cyan, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(8.dp))
-            Text("清除勒索病毒", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+            Text("自動清除", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
         }
-
-        Spacer(Modifier.height(12.dp))
+        Text(
+            "一鍵全自動:掃描全機 → 自動刪掉惡意檔 → 高風險 App 逐一跳出移除視窗讓你按確定。" +
+                "已加密的檔不會刪(留待解藥)。",
+            color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp)
+        )
         Button(
             onClick = { oneClickHandle() },
             enabled = !busy,
@@ -902,23 +903,40 @@ fun RemoveScreen() {
                 Text(if (premium) "🧹 一鍵處置中毒(自動掃描並清除)" else "🧹 一鍵處置中毒(需升級)", fontWeight = FontWeight.Bold)
             }
         }
-        Text(
-            "自動全機掃描,把可疑惡意檔「自動刪除」;高風險 App 會逐一跳出系統移除視窗讓你確認。" +
-                "已加密的檔不會刪(留待解藥)。",
-            color = Color(0xFF5C6F94), fontSize = 11.5.sp, modifier = Modifier.padding(top = 6.dp)
-        )
+        if (!premium) {
+            Text("此為升級解鎖功能,升級後即可全自動處置。", color = Color(0xFFFFB454), fontSize = 12.sp, modifier = Modifier.padding(top = 6.dp))
+        }
         if (resultMsg.isNotBlank()) {
-            Spacer(Modifier.height(8.dp))
+            Spacer(Modifier.height(10.dp))
             Surface(color = Green.copy(alpha = 0.12f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
                 Text(resultMsg, color = Green, fontSize = 12.5.sp, modifier = Modifier.padding(12.dp))
             }
         }
         Spacer(Modifier.height(14.dp))
-        Text("或照步驟手動處理:", color = TxtDim, fontWeight = FontWeight.Bold, fontSize = 13.sp)
-        Spacer(Modifier.height(8.dp))
+        Surface(color = Card, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+            Text("💡 若手機已被鎖住、無法正常操作,請改到「清除」分頁照步驟手動處理(斷網、進安全模式…)。",
+                color = TxtDim, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+        }
+    }
+}
+
+@Composable
+fun RemoveScreen() {
+    val ctx = LocalContext.current
+    fun open(action: String) {
+        try { ctx.startActivity(Intent(action)) }
+        catch (e: Exception) { try { ctx.startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {} }
+    }
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Build, null, tint = Cyan, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("清除勒索病毒", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        }
         Text(
             "手機被鎖、跳出勒索畫面時,照這些步驟把病毒清掉、把手機搶回來。" +
-                "注意:清病毒 ≠ 解密檔案——清掉後「鎖螢幕型」就解決;「加密型」的檔案仍需到「全面掃描」查免費解藥或從備份救援。",
+                "注意:清病毒 ≠ 解密檔案——清掉後「鎖螢幕型」就解決;「加密型」的檔案仍需到「掃描」查免費解藥或從備份救援。" +
+                "想全自動處理,請用「自動清除」分頁。",
             color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp)
         )
         StepCard("1", "立刻斷網", "關閉 Wi-Fi 與行動網路,阻止病毒擴散與回傳資料。", null, null, ::open)
