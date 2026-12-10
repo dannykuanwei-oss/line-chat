@@ -48,28 +48,36 @@
   .msg.err { color: #f87171; }
   h2 { font-size: 15px; color: #9ca3af; margin: 28px 0 8px; font-weight: 500; }
   ul { list-style: none; margin: 0; padding: 0; font-size: 14px; color: #d1d5db; }
-  li { padding: 8px 0; border-bottom: 1px solid #1f2937; }
-  .pwbox { margin-top: 28px; background: #1f2937; border-radius: 14px; padding: 4px 16px; }
-  .pwbox summary { cursor: pointer; padding: 12px 0; font-size: 16px; }
-  .pwbox form { padding-bottom: 8px; }
-  .pwbox input { background: #111827; }
+  li { padding: 8px 0; border-bottom: 1px solid #1f2937; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .box { margin-top: 16px; background: #1f2937; border-radius: 14px; padding: 4px 16px; }
+  .box summary { cursor: pointer; padding: 12px 0; font-size: 16px; }
+  .box form { padding-bottom: 8px; }
+  .box input { background: #111827; }
+  .box li { border-color: #374151; }
+  .del { background: #7f1d1d; color: #fecaca; padding: 8px 12px; border-radius: 10px; font-size: 14px; }
+  .tag { font-size: 12px; color: #fbbf24; }
   .link { display: block; margin: 28px auto 0; background: none; color: #6b7280; font-size: 14px; text-decoration: underline; }
-  .hint { color: #9ca3af; font-size: 13px; line-height: 1.6; margin: 4px 0 12px; }
+  .me { text-align: center; color: #9ca3af; font-size: 14px; margin: -16px 0 20px; }
 </style>
 </head>
 <body>
 <main>
   <h1>🏠 家裡大門</h1>
-  <p class="sub" id="sub">請輸入開門密碼</p>
+  <p class="sub" id="sub">請登入</p>
+
+  <section id="nosecret" class="hidden">
+    <p class="msg err">請用專屬網址打開（網址後面要有 # 和一串英文數字）。</p>
+  </section>
 
   <form id="login" class="hidden">
-    <input type="password" id="pw" placeholder="開門密碼" autocomplete="current-password" required>
-    <p class="hint">第一次使用：輸入你寫在 ESP32 程式裡的 <b>GATE_PASSWORD</b>。之後可以在下面「改密碼」換掉。</p>
-    <button class="primary" id="loginBtn">進入</button>
+    <input id="name" placeholder="名字（例如：管理員、爸爸）" autocomplete="username" required maxlength="10">
+    <input type="password" id="pw" placeholder="密碼" autocomplete="current-password" required>
+    <button class="primary" id="loginBtn">登入</button>
     <div class="msg err" id="loginMsg"></div>
   </form>
 
   <section id="panel" class="hidden">
+    <p class="me" id="me"></p>
     <div class="status"><span class="dot" id="dot"></span><span id="statusText">連線中…</span></div>
     <div class="pad">
       <button class="btn open" data-cmd="open" disabled><span class="ico">⬆️</span>開門</button>
@@ -78,11 +86,11 @@
     </div>
     <div class="msg" id="msg"></div>
 
-    <h2>這支手機最近的操作</h2>
-    <ul id="history"><li>還沒有紀錄</li></ul>
+    <h2>開門紀錄（全家共用）</h2>
+    <ul id="log"><li>讀取中…</li></ul>
 
-    <details class="pwbox">
-      <summary>🔑 改密碼</summary>
+    <details class="box">
+      <summary>🔑 改我的密碼</summary>
       <form id="pwForm">
         <input type="password" id="newPw" placeholder="新密碼（至少 4 個字）" autocomplete="new-password" minlength="4" required>
         <input type="password" id="newPw2" placeholder="再輸入一次新密碼" autocomplete="new-password" minlength="4" required>
@@ -90,7 +98,20 @@
         <div class="msg" id="pwMsg"></div>
       </form>
     </details>
-    <button class="link" id="logout">登出（換密碼或換人用時）</button>
+
+    <details class="box hidden" id="adminBox">
+      <summary>👨‍👩‍👧 家人帳號（管理員）</summary>
+      <ul id="users"></ul>
+      <h2>新增家人／重設密碼</h2>
+      <form id="addForm">
+        <input id="addName" placeholder="名字（例如：爸爸）" maxlength="10" required>
+        <input type="password" id="addPw" placeholder="他的密碼（至少 4 個字）" minlength="4" required>
+        <button class="primary" id="addBtn">儲存</button>
+        <div class="msg" id="addMsg"></div>
+      </form>
+    </details>
+
+    <button class="link" id="logout">登出</button>
   </section>
 </main>
 
@@ -104,9 +125,10 @@ const ITER = 20000;
 const NAMES = { open: '開門', stop: '停止', close: '關門' };
 
 const $ = (id) => document.getElementById(id);
-const enc = new TextEncoder();
+const enc = new TextEncoder(), dec = new TextDecoder();
 const hex = (buf) => [...new Uint8Array(buf)].map((b) => b.toString(16).padStart(2, '0')).join('');
-const unhex = (h) => new Uint8Array(h.match(/../g).map((x) => parseInt(x, 16)));
+const unhex = (h) => new Uint8Array((h.match(/../g) || []).map((x) => parseInt(x, 16)));
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const store = {
   get(k) { try { return localStorage.getItem(k); } catch { return null; } },
   set(k, v) { try { localStorage.setItem(k, v); } catch {} },
@@ -120,25 +142,43 @@ const SECRET = (() => {
   return store.get('gate-secret') || '';
 })();
 
-// ===== 密碼 → 金鑰 / 頻道 =====
-async function deriveKey(password) {
-  const material = SECRET ? SECRET + ':' + password : password;
-  const base = await crypto.subtle.importKey('raw', enc.encode(material), 'PBKDF2', false, ['deriveBits']);
-  const bits = await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(SALT), iterations: ITER }, base, 256);
-  return hex(bits);
+// ===== 加密小工具 =====
+async function deriveKey(name, password) {
+  const base = await crypto.subtle.importKey('raw', enc.encode(`${SECRET}:${name}:${password}`), 'PBKDF2', false, ['deriveBits']);
+  return hex(await crypto.subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: enc.encode(SALT), iterations: ITER }, base, 256));
 }
 async function sha256hex(s) { return hex(await crypto.subtle.digest('SHA-256', enc.encode(s))); }
-async function hmac(keyHex, msg) {
-  const k = await crypto.subtle.importKey('raw', unhex(keyHex), { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
-  return hex(await crypto.subtle.sign('HMAC', k, enc.encode(msg)));
+async function hmacRaw(keyBytes, msg) {
+  const k = await crypto.subtle.importKey('raw', keyBytes, { name: 'HMAC', hash: 'SHA-256' }, false, ['sign']);
+  return new Uint8Array(await crypto.subtle.sign('HMAC', k, enc.encode(msg)));
 }
-async function topicFor(keyHex) { return 'hg1/' + (await sha256hex('topic:' + keyHex)).slice(0, 32); }
-function nonce() { return hex(crypto.getRandomValues(new Uint8Array(8))); }
+const hmac = async (keyHex, msg) => hex(await hmacRaw(unhex(keyHex), msg));
+const nonce = () => hex(crypto.getRandomValues(new Uint8Array(8)));
+const xorHex = (a, b) => hex(unhex(a).map((x, i) => x ^ unhex(b)[i]));
+
+let BASE = '', LOGKEY = null;
+async function setupTopics() {
+  BASE = 'hg2/' + (await sha256hex('topic:' + SECRET)).slice(0, 32);
+  LOGKEY = new Uint8Array(await crypto.subtle.digest('SHA-256', enc.encode('log:' + SECRET)));
+}
+const vTopic = async (name) => BASE + '/v/' + (await sha256hex('v:' + name)).slice(0, 16);
+
+async function decryptInfo(text) {
+  const { n, c, t } = JSON.parse(text);
+  if (hex(await hmacRaw(LOGKEY, `tag:${n}:${c}`)).slice(0, 32) !== t) throw new Error('bad tag');
+  const ct = unhex(c), pt = new Uint8Array(ct.length);
+  for (let off = 0, blk = 0; off < ct.length; off += 32, blk++) {
+    const ks = await hmacRaw(LOGKEY, `${n}:${blk}`);
+    for (let j = 0; j < 32 && off + j < ct.length; j++) pt[off + j] = ct[off + j] ^ ks[j];
+  }
+  return JSON.parse(dec.decode(pt));
+}
 
 // ===== 連線 =====
-let key = store.get('gate-key');
-let topic = '', client = null, online = false, onlineTimer = null;
-const waiting = new Map(); // nonce -> resolve
+let me = store.get('gate-name'), key = store.get('gate-key');
+let client = null, online = false, onlineTimer = null, myVT = '', pendingKey = null, devState = '';
+const waiting = new Map();   // nonce -> resolve
+const vWait = new Map();     // topic -> resolve
 
 function setStatus(state) {
   online = state === 'online';
@@ -146,81 +186,132 @@ function setStatus(state) {
   $('statusText').textContent = {
     online: '家裡控制器在線上',
     offline: '家裡控制器離線（停電或沒網路？）',
-    unknown: '找不到家裡控制器：密碼不對，或控制器還沒開機',
+    unknown: '家裡控制器沒有回應（還沒開機？）',
     connecting: '連線中…',
     noserver: '連不上轉送站，請檢查手機網路',
   }[state];
   document.querySelectorAll('.btn').forEach((b) => (b.disabled = !online));
 }
 
-async function connect() {
-  if (client) { client.end(true); client = null; }
-  topic = await topicFor(key);
-  setStatus('connecting');
-  clearTimeout(onlineTimer);
-  onlineTimer = setTimeout(() => { if (!online) setStatus('unknown'); }, 6000);
-  const c = mqtt.connect(BROKER, { clientId: 'web-' + nonce(), clean: true, reconnectPeriod: 3000, connectTimeout: 8000 });
-  client = c;
-  const t0 = topic;
-  c.on('connect', () => c.subscribe([t0 + '/status', t0 + '/ack']));
-  c.on('error', () => {});
-  c.on('offline', () => { if (client === c) setStatus('noserver'); });
-  c.on('message', (t, payload) => {
-    if (client !== c) return; // 舊的連線，不理它
-    const text = payload.toString();
-    if (t === topic + '/status') {
-      if (text === 'online') { clearTimeout(onlineTimer); setStatus('online'); }
-      else if (text === 'offline') setStatus('offline');
-    } else if (t === topic + '/ack') {
-      try { const m = JSON.parse(text); const r = waiting.get(m.n); if (r) { waiting.delete(m.n); r(m); } } catch {}
-    }
+function connect() {
+  return new Promise((resolve) => {
+    if (client && client.connected) return resolve();
+    const c = mqtt.connect(BROKER, { clientId: 'web-' + nonce(), clean: true, reconnectPeriod: 3000, connectTimeout: 8000 });
+    client = c;
+    c.on('connect', () => { c.subscribe([BASE + '/status', BASE + '/ack', BASE + '/info'], () => resolve()); });
+    c.on('error', () => {});
+    c.on('offline', () => { if (client === c && !$('panel').classList.contains('hidden')) setStatus('noserver'); });
+    c.on('message', async (t, payload) => {
+      if (client !== c) return;
+      const text = payload.toString();
+      if (vWait.has(t)) { const r = vWait.get(t); vWait.delete(t); r(text); }
+      if (t === myVT && key) {
+        const okNow = text === (await hmac(key, 'verify')) || (pendingKey && text === (await hmac(pendingKey, 'verify')));
+        if (!okNow) return logout(text ? '你的密碼已經改了，請重新登入' : '你的帳號已被刪除');
+      }
+      if (t === BASE + '/status') {
+        devState = text;
+        if (text === 'online') { clearTimeout(onlineTimer); setStatus('online'); }
+        else if (text === 'offline') setStatus('offline');
+      } else if (t === BASE + '/ack') {
+        try { const m = JSON.parse(text); const r = waiting.get(m.n); if (r) { waiting.delete(m.n); r(m); } } catch {}
+      } else if (t === BASE + '/info' && text) {
+        try { renderInfo(await decryptInfo(text)); } catch {}
+      }
+    });
   });
 }
 
-async function sendCmd(c, extra = {}) {
-  const n = nonce(), ts = Date.now();
-  const k = extra.k || '';
-  const h = await hmac(key, `${c}|${ts}|${n}|${k}`);
-  const msg = JSON.stringify({ c, ts, n, k, h });
+// 從轉送站拿這個人的登入資料（ESP32 放的保留訊息）
+async function fetchVerifier(name) {
+  const t = await vTopic(name);
   return new Promise((resolve) => {
-    const timer = setTimeout(() => { waiting.delete(n); resolve({ ok: false, e: '控制器沒有回應' }); }, 6000);
+    const timer = setTimeout(() => { vWait.delete(t); client.unsubscribe(t); resolve(null); }, 6000);
+    vWait.set(t, (v) => { clearTimeout(timer); if (t !== myVT) client.unsubscribe(t); resolve(v); });
+    client.subscribe(t);
+  });
+}
+
+async function sendCmd(c, t = '', newKeyHex = '') {
+  const n = nonce(), ts = Date.now();
+  const k = newKeyHex ? xorHex(newKeyHex, await hmac(key, 'rekey:' + n)) : '';
+  const h = await hmac(key, `${me}|${c}|${ts}|${n}|${t}|${k}`);
+  return new Promise((resolve) => {
+    const timer = setTimeout(() => { waiting.delete(n); resolve({ ok: false, e: '家裡控制器沒有回應' }); }, 8000);
     waiting.set(n, (m) => { clearTimeout(timer); resolve(m); });
-    client.publish(topic + '/cmd', msg, { qos: 1 });
+    client.publish(BASE + '/cmd', JSON.stringify({ u: me, c, ts, n, t, k, h }), { qos: 1 });
   });
 }
 
 // ===== 畫面 =====
-function show(view) {
-  $('login').classList.toggle('hidden', view !== 'login');
-  $('panel').classList.toggle('hidden', view !== 'panel');
-  $('sub').textContent = view === 'login' ? '請輸入開門密碼' : '按下按鈕控制大門';
-  if (view === 'panel') { renderHistory(); connect(); }
-  else { if (client) { client.end(true); client = null; } setTimeout(() => $('pw').focus(), 50); }
+function fmt(sec) {
+  const d = new Date(sec * 1000);
+  return (d.toDateString() === new Date().toDateString() ? '' : `${d.getMonth() + 1}/${d.getDate()} `) +
+    d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
+}
+const LOGTEXT = {
+  open: () => '開門', stop: () => '停止', close: () => '關門', pw: () => '改了密碼',
+  add: (x) => `新增家人「${esc(x)}」`, reset: (x) => `重設「${esc(x)}」的密碼`, del: (x) => `刪除家人「${esc(x)}」`,
+};
+function renderInfo(info) {
+  const log = (info.log || []).slice().reverse();
+  $('log').innerHTML = log.length
+    ? log.map((e) => `<li><span>${fmt(e.t)}　<b>${esc(e.u)}</b>　${(LOGTEXT[e.c] || (() => esc(e.c)))(e.x || '')}</span></li>`).join('')
+    : '<li>還沒有紀錄</li>';
+  const users = info.users || [];
+  const amAdmin = users.some((u) => u.n === me && u.a);
+  $('adminBox').classList.toggle('hidden', !amAdmin);
+  $('users').innerHTML = users.map((u, i) => `<li><span>${esc(u.n)} ${u.a ? '<span class="tag">管理員</span>' : ''}</span>` +
+    (u.n === me ? '' : `<button class="del" data-i="${i}">刪除</button>`) + '</li>').join('');
+  $('users').querySelectorAll('.del').forEach((b) => b.addEventListener('click', () => delUser(users[b.dataset.i].n)));
 }
 
-function history() { try { return JSON.parse(store.get('gate-history') || '[]'); } catch { return []; } }
-function addHistory(cmd, ok) {
-  const h = history(); h.unshift({ t: Date.now(), cmd, ok }); store.set('gate-history', JSON.stringify(h.slice(0, 20)));
-  renderHistory();
+function show(view) {
+  for (const v of ['nosecret', 'login', 'panel']) $(v).classList.toggle('hidden', v !== view);
+  $('sub').textContent = view === 'panel' ? '按下按鈕控制大門' : view === 'login' ? '請登入' : '';
+  if (view === 'login') { $('name').value = me || $('name').value; setTimeout(() => ($('name').value ? $('pw') : $('name')).focus(), 50); }
 }
-function renderHistory() {
-  const h = history().slice(0, 10);
-  $('history').innerHTML = h.length ? h.map((x) => {
-    const d = new Date(x.t);
-    const time = (d.toDateString() === new Date().toDateString() ? '' : `${d.getMonth() + 1}/${d.getDate()} `) +
-      d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', second: '2-digit', hour12: false });
-    return `<li>${time}　${NAMES[x.cmd] || ''} ${x.ok ? '✅' : '❌'}</li>`;
-  }).join('') : '<li>還沒有紀錄</li>';
+
+async function enterPanel() {
+  $('me').textContent = `👤 ${me}`;
+  show('panel');
+  setStatus('connecting');
+  clearTimeout(onlineTimer);
+  onlineTimer = setTimeout(() => { if (!online) setStatus('unknown'); }, 6000);
+  myVT = await vTopic(me);
+  await connect();
+  if (devState === 'online') { clearTimeout(onlineTimer); setStatus('online'); }
+  else if (devState === 'offline') setStatus('offline');
+  client.subscribe(myVT);   // 密碼被改掉或帳號被刪就自動登出
+}
+
+function logout(why = '') {
+  store.del('gate-key'); key = null;
+  if (client && myVT) client.unsubscribe(myVT);
+  myVT = '';
+  show('login');
+  $('loginMsg').textContent = why;
 }
 
 $('login').addEventListener('submit', async (e) => {
   e.preventDefault();
+  const name = $('name').value.trim(), pw = $('pw').value;
   $('loginBtn').disabled = true;
-  key = await deriveKey($('pw').value);
-  store.set('gate-key', key);
-  $('pw').value = '';
+  $('loginMsg').className = 'msg'; $('loginMsg').textContent = '檢查中…';
+  try {
+    await connect();
+    const k = await deriveKey(name, pw);
+    const v = await fetchVerifier(name);
+    if (v === null || v === '') throw new Error('找不到這個名字（或家裡控制器還沒開過機）');
+    if (v !== (await hmac(k, 'verify'))) throw new Error('密碼錯誤');
+    me = name; key = k;
+    store.set('gate-name', me); store.set('gate-key', key);
+    $('pw').value = ''; $('loginMsg').textContent = '';
+    enterPanel();
+  } catch (err) {
+    $('loginMsg').className = 'msg err'; $('loginMsg').textContent = '❌ ' + err.message;
+  }
   $('loginBtn').disabled = false;
-  show('panel');
 });
 
 let busy = false;
@@ -230,13 +321,11 @@ document.querySelectorAll('.btn').forEach((btn) => {
     busy = true;
     const cmd = btn.dataset.cmd;
     document.querySelectorAll('.btn').forEach((b) => (b.disabled = true));
-    $('msg').className = 'msg';
-    $('msg').textContent = `${NAMES[cmd]}中…`;
+    $('msg').className = 'msg'; $('msg').textContent = `${NAMES[cmd]}中…`;
     const r = await sendCmd(cmd);
     $('msg').className = 'msg ' + (r.ok ? 'ok' : 'err');
     $('msg').textContent = r.ok ? `✅ 已送出「${NAMES[cmd]}」` : `❌ ${r.e || '失敗'}`;
     if (navigator.vibrate) navigator.vibrate(r.ok ? 60 : [80, 60, 80]);
-    addHistory(cmd, r.ok);
     setTimeout(() => { busy = false; document.querySelectorAll('.btn').forEach((b) => (b.disabled = !online)); }, 1000);
   });
 });
@@ -246,34 +335,51 @@ $('pwForm').addEventListener('submit', async (e) => {
   const m = $('pwMsg');
   if ($('newPw').value !== $('newPw2').value) { m.className = 'msg err'; m.textContent = '兩次輸入的新密碼不一樣'; return; }
   if (!online) { m.className = 'msg err'; m.textContent = '家裡控制器要在線上（綠燈）才能改密碼'; return; }
-  $('pwBtn').disabled = true;
-  m.className = 'msg'; m.textContent = '儲存中…';
-  const n = nonce();
-  const newKey = await deriveKey($('newPw').value);
-  // 新金鑰用舊金鑰加密後再傳，轉送站上的人看不到
-  const pad = await hmac(key, 'rekey:' + n);
-  const a = unhex(newKey), b = unhex(pad);
-  const k = hex(a.map((x, i) => x ^ b[i]));
-  const ts = Date.now();
-  const h = await hmac(key, `setkey|${ts}|${n}|${k}`);
-  const r = await new Promise((resolve) => {
-    const timer = setTimeout(() => { waiting.delete(n); resolve({ ok: false, e: '控制器沒有回應，密碼沒有改' }); }, 8000);
-    waiting.set(n, (x) => { clearTimeout(timer); resolve(x); });
-    client.publish(topic + '/cmd', JSON.stringify({ c: 'setkey', ts, n, k, h }), { qos: 1 });
-  });
+  $('pwBtn').disabled = true; m.className = 'msg'; m.textContent = '儲存中…';
+  const newKey = await deriveKey(me, $('newPw').value);
+  pendingKey = newKey;          // 等一下 ESP32 會放新的登入資料，先認得它，免得自己被踢出去
+  const r = await sendCmd('setkey', '', newKey);
   $('pwBtn').disabled = false;
   if (r.ok) {
     key = newKey; store.set('gate-key', key);
     $('pwForm').reset();
-    m.className = 'msg ok'; m.textContent = '✅ 密碼已更新。家人的手機要按「登出」再用新密碼進入。';
-    connect();
+    m.className = 'msg ok'; m.textContent = '✅ 密碼已更新';
   } else { m.className = 'msg err'; m.textContent = '❌ ' + (r.e || '失敗'); }
+  pendingKey = null;
 });
 
-$('logout').addEventListener('click', () => { store.del('gate-key'); key = null; show('login'); });
+$('addForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const m = $('addMsg'), name = $('addName').value.trim();
+  if (!name || /[|"]/.test(name)) { m.className = 'msg err'; m.textContent = '名字不能有 | 或 "'; return; }
+  if (!online) { m.className = 'msg err'; m.textContent = '家裡控制器要在線上（綠燈）'; return; }
+  $('addBtn').disabled = true; m.className = 'msg'; m.textContent = '儲存中…';
+  const r = await sendCmd('adduser', name, await deriveKey(name, $('addPw').value));
+  $('addBtn').disabled = false;
+  if (r.ok) { $('addForm').reset(); m.className = 'msg ok'; m.textContent = `✅ 好了！請「${name}」用他的名字和密碼登入`; }
+  else { m.className = 'msg err'; m.textContent = '❌ ' + (r.e || '失敗'); }
+});
 
-if (!window.mqtt) { $('sub').textContent = '載入失敗，請重新整理'; }
-else show(key ? 'panel' : 'login');
+const confirmDel = new Map();
+async function delUser(name) {
+  const m = $('addMsg');
+  if (!confirmDel.get(name)) {   // 按兩次才刪，避免按錯
+    confirmDel.set(name, true); setTimeout(() => confirmDel.delete(name), 4000);
+    m.className = 'msg err'; m.textContent = `再按一次「刪除」確認刪掉「${name}」`; return;
+  }
+  confirmDel.delete(name);
+  const r = await sendCmd('deluser', name);
+  m.className = 'msg ' + (r.ok ? 'ok' : 'err'); m.textContent = r.ok ? `已刪除「${name}」` : '❌ ' + (r.e || '失敗');
+}
+
+$('logout').addEventListener('click', () => logout());
+
+(async () => {
+  if (!window.mqtt) { $('sub').textContent = '載入失敗，請重新整理'; return; }
+  if (!SECRET) return show('nosecret');
+  await setupTopics();
+  if (me && key) enterPanel(); else { show('login'); connect(); }
+})();
 }
 </script>
 </body>
