@@ -223,7 +223,18 @@ fun UpgradeDialog(
                 ).forEach { Text("• $it", color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(top = 2.dp)) }
 
                 Spacer(Modifier.height(14.dp))
-                Text("輸入授權碼開通", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                if (showGoogle) {
+                    Text("每月 ${price ?: "(價格以 Google Play 為準)"},自動續訂,可隨時在 Google Play →「訂閱」取消。按下方「訂閱(每月)」即用 Google Play 一鍵付費,付完自動解鎖。",
+                        color = Cyan, fontSize = 12.5.sp)
+                    if (status.isNotBlank()) {
+                        Spacer(Modifier.height(6.dp))
+                        Text(status, color = Amber, fontSize = 12.sp)
+                    }
+                    Spacer(Modifier.height(12.dp))
+                    Text("或:已經有授權碼?", color = TxtDim, fontWeight = FontWeight.Bold, fontSize = 12.5.sp)
+                } else {
+                    Text("輸入授權碼開通", color = Cyan, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                }
                 Spacer(Modifier.height(6.dp))
                 OutlinedTextField(
                     value = key, onValueChange = { key = it },
@@ -234,29 +245,30 @@ fun UpgradeDialog(
                     Spacer(Modifier.height(6.dp))
                     Text(msg, color = Amber, fontSize = 12.sp)
                 }
-                Text("付款後會收到授權碼;開通後離線也能用,到期後再續約換新碼。",
-                    color = Color(0xFF5C6F94), fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
-
-                if (showGoogle) {
-                    Spacer(Modifier.height(12.dp))
-                    Text("或用 Google Play 訂閱(${price ?: "價格以 Play 為準"} / 每月,自動續訂,可隨時取消)",
-                        color = TxtDim, fontSize = 11.5.sp)
-                    if (status.isNotBlank()) {
-                        Spacer(Modifier.height(6.dp))
-                        Text(status, color = Amber, fontSize = 12.sp)
-                    }
+                if (!showGoogle) {
+                    Text("付款後會收到授權碼;開通後離線也能用,到期後再續約換新碼。",
+                        color = Color(0xFF5C6F94), fontSize = 11.sp, modifier = Modifier.padding(top = 6.dp))
                 }
             }
         },
         confirmButton = {
-            TextButton(onClick = {
-                val r = onActivate(key)
-                msg = if (r.valid) "開通成功!" else "✗ ${r.reason}"
-            }) { Text("開通", color = Cyan, fontWeight = FontWeight.Bold) }
+            if (showGoogle) {
+                TextButton(onClick = onSubscribe) {
+                    Text("訂閱(每月)", color = Cyan, fontWeight = FontWeight.Bold)
+                }
+            } else {
+                TextButton(onClick = {
+                    val r = onActivate(key)
+                    msg = if (r.valid) "開通成功!" else "✗ ${r.reason}"
+                }) { Text("開通", color = Cyan, fontWeight = FontWeight.Bold) }
+            }
         },
         dismissButton = {
             Row {
-                if (showGoogle) TextButton(onClick = onSubscribe) { Text("Play 訂閱", color = TxtDim) }
+                if (showGoogle) TextButton(onClick = {
+                    val r = onActivate(key)
+                    msg = if (r.valid) "開通成功!" else "✗ ${r.reason}"
+                }) { Text("用授權碼", color = TxtDim) }
                 TextButton(onClick = onDismiss) { Text("稍後") }
             }
         }
