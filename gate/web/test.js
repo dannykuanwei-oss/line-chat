@@ -23,8 +23,8 @@ function pbkdf2Manual(pw) {
   return out;
 }
 const material = (name, pw) => `${SECRET}:${name}:${pw}`;
-assert.deepEqual(pbkdf2Manual(material('爸爸', '1111')), crypto.pbkdf2Sync(material('爸爸', '1111'), SALT, ITER, 32, 'sha256'));
-console.log('✅ ESP32 的金鑰算法跟網頁一致（含中文名字）');
+assert.deepEqual(pbkdf2Manual(material('dad', '1111')), crypto.pbkdf2Sync(material('dad', '1111'), SALT, ITER, 32, 'sha256'));
+console.log('✅ ESP32 的金鑰算法跟網頁一致');
 
 (async () => {
   // ---- 本機轉送站 ----
@@ -46,7 +46,7 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致（含中文名字）');
   const dev = mqtt.connect(URL, { clientId: 'gate-sim', will: { topic: base + '/status', payload: 'offline', retain: true, qos: 1 } });
   const pubV = (n) => dev.publish(vTopic(n), hmac(users[n].k, 'verify').toString('hex'), { retain: true });
   function pubInfo() {
-    const pt = Buffer.from(JSON.stringify({ users: Object.entries(users).map(([n, u]) => ({ n, r: u.r })), log }));
+    const pt = Buffer.from(JSON.stringify({ users: Object.entries(users).map(([n, u]) => ({ n, d: u.d, r: u.r })), log }));
     const nh = crypto.randomBytes(8).toString('hex');
     const ct = Buffer.alloc(pt.length);
     for (let off = 0, blk = 0; off < pt.length; off += 32, blk++) {
@@ -64,11 +64,12 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致（含中文名字）');
   });
   dev.on('message', (topic, p) => {
     const d = JSON.parse(p.toString());
-    const { u = '', c = '', n = '', t = '', k = '', r = '', h = '' } = d; const ts = d.ts || 0;
+    const { u = '', c = '', n = '', t = '', k = '', r = '', h = '' } = d; const nick = d.d || ''; const ts = d.ts || 0;
+    const validAccount = (a) => /^[a-z0-9_.-]{3,20}$/.test(a); const validNick = (x) => x.length > 0 && Buffer.byteLength(x) <= 30 && !/[|"]/.test(x);
     if (n.length !== 16 || h.length !== 64) return;
     let key;
     if (c === 'register') key = houseKey; else if (users[u]) key = users[u].k; else return;
-    if (hmac(key, `${u}|${c}|${ts.toFixed(0)}|${n}|${t}|${k}|${r}`).toString('hex') !== h) return;
+    if (hmac(key, `${u}|${c}|${ts.toFixed(0)}|${n}|${t}|${k}|${r}|${nick}`).toString('hex') !== h) return;
     if (seen.includes(n)) return; seen.push(n);
     const ack = (ok, e) => dev.publish(base + '/ack', JSON.stringify({ n, ok, e }));
     if (Math.abs(Date.now() - ts) > 90000) return ack(false, '時間對不上');
@@ -80,15 +81,22 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致（含中文名字）');
     let newKey = null;
     if (k) { const pad = hmac(key, 'rekey:' + n); newKey = Buffer.from(Buffer.from(k, 'hex').map((x, i) => x ^ pad[i])); }
     if (c === 'register' && newKey) {
-      if (users[u]) return ack(false, '這個名字已經有人用了');
-      users[u] = { k: newKey, r: Object.keys(users).length === 0 ? 'admin' : 'pending' };
+      if (!validAccount(u)) return ack(false, '帳號格式不對');
+      if (!validNick(nick)) return ack(false, '暱稱格式不對');
+      if (users[u]) return ack(false, '這個帳號已經有人用了');
+      users[u] = { k: newKey, d: nick, r: Object.keys(users).length === 0 ? 'admin' : 'pending' };
       ack(true); pubV(u); addLog(u, 'reg'); pubInfo();
     } else if (c === 'setkey' && newKey) { users[u].k = newKey; ack(true); pubV(u); addLog(u, 'pw'); pubInfo(); }
     else if (c === 'adduser' && newKey) {
       if (role !== 'admin') return ack(false, '只有管理員可以新增家人');
+      if (!validAccount(t)) return ack(false, '帳號格式不對');
       const exists = !!users[t];
-      users[t] = { k: newKey, r: exists ? users[t].r : 'user' };
+      if (!exists && !validNick(nick)) return ack(false, '新帳號要填暱稱');
+      users[t] = { k: newKey, d: exists ? (nick || users[t].d) : nick, r: exists ? users[t].r : 'user' };
       ack(true); pubV(t); addLog(u, exists ? 'reset' : 'add', t); pubInfo();
+    } else if (c === 'setnick') {
+      if (!validNick(nick)) return ack(false, '暱稱格式不對');
+      users[u].d = nick; ack(true); addLog(u, 'nick', nick); pubInfo();
     } else if (c === 'setrole') {
       if (role !== 'admin') return ack(false, '只有管理員可以改權限');
       if (t === u) return ack(false, '不能改自己的權限');
@@ -119,9 +127,18 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致（含中文名字）');
     await p.goto(PAGE_URL); return p;
   }
   const text = (p, id) => p.textContent('#' + id);
-  async function login(p, name, pw) {
+  async function step1(p, acct, nick) {
+    if (await p.isVisible('#backBtn')) await p.click('#backBtn');
+    if (nick !== undefined) await p.fill('#nick', nick);
+    await p.fill('#acct', acct); await p.click('#nextBtn');
+    await p.waitForFunction(() => !document.getElementById('nextBtn').disabled, null, { timeout: 15000 });
+    return p.isVisible('#step2');
+  }
+  async function login(p, acct, pw) {
     await p.waitForSelector('#login:not(.hidden)');
-    await p.fill('#name', name); await p.fill('#pw', pw); await p.click('#loginBtn');
+    if ((await p.textContent('#loginBtn')) !== '登入') await p.click('#modeBtn');
+    if (!(await step1(p, acct))) return false;
+    await p.fill('#pw', pw); await p.click('#loginBtn');
     await p.waitForFunction(() => !document.getElementById('loginBtn').disabled && document.getElementById('loginMsg').textContent !== '檢查中…', null, { timeout: 15000 });
   }
   async function press(p, cmd, label) {
@@ -136,10 +153,13 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致（含中文名字）');
   await p0.goto('http://localhost:18084/'); await p0.waitForSelector('#nosecret:not(.hidden)');
   console.log('✅ 沒有專屬暗碼的網址：不能用');
 
-  async function register(p, name, pw) {
+  async function register(p, nick, acct, pw) {
     await p.waitForSelector('#login:not(.hidden)');
     if ((await p.textContent('#loginBtn')) !== '註冊') await p.click('#modeBtn');
-    await p.fill('#name', name); await p.fill('#pw', pw); await p.fill('#pw2', pw); await p.click('#loginBtn');
+    if (!(await step1(p, acct, nick))) return false;
+    assert.ok(await p.isVisible('#pw2'));
+    assert.match(await p.textContent('#who'), new RegExp(acct.toLowerCase()));
+    await p.fill('#pw', pw); await p.fill('#pw2', pw); await p.click('#loginBtn');
     await p.waitForFunction(() => !document.getElementById('loginBtn').disabled && document.getElementById('loginMsg').textContent !== '註冊中…', null, { timeout: 15000 });
   }
 
@@ -148,30 +168,38 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致（含中文名字）');
   await dad.waitForFunction(() => document.getElementById('regHint').textContent.includes('還沒有人註冊'));
   await dad.click('#modeBtn');
   assert.match(await text(dad, 'regHint'), /第一個註冊的人，會成為管理員/);
-  await register(dad, '爸爸', '8934');
+  await register(dad, '爸爸', 'Dad', '8934');
   await dad.waitForSelector('#panel:not(.hidden)');
-  await dad.waitForFunction(() => document.getElementById('me').textContent.includes('爸爸（管理員）'));
+  await dad.waitForFunction(() => document.getElementById('me').textContent.includes('爸爸（帳號 dad・管理員）'));
   await press(dad, 'open', '開門');
-  assert.deepEqual(pressed, ['爸爸:open']);
+  assert.deepEqual(pressed, ['dad:open']);
   console.log('✅ 第一個註冊的「爸爸」自動變成管理員，可以開門');
 
   // 打錯密碼 / 不存在的名字
   const me = await phone();
-  await login(me, '爸爸', '0000');
+  await login(me, 'dad', '0000');
   assert.match(await text(me, 'loginMsg'), /密碼錯誤/);
-  await login(me, '路人', '1234');
-  assert.match(await text(me, 'loginMsg'), /找不到這個名字/);
+  assert.equal(await login(me, 'nobody', '1234'), false);
+  assert.match(await text(me, 'loginMsg'), /找不到這個帳號/);
+  assert.equal(await login(me, '爸爸', '1234'), false);
+  assert.match(await text(me, 'loginMsg'), /英文小寫/);
   assert.ok(await me.isHidden('#panel'));
   console.log('✅ 打錯密碼、不存在的名字：進不去');
 
-  // 名字重複不能註冊
-  await register(me, '爸爸', '5555');
+  // 帳號重複不能註冊（第一頁就擋）
+  assert.equal(await register(me, '冒牌爸爸', 'dad', '5555'), false);
   assert.match(await text(me, 'loginMsg'), /已經有人用了/);
+  // 兩次密碼不一樣
+  await step1(me, 'xiaoming', '小明');
+  await me.fill('#pw', '1111'); await me.fill('#pw2', '1112'); await me.click('#loginBtn');
+  assert.match(await text(me, 'loginMsg'), /不一樣/);
+  await me.click('#backBtn');
+  console.log('✅ 兩頁式註冊：帳號重複、密碼打兩次不一樣都會擋');
 
   // 我自己註冊，名字自己取 → 待核准，不能開門
   await me.click('#modeBtn'); await me.click('#modeBtn');
   assert.match(await text(me, 'regHint'), /等管理員核准/);
-  await register(me, '小明', '1111');
+  await register(me, '小明', 'xiaoming', '1111');
   await me.waitForSelector('#panel:not(.hidden)');
   await me.waitForSelector('#pendingBox:not(.hidden)');
   await me.waitForSelector('.dot.on');
@@ -188,7 +216,7 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致（含中文名字）');
   await me.waitForSelector('#pendingBox.hidden', { state: 'attached', timeout: 10000 });
   await me.waitForFunction(() => !document.querySelector('.btn.open').disabled);
   await press(me, 'stop', '停止');
-  assert.equal(pressed.at(-1), '小明:stop');
+  assert.equal(pressed.at(-1), 'xiaoming:stop');
   assert.ok(await me.isHidden('#adminBox'));
   console.log('✅ 爸爸把小明設為「一般」→ 小明可以開門，但看不到管理功能');
 
@@ -205,7 +233,7 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致（含中文名字）');
   spy.subscribe('#'); spy.on('message', (t, m) => seenRaw.push([t, m.toString()]));
   await me.waitForTimeout(500);
   assert.ok(seenRaw.some(([t]) => t.endsWith('/info')));
-  assert.ok(!seenRaw.some(([, m]) => m.includes('小明') || m.includes('stop')));
+  assert.ok(!seenRaw.some(([, m]) => m.includes('xiaoming') || m.includes('stop')));
   console.log('✅ 轉送站上看不到名字和紀錄（有加密）');
 
   // 重播、冒名、假造
@@ -216,11 +244,11 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致（含中文名字）');
   const cmdMsg = seenRaw.find(([t]) => t.endsWith('/cmd'));
   const count = pressed.length;
   spy.publish(cmdMsg[0], cmdMsg[1]);
-  const fake = JSON.parse(cmdMsg[1]); fake.u = '爸爸'; fake.n = 'aaaaaaaaaaaaaaaa'; spy.publish(cmdMsg[0], JSON.stringify(fake));
-  const fake2 = JSON.parse(cmdMsg[1]); fake2.c = 'setrole'; fake2.t = '小明'; fake2.r = 'admin'; fake2.n = 'bbbbbbbbbbbbbbbb'; spy.publish(cmdMsg[0], JSON.stringify(fake2));
-  const fake3 = JSON.parse(cmdMsg[1]); fake3.c = 'register'; fake3.u = '壞人'; fake3.n = 'cccccccccccccccc'; spy.publish(cmdMsg[0], JSON.stringify(fake3));
+  const fake = JSON.parse(cmdMsg[1]); fake.u = 'dad'; fake.n = 'aaaaaaaaaaaaaaaa'; spy.publish(cmdMsg[0], JSON.stringify(fake));
+  const fake2 = JSON.parse(cmdMsg[1]); fake2.c = 'setrole'; fake2.t = 'xiaoming'; fake2.r = 'admin'; fake2.n = 'bbbbbbbbbbbbbbbb'; spy.publish(cmdMsg[0], JSON.stringify(fake2));
+  const fake3 = JSON.parse(cmdMsg[1]); fake3.c = 'register'; fake3.u = 'badguy'; fake3.d = '壞人'; fake3.n = 'cccccccccccccccc'; spy.publish(cmdMsg[0], JSON.stringify(fake3));
   await me.waitForTimeout(500);
-  assert.equal(pressed.length, count); assert.equal(users['小明'].r, 'user'); assert.ok(!users['壞人']);
+  assert.equal(pressed.length, count); assert.equal(users.xiaoming.r, 'user'); assert.ok(!users.badguy);
   console.log('✅ 重播、冒名、偷改權限、沒暗碼亂註冊：都被擋掉');
 
   // 小明改密碼
@@ -230,23 +258,39 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致（含中文名字）');
   await me.waitForTimeout(800);
   assert.ok(await me.isVisible('#panel'));
   await press(me, 'close', '關門');
-  assert.equal(pressed.at(-1), '小明:close');
+  assert.equal(pressed.at(-1), 'xiaoming:close');
   const me2 = await phone();
-  await login(me2, '小明', '1111');
+  await login(me2, 'xiaoming', '1111');
   assert.match(await text(me2, 'loginMsg'), /密碼錯誤/);
-  await login(me2, '小明', '2222');
+  await login(me2, 'XiaoMing', '2222');
   await me2.waitForSelector('#panel:not(.hidden)');
   console.log('✅ 小明自己改密碼，不用燒程式；舊密碼不能用、新密碼可以');
 
+  // 小明改暱稱
+  await me.fill('#newNick', '明明'); await me.click('#nickBtn');
+  await me.waitForSelector('#nickMsg.ok', { timeout: 15000 });
+  await dad.waitForFunction(() => document.getElementById('users').textContent.includes('明明') && document.getElementById('log').textContent.includes('暱稱改成「明明」'));
+  await me.waitForFunction(() => document.getElementById('me').textContent.includes('明明'));
+  console.log('✅ 小明自己改暱稱，爸爸那邊也看得到');
+
+  // 爸爸幫奶奶建帳號
+  await dad.fill('#addNick', '奶奶'); await dad.fill('#addName', 'Grandma'); await dad.fill('#addPw', '7777'); await dad.click('#addBtn');
+  await dad.waitForFunction(() => document.getElementById('addMsg').textContent.includes('grandma'));
+  await dad.waitForFunction(() => document.getElementById('users').textContent.includes('奶奶'));
+  assert.equal(users.grandma.d, '奶奶'); assert.equal(users.grandma.r, 'user');
+  const gm = await phone(); await login(gm, 'grandma', '7777'); await gm.waitForSelector('#panel:not(.hidden)');
+  console.log('✅ 管理員幫家人建帳號（暱稱＋帳號＋密碼）');
+
   // 爸爸把小明升為管理員 → 小明看得到管理功能
-  await dad.selectOption('#users select', 'admin');
+  const xmSel = '#users li:has-text("xiaoming") select';
+  await dad.selectOption(xmSel, 'admin');
   await me.waitForSelector('#adminBox:not(.hidden)', { timeout: 10000 });
   console.log('✅ 爸爸把小明設為管理員 → 小明也能管理');
-  await dad.selectOption('#users select', 'user');
+  await dad.selectOption(xmSel, 'user');
   await me.waitForSelector('#adminBox.hidden', { state: 'attached', timeout: 10000 });
 
   // 爸爸刪掉小明 → 小明的手機自動登出
-  await dad.click('#users .del'); await dad.click('#users .del');
+  await dad.click('#users li:has-text("xiaoming") .del'); await dad.click('#users li:has-text("xiaoming") .del');
   await dad.waitForFunction(() => document.getElementById('addMsg').textContent.includes('已刪除'));
   await me.waitForSelector('#login:not(.hidden)', { timeout: 10000 });
   assert.match(await text(me, 'loginMsg'), /刪除/);

@@ -62,6 +62,8 @@
   .pending { background: #78350f; color: #fde68a; border-radius: 14px; padding: 12px 16px; text-align: center; margin-bottom: 16px; }
   select { font: inherit; font-size: 14px; background: #111827; color: #fff; border: 1px solid #374151; border-radius: 10px; padding: 8px; }
   .row { display: flex; gap: 8px; align-items: center; }
+  .who { text-align: center; font-size: 16px; margin: 0 0 16px; }
+  .sm { font-size: 12px; color: #9ca3af; }
 </style>
 </head>
 <body>
@@ -73,12 +75,20 @@
     <p class="msg err">請用專屬網址打開（網址後面要有 # 和一串英文數字）。</p>
   </section>
 
-  <form id="login" class="hidden">
-    <input id="name" placeholder="名字（自己取，例如：爸爸、小明）" autocomplete="username" required maxlength="10">
-    <input type="password" id="pw" placeholder="密碼" autocomplete="current-password" required>
-    <input type="password" id="pw2" class="hidden" placeholder="再輸入一次密碼" autocomplete="new-password">
-    <p class="hint" id="regHint"></p>
-    <button class="primary" id="loginBtn">登入</button>
+  <form id="login" class="hidden" autocomplete="on">
+    <div id="step1">
+      <input id="nick" class="hidden" placeholder="暱稱（自己取，例如：小明）" maxlength="10">
+      <input id="acct" placeholder="帳號（英文小寫或數字）" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" maxlength="20">
+      <p class="hint" id="regHint"></p>
+      <button class="primary" id="nextBtn">下一步</button>
+    </div>
+    <div id="step2" class="hidden">
+      <p class="who" id="who"></p>
+      <input type="password" id="pw" placeholder="密碼" autocomplete="current-password">
+      <input type="password" id="pw2" class="hidden" placeholder="再輸入一次密碼" autocomplete="new-password">
+      <button class="primary" id="loginBtn">登入</button>
+      <button type="button" class="link" id="backBtn">← 上一步</button>
+    </div>
     <div class="msg err" id="loginMsg"></div>
     <button type="button" class="link" id="modeBtn">還沒有帳號？註冊</button>
   </form>
@@ -98,7 +108,12 @@
     <ul id="log"><li>讀取中…</li></ul>
 
     <details class="box">
-      <summary>🔑 改我的密碼</summary>
+      <summary>⚙️ 我的帳號（暱稱、密碼）</summary>
+      <form id="nickForm">
+        <input id="newNick" placeholder="新暱稱" maxlength="10" required>
+        <button class="primary" id="nickBtn">改暱稱</button>
+        <div class="msg" id="nickMsg"></div>
+      </form>
       <form id="pwForm">
         <input type="password" id="newPw" placeholder="新密碼（至少 4 個字）" autocomplete="new-password" minlength="4" required>
         <input type="password" id="newPw2" placeholder="再輸入一次新密碼" autocomplete="new-password" minlength="4" required>
@@ -112,7 +127,8 @@
       <ul id="users"></ul>
       <h2>幫家人建立帳號／重設密碼</h2>
       <form id="addForm">
-        <input id="addName" placeholder="名字（例如：爸爸）" maxlength="10" required>
+        <input id="addNick" placeholder="暱稱（重設密碼時可以不填）" maxlength="10">
+        <input id="addName" placeholder="帳號（英文小寫或數字）" maxlength="20" autocapitalize="none" autocorrect="off" spellcheck="false" required>
         <input type="password" id="addPw" placeholder="他的密碼（至少 4 個字）" minlength="4" required>
         <button class="primary" id="addBtn">儲存</button>
         <div class="msg" id="addMsg"></div>
@@ -185,7 +201,7 @@ async function decryptInfo(text) {
 // ===== 連線 =====
 let me = store.get('gate-name'), key = store.get('gate-key');
 let client = null, online = false, onlineTimer = null, myVT = '', pendingKey = null, devState = '';
-let lastInfo = null, myRole = '', regMode = false;
+let lastInfo = null, myRole = '', regMode = false, step = 1, stepVerifier = null;
 const waiting = new Map();   // nonce -> resolve
 const vWait = new Map();     // topic -> resolve
 
@@ -245,14 +261,14 @@ async function fetchVerifier(name) {
   });
 }
 
-async function sendCmd(c, { t = '', newKey = '', r = '', user = me, signKey = key } = {}) {
+async function sendCmd(c, { t = '', newKey = '', r = '', d = '', user = me, signKey = key } = {}) {
   const n = nonce(), ts = Date.now();
   const k = newKey ? xorHex(newKey, await hmac(signKey, 'rekey:' + n)) : '';
-  const h = await hmac(signKey, `${user}|${c}|${ts}|${n}|${t}|${k}|${r}`);
+  const h = await hmac(signKey, `${user}|${c}|${ts}|${n}|${t}|${k}|${r}|${d}`);
   return new Promise((resolve) => {
     const timer = setTimeout(() => { waiting.delete(n); resolve({ ok: false, e: '家裡控制器沒有回應' }); }, 8000);
     waiting.set(n, (m) => { clearTimeout(timer); resolve(m); });
-    client.publish(BASE + '/cmd', JSON.stringify({ u: user, c, ts, n, t, k, r, h }), { qos: 1 });
+    client.publish(BASE + '/cmd', JSON.stringify({ u: user, c, ts, n, t, k, r, d, h }), { qos: 1 });
   });
 }
 const houseKeyHex = async () => sha256hex('house:' + SECRET);
@@ -263,26 +279,28 @@ function fmt(sec) {
   return (d.toDateString() === new Date().toDateString() ? '' : `${d.getMonth() + 1}/${d.getDate()} `) +
     d.toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false });
 }
+const ACCT_RE = /^[a-z0-9_.-]{3,20}$/;
+function nickOf(acct) { const u = ((lastInfo && lastInfo.users) || []).find((x) => x.n === acct); return u && u.d ? u.d : acct; }
 const LOGTEXT = {
   open: () => '開門', stop: () => '停止', close: () => '關門', pw: () => '改了密碼',
-  add: (x) => `新增家人「${esc(x)}」`, reset: (x) => `重設「${esc(x)}」的密碼`, del: (x) => `刪除家人「${esc(x)}」`,
-  reg: () => '註冊了帳號', 'role-admin': (x) => `把「${esc(x)}」設為管理員`,
-  'role-user': (x) => `把「${esc(x)}」設為一般（可以開門）`, 'role-pending': (x) => `把「${esc(x)}」設為待核准`,
+  add: (x) => `新增家人「${esc(nickOf(x))}」`, reset: (x) => `重設「${esc(nickOf(x))}」的密碼`, del: (x) => `刪除帳號「${esc(x)}」`,
+  reg: () => '註冊了帳號', nick: (x) => `暱稱改成「${esc(x)}」`, 'role-admin': (x) => `把「${esc(nickOf(x))}」設為管理員`,
+  'role-user': (x) => `把「${esc(nickOf(x))}」設為一般（可以開門）`, 'role-pending': (x) => `把「${esc(nickOf(x))}」設為待核准`,
 };
 const ROLES = { admin: '管理員', user: '一般', pending: '待核准' };
 function renderInfo(info) {
   const log = (info.log || []).slice().reverse();
   $('log').innerHTML = log.length
-    ? log.map((e) => `<li><span>${fmt(e.t)}　<b>${esc(e.u)}</b>　${(LOGTEXT[e.c] || (() => esc(e.c)))(e.x || '')}</span></li>`).join('')
+    ? log.map((e) => `<li><span>${fmt(e.t)}　<b>${esc(nickOf(e.u))}</b>　${(LOGTEXT[e.c] || (() => esc(e.c)))(e.x || '')}</span></li>`).join('')
     : '<li>還沒有紀錄</li>';
   const users = info.users || [];
   const mine = users.find((u) => u.n === me);
   myRole = mine ? mine.r : '';
-  if (me) $('me').textContent = `👤 ${me}${myRole ? `（${ROLES[myRole] || myRole}）` : ''}`;
+  if (me) $('me').textContent = `👤 ${mine && mine.d ? mine.d : me}（帳號 ${me}${myRole ? `・${ROLES[myRole] || myRole}` : ''}）`;
   $('pendingBox').classList.toggle('hidden', myRole !== 'pending');
   updateButtons();
   $('adminBox').classList.toggle('hidden', myRole !== 'admin');
-  $('users').innerHTML = users.map((u, i) => `<li><span>${esc(u.n)} ${u.r === 'pending' ? '<span class="tag">⏳ 待核准</span>' : ''}</span>` +
+  $('users').innerHTML = users.map((u, i) => `<li><span>${esc(u.d || u.n)} <span class="sm">${esc(u.n)}</span> ${u.r === 'pending' ? '<span class="tag">⏳ 待核准</span>' : ''}</span>` +
     (u.n === me ? `<span class="tag">${ROLES[u.r] || ''}（我）</span>` :
       `<span class="row"><select data-i="${i}">${Object.entries(ROLES).map(([v, l]) => `<option value="${v}"${u.r === v ? ' selected' : ''}>${l}</option>`).join('')}</select>` +
       `<button class="del" data-i="${i}">刪除</button></span>`) + '</li>').join('');
@@ -292,13 +310,13 @@ function renderInfo(info) {
 }
 function updateRegHint() {
   const none = lastInfo && (lastInfo.users || []).length === 0;
-  $('regHint').textContent = regMode ? (none ? '👑 你是第一個註冊的人，會成為管理員' : '註冊後要等管理員核准才能開門') : (none ? '還沒有人註冊，請先按下面的「註冊」' : '');
+  $('regHint').textContent = step !== 1 ? '' : regMode ? (none ? '👑 你是第一個註冊的人，會成為管理員' : '註冊後要等管理員核准才能開門') : (none ? '還沒有人註冊，請先按下面的「註冊」' : '');
 }
 
 function show(view) {
   for (const v of ['nosecret', 'login', 'panel']) $(v).classList.toggle('hidden', v !== view);
-  $('sub').textContent = view === 'panel' ? '按下按鈕控制大門' : view === 'login' ? (regMode ? '註冊新帳號（名字自己取）' : '請登入') : '';
-  if (view === 'login') { $('name').value = me || $('name').value; setTimeout(() => ($('name').value ? $('pw') : $('name')).focus(), 50); }
+  $('sub').textContent = view === 'panel' ? '按下按鈕控制大門' : view === 'login' ? (regMode ? '註冊新帳號' : '請登入') : '';
+  if (view === 'login') { setStep(1); if (!regMode && me && !$('acct').value) $('acct').value = me; setTimeout(() => $('acct').focus(), 50); }
 }
 
 async function enterPanel() {
@@ -323,38 +341,71 @@ function logout(why = '') {
   $('loginMsg').textContent = why;
 }
 
-$('login').addEventListener('submit', async (e) => {
-  e.preventDefault();
-  const name = $('name').value.trim(), pw = $('pw').value;
+function loginErr(t) { $('loginMsg').className = 'msg err'; $('loginMsg').textContent = t ? '❌ ' + t : ''; }
+function setStep(n) {
+  step = n;
+  $('step1').classList.toggle('hidden', n !== 1);
+  $('step2').classList.toggle('hidden', n !== 2);
+  $('modeBtn').classList.toggle('hidden', n !== 1);
+  updateRegHint();
+}
+
+// 第一頁：暱稱＋帳號 → 下一步
+async function nextStep() {
+  const acct = $('acct').value.trim().toLowerCase();
+  $('acct').value = acct;
+  const nick = $('nick').value.trim();
+  if (regMode && (!nick || /[|"]/.test(nick))) return loginErr('請填暱稱（不能有 | 或 "）');
+  if (!ACCT_RE.test(acct)) return loginErr('帳號只能用英文小寫、數字、_ . -，3～20 個字');
+  $('nextBtn').disabled = true; $('loginMsg').className = 'msg'; $('loginMsg').textContent = '檢查中…';
+  try {
+    await connect();
+    stepVerifier = await fetchVerifier(acct);
+    const exists = !!stepVerifier;
+    if (regMode && exists) throw new Error('這個帳號已經有人用了，換一個');
+    if (!regMode && !exists) throw new Error(stepVerifier === null ? '找不到這個帳號（或家裡控制器還沒開過機）' : '找不到這個帳號');
+    $('loginMsg').textContent = '';
+    $('who').textContent = regMode ? `暱稱：${nick}　帳號：${acct}` : `帳號：${acct}`;
+    $('pw').value = ''; $('pw2').value = '';
+    setStep(2);
+    setTimeout(() => $('pw').focus(), 50);
+  } catch (err) { loginErr(err.message); }
+  $('nextBtn').disabled = false;
+}
+
+// 第二頁：密碼 → 登入／註冊
+async function finish() {
+  const acct = $('acct').value, nick = $('nick').value.trim(), pw = $('pw').value;
+  if (!pw) return loginErr('請輸入密碼');
   if (regMode) {
-    if (/[|"]/.test(name)) { $('loginMsg').className = 'msg err'; $('loginMsg').textContent = '名字不能有 | 或 "'; return; }
-    if (pw.length < 4) { $('loginMsg').className = 'msg err'; $('loginMsg').textContent = '密碼至少 4 個字'; return; }
-    if (pw !== $('pw2').value) { $('loginMsg').className = 'msg err'; $('loginMsg').textContent = '兩次輸入的密碼不一樣'; return; }
+    if (pw.length < 4) return loginErr('密碼至少 4 個字');
+    if (pw !== $('pw2').value) return loginErr('兩次輸入的密碼不一樣');
   }
   $('loginBtn').disabled = true;
   $('loginMsg').className = 'msg'; $('loginMsg').textContent = regMode ? '註冊中…' : '檢查中…';
   try {
     await connect();
-    const k = await deriveKey(name, pw);
+    const k = await deriveKey(acct, pw);
     if (regMode) {
       if (devState !== 'online') throw new Error('家裡控制器要在線上才能註冊');
-      const r = await sendCmd('register', { user: name, newKey: k, signKey: await houseKeyHex() });
+      const r = await sendCmd('register', { user: acct, d: nick, newKey: k, signKey: await houseKeyHex() });
       if (!r.ok) throw new Error(r.e || '註冊失敗');
     } else {
-      const v = await fetchVerifier(name);
-      if (v === null || v === '') throw new Error('找不到這個名字（或家裡控制器還沒開過機）');
+      const v = stepVerifier || (await fetchVerifier(acct));
+      if (!v) throw new Error('找不到這個帳號');
       if (v !== (await hmac(k, 'verify'))) throw new Error('密碼錯誤');
     }
-    me = name; key = k;
+    me = acct; key = k;
     store.set('gate-name', me); store.set('gate-key', key);
-    $('pw').value = ''; $('pw2').value = ''; $('loginMsg').textContent = '';
+    $('pw').value = ''; $('pw2').value = ''; $('nick').value = ''; $('loginMsg').textContent = '';
     setMode(false);
     enterPanel();
-  } catch (err) {
-    $('loginMsg').className = 'msg err'; $('loginMsg').textContent = '❌ ' + err.message;
-  }
+  } catch (err) { loginErr(err.message); }
   $('loginBtn').disabled = false;
-});
+}
+
+$('login').addEventListener('submit', (e) => { e.preventDefault(); step === 1 ? nextStep() : finish(); });
+$('backBtn').addEventListener('click', () => { $('loginMsg').textContent = ''; setStep(1); });
 
 let busy = false;
 document.querySelectorAll('.btn').forEach((btn) => {
@@ -390,15 +441,28 @@ $('pwForm').addEventListener('submit', async (e) => {
   pendingKey = null;
 });
 
+$('nickForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const m = $('nickMsg'), nick = $('newNick').value.trim();
+  if (!nick || /[|"]/.test(nick)) { m.className = 'msg err'; m.textContent = '暱稱不能有 | 或 "'; return; }
+  if (!online) { m.className = 'msg err'; m.textContent = '家裡控制器要在線上（綠燈）'; return; }
+  $('nickBtn').disabled = true;
+  const r = await sendCmd('setnick', { d: nick });
+  $('nickBtn').disabled = false;
+  m.className = 'msg ' + (r.ok ? 'ok' : 'err'); m.textContent = r.ok ? '✅ 暱稱已更新' : '❌ ' + (r.e || '失敗');
+  if (r.ok) $('nickForm').reset();
+});
+
 $('addForm').addEventListener('submit', async (e) => {
   e.preventDefault();
-  const m = $('addMsg'), name = $('addName').value.trim();
-  if (!name || /[|"]/.test(name)) { m.className = 'msg err'; m.textContent = '名字不能有 | 或 "'; return; }
+  const m = $('addMsg'), name = $('addName').value.trim().toLowerCase(), nick = $('addNick').value.trim();
+  if (!ACCT_RE.test(name)) { m.className = 'msg err'; m.textContent = '帳號只能用英文小寫、數字、_ . -，3～20 個字'; return; }
+  if (/[|"]/.test(nick)) { m.className = 'msg err'; m.textContent = '暱稱不能有 | 或 "'; return; }
   if (!online) { m.className = 'msg err'; m.textContent = '家裡控制器要在線上（綠燈）'; return; }
   $('addBtn').disabled = true; m.className = 'msg'; m.textContent = '儲存中…';
-  const r = await sendCmd('adduser', { t: name, newKey: await deriveKey(name, $('addPw').value) });
+  const r = await sendCmd('adduser', { t: name, d: nick, newKey: await deriveKey(name, $('addPw').value) });
   $('addBtn').disabled = false;
-  if (r.ok) { $('addForm').reset(); m.className = 'msg ok'; m.textContent = `✅ 好了！請「${name}」用他的名字和密碼登入`; }
+  if (r.ok) { $('addForm').reset(); m.className = 'msg ok'; m.textContent = `✅ 好了！請他用帳號「${name}」和密碼登入`; }
   else { m.className = 'msg err'; m.textContent = '❌ ' + (r.e || '失敗'); }
 });
 
@@ -407,7 +471,7 @@ async function delUser(name) {
   const m = $('addMsg');
   if (!confirmDel.get(name)) {   // 按兩次才刪，避免按錯
     confirmDel.set(name, true); setTimeout(() => confirmDel.delete(name), 4000);
-    m.className = 'msg err'; m.textContent = `再按一次「刪除」確認刪掉「${name}」`; return;
+    m.className = 'msg err'; m.textContent = `再按一次「刪除」確認刪掉「${nickOf(name)}」`; return;
   }
   confirmDel.delete(name);
   const r = await sendCmd('deluser', { t: name });
@@ -416,10 +480,13 @@ async function delUser(name) {
 
 function setMode(reg) {
   regMode = reg;
+  setStep(1);
+  $('nick').classList.toggle('hidden', !reg);
   $('pw2').classList.toggle('hidden', !reg);
   $('loginBtn').textContent = reg ? '註冊' : '登入';
+  $('acct').placeholder = reg ? '帳號（自己取，英文小寫或數字，例如：xiaoming）' : '帳號';
   $('modeBtn').textContent = reg ? '已經有帳號？登入' : '還沒有帳號？註冊';
-  $('sub').textContent = reg ? '註冊新帳號（名字自己取）' : '請登入';
+  $('sub').textContent = reg ? '註冊新帳號' : '請登入';
   $('pw').autocomplete = reg ? 'new-password' : 'current-password';
   $('loginMsg').textContent = '';
   updateRegHint();
@@ -430,7 +497,7 @@ async function setRole(name, r) {
   const m = $('addMsg');
   const res = await sendCmd('setrole', { t: name, r });
   m.className = 'msg ' + (res.ok ? 'ok' : 'err');
-  m.textContent = res.ok ? `「${name}」改成${ROLES[r]}` : '❌ ' + (res.e || '失敗');
+  m.textContent = res.ok ? `「${nickOf(name)}」改成${ROLES[r]}` : '❌ ' + (res.e || '失敗');
   if (!res.ok && lastInfo) renderInfo(lastInfo);
 }
 

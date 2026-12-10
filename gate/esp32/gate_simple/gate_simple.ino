@@ -4,7 +4,8 @@
  * 手機網頁 ──網路──▶ 免費公用轉送站（MQTT） ──網路──▶ 這塊 ESP32 ──▶ 繼電器 ──▶ 遙控器 / 控制箱
  *
  * 這塊 ESP32 就是「資料庫」：家人帳號、權限、密碼（只存加密後的金鑰）、開門紀錄都存在這裡。
- * 程式裡不用寫帳號：第一個在網頁上註冊的人自動變成管理員，之後的人註冊後要等管理員核准。
+ * 程式裡不用寫帳號：在網頁上註冊（暱稱、帳號、密碼都自己取），第一個註冊的人自動變成管理員，
+ * 之後的人註冊後要等管理員核准。
  * 權限：管理員（可以開門＋管理家人）、一般（可以開門）、待核准（不能開門）。
  *
  * ★ 忘記管理員密碼：插著電，按住板子上的 BOOT 鍵 10 秒，所有帳號和紀錄會清空，重新註冊。
@@ -61,7 +62,7 @@ const int LED = 2;  // 板子上的藍色 LED：亮 = 已連上轉送站
 String base;            // 頻道
 uint8_t logKey[32];     // 加密紀錄用
 uint8_t houseKey[32];   // 註冊用（有專屬暗碼的人才能註冊）
-JsonDocument users;     // {"名字": {"k": "金鑰hex", "r": "admin" / "user" / "pending"}}
+JsonDocument users;     // {"帳號": {"k": "金鑰hex", "d": "暱稱", "r": "admin" / "user" / "pending"}}
 JsonDocument logDoc;    // [{"t": 秒, "u": 名字, "c": "open", "x": "對象"}]
 String seen[32];        // 最近用過的指令編號（防重播）
 int seenIdx = 0;
@@ -174,6 +175,7 @@ void publishInfo() {
   for (JsonPair p : users.as<JsonObject>()) {
     JsonObject o = ul.add<JsonObject>();
     o["n"] = p.key().c_str();
+    o["d"] = p.value()["d"] | "";
     o["r"] = p.value()["r"] | "";
   }
   info["log"] = logDoc;
@@ -231,7 +233,17 @@ void ack(const String& n, bool ok, const char* err = nullptr) {
   mqtt.publish((base + "/ack").c_str(), out.c_str());
 }
 
-bool validName(const String& t) {  // 名字自己選：1～10 個中文字（30 bytes）
+// 帳號：3～20 個英文小寫、數字、底線、點、減號
+bool validAccount(const String& a) {
+  if (a.length() < 3 || a.length() > 20) return false;
+  for (unsigned i = 0; i < a.length(); i++) {
+    char ch = a[i];
+    if (!((ch >= '0' && ch <= '9') || (ch >= 'a' && ch <= 'z') || ch == '_' || ch == '.' || ch == '-')) return false;
+  }
+  return true;
+}
+// 暱稱：自己取，1～10 個中文字（30 bytes）
+bool validNick(const String& t) {
   return t.length() >= 1 && t.length() <= 30 && t.indexOf('|') < 0 && t.indexOf('"') < 0;
 }
 
@@ -240,7 +252,7 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   JsonDocument doc;
   if (deserializeJson(doc, payload, length)) return;
   String u = doc["u"] | "", c = doc["c"] | "", n = doc["n"] | "", t = doc["t"] | "", k = doc["k"] | "",
-         r = doc["r"] | "", h = doc["h"] | "";
+         r = doc["r"] | "", d = doc["d"] | "", h = doc["h"] | "";
   double ts = doc["ts"] | 0.0;
   if (n.length() != 16 || h.length() != 64) return;
 
@@ -250,7 +262,7 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   else if (!userKey(u, key)) return;
   char tsb[24];
   snprintf(tsb, sizeof tsb, "%.0f", ts);
-  String m = u + "|" + c + "|" + tsb + "|" + n + "|" + t + "|" + k + "|" + r;
+  String m = u + "|" + c + "|" + tsb + "|" + n + "|" + t + "|" + k + "|" + r + "|" + d;
   if (!safeEqual(hmacHex(key, m), h)) { Serial.println("簽名不對，忽略"); return; }
 
   // 2. 防重播：用過的編號不能再用、時間要在 90 秒內
@@ -287,11 +299,13 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
   }
 
   if (c == "register" && hasKey) {
-    if (!validName(u)) { ack(n, false, "名字不能有 | 或 \"，最多 10 個中文字"); return; }
-    if (!users[u].isNull()) { ack(n, false, "這個名字已經有人用了"); return; }
+    if (!validAccount(u)) { ack(n, false, "帳號只能用英文小寫、數字、_ . -，3～20 個字"); return; }
+    if (!validNick(d)) { ack(n, false, "暱稱不能有 | 或 \"，最多 10 個中文字"); return; }
+    if (!users[u].isNull()) { ack(n, false, "這個帳號已經有人用了"); return; }
     if (userCount() >= MAX_USERS) { ack(n, false, "最多 10 個帳號"); return; }
     bool first = userCount() == 0;
     users[u]["k"] = toHex(newKey, 32);
+    users[u]["d"] = d;
     users[u]["r"] = first ? "admin" : "pending";   // 第一個人是管理員
     saveUsers();
     ack(n, true);
@@ -307,15 +321,24 @@ void onMessage(char* topic, byte* payload, unsigned int length) {
     publishInfo();
   } else if (c == "adduser" && hasKey) {
     if (!isAdmin(u)) { ack(n, false, "只有管理員可以新增家人"); return; }
-    if (!validName(t)) { ack(n, false, "名字不能有 | 或 \"，最多 10 個中文字"); return; }
+    if (!validAccount(t)) { ack(n, false, "帳號只能用英文小寫、數字、_ . -，3～20 個字"); return; }
     bool exists = !users[t].isNull();
+    if (!exists && !validNick(d)) { ack(n, false, "請填暱稱（最多 10 個中文字）"); return; }
     if (!exists && userCount() >= MAX_USERS) { ack(n, false, "最多 10 個帳號"); return; }
     users[t]["k"] = toHex(newKey, 32);
-    if (!exists) users[t]["r"] = "user";
+    if (!exists) { users[t]["r"] = "user"; users[t]["d"] = d; }
+    else if (validNick(d)) users[t]["d"] = d;   // 重設密碼時也可以順便改暱稱
     saveUsers();
     ack(n, true);
     publishVerifier(t);
     addLog(u, exists ? "reset" : "add", t);
+    publishInfo();
+  } else if (c == "setnick") {
+    if (!validNick(d)) { ack(n, false, "暱稱不能有 | 或 \"，最多 10 個中文字"); return; }
+    users[u]["d"] = d;
+    saveUsers();
+    ack(n, true);
+    addLog(u, "nick", d);
     publishInfo();
   } else if (c == "setrole") {
     if (!isAdmin(u)) { ack(n, false, "只有管理員可以改權限"); return; }
@@ -369,7 +392,7 @@ void setup() {
     Serial.println("⚠️ 請先填好 HOUSE_SECRET（32 個 0-9a-f 的字）");
     while (true) delay(1000);
   }
-  prefs.begin("gate3", false);
+  prefs.begin("gate4", false);
   loadAll();
 
   WiFi.mode(WIFI_STA);
