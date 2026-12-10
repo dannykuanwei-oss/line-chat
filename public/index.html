@@ -19,6 +19,9 @@
   #login input { padding:13px 18px; border-radius:24px; border:0; font-size:16px; width:100%; max-width:280px; }
   #login button { background:#fff; color:var(--green); font-weight:bold; width:100%; max-width:280px; padding:13px; }
   #loginErr { min-height:20px; font-size:14px; }
+  #rememberRow { display:flex; align-items:center; gap:8px; font-size:14px; width:100%; max-width:280px; cursor:pointer; }
+  #login #rememberRow input { width:20px; height:20px; padding:0; margin:0; flex-shrink:0; accent-color:#fff; }
+  #deleteBtn { background:rgba(255,255,255,.15); color:#fff; padding:6px 10px; font-size:13px; }
 
   #sidebar { width:300px; border-right:1px solid #ddd; display:flex; flex-direction:column; }
   #sidebar header { background:var(--green); color:#fff; padding:14px 16px; padding-top:max(14px, env(safe-area-inset-top)); font-weight:bold; display:flex; align-items:center; gap:8px; }
@@ -130,12 +133,13 @@
   <p>第一次使用會自動註冊<br>之後用同樣的暱稱和密碼登入</p>
   <input id="nameInput" placeholder="暱稱" maxlength="20" autocomplete="username">
   <input id="pwInput" placeholder="密碼（至少 4 位）" type="password" autocomplete="current-password">
+  <label id="rememberRow"><input type="checkbox" id="rememberMe" checked> 記住我（公用電腦不要勾）</label>
   <button id="loginBtn">登入 / 註冊</button>
   <div id="loginErr"></div>
 </div>
 
 <aside id="sidebar">
-  <header><span class="me">聊天 · <span id="myName"></span></span><button id="logoutBtn">登出</button></header>
+  <header><span class="me">聊天 · <span id="myName"></span></span><button id="deleteBtn">刪除帳號</button><button id="logoutBtn">登出</button></header>
   <div id="userList"></div>
 </aside>
 
@@ -190,6 +194,7 @@ function toast(t) { $('toast').textContent = t; $('toast').style.display = 'bloc
 function store(k, v) { try { v === undefined ? localStorage.removeItem(k) : localStorage.setItem(k, v); } catch {} }
 function load(k) { try { return localStorage.getItem(k); } catch { return null; } }
 
+let creds = null;
 let ws = null, me = null, current = null, friends = [], ICE = null;
 let lastDay = null;
 const unread = {};
@@ -201,8 +206,9 @@ fetch('/config').then((r) => r.json()).then((c) => (ICE = c)).catch(() => {});
 function connect() {
   ws = new WebSocket((location.protocol === 'https:' ? 'wss://' : 'ws://') + location.host);
   ws.onopen = () => {
-    const n = load('name'), p = load('pw');
-    if (n && p) send({ type: 'login', name: n, password: p });
+    // 沒勾「記住我」時，帳密只放在這個分頁的記憶體裡（斷線重連用），關掉網頁就忘記
+    const c = creds || (load('name') && load('pw') ? { name: load('name'), pw: load('pw') } : null);
+    if (c) send({ type: 'login', name: c.name, password: c.pw });
   };
   ws.onmessage = (e) => handle(JSON.parse(e.data));
   ws.onclose = () => { if (me) toast('連線中斷，重新連線中…'); setTimeout(connect, 2000); };
@@ -213,14 +219,22 @@ connect();
 function login() {
   const name = $('nameInput').value.trim(), pw = $('pwInput').value;
   if (!name || pw.length < 4) return ($('loginErr').textContent = '請輸入暱稱和至少 4 位數的密碼');
-  store('name', name); store('pw', pw);
+  creds = { name, pw };
+  if ($('rememberMe').checked) { store('name', name); store('pw', pw); }
+  else forget();
   send({ type: 'login', name, password: pw });
   if ('Notification' in window && Notification.permission === 'default') Notification.requestPermission();
 }
+function forget() { store('name'); store('pw'); }
 $('loginBtn').onclick = login;
 $('pwInput').onkeydown = (e) => e.key === 'Enter' && login();
 $('nameInput').onkeydown = (e) => e.key === 'Enter' && $('pwInput').focus();
-$('logoutBtn').onclick = () => { store('name'); store('pw'); location.reload(); };
+$('logoutBtn').onclick = () => { creds = null; forget(); location.reload(); };
+$('deleteBtn').onclick = () => {
+  if (!confirm(`確定要刪除「${me}」這個暱稱嗎？\n\n刪除後，你跟所有人的聊天紀錄都會一起刪掉，而且不能復原。`)) return;
+  const pw = prompt('請輸入密碼確認刪除：');
+  if (pw) send({ type: 'delete-account', password: pw });
+};
 
 function notify(title, body) {
   if (document.visibilityState === 'visible') return;
@@ -627,12 +641,14 @@ function renderGame() {
 // ---------- 伺服器訊息 ----------
 function handle(m) {
   switch (m.type) {
-    case 'login-error': $('login').style.display = 'flex'; $('loginErr').textContent = m.text; store('pw'); break;
+    case 'login-error': $('login').style.display = 'flex'; $('loginErr').textContent = m.text; creds = null; store('pw'); break;
+    case 'delete-error': toast(m.text); break;
+    case 'deleted': creds = null; forget(); alert('帳號已刪除'); location.reload(); break;
     case 'login-ok':
       me = m.name; $('myName').textContent = me; $('login').style.display = 'none';
       if (current) openChat(current);
       break;
-    case 'kicked': store('pw'); me = null; alert('你的帳號在其他裝置登入了'); location.reload(); break;
+    case 'kicked': creds = null; store('pw'); me = null; alert('你的帳號在其他裝置登入了'); location.reload(); break;
     case 'users':
       friends = m.users; renderUsers(); updateHead();
       if (peer && friends.find((f) => f.name === peer && !f.online)) endCall('對方已離線');

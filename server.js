@@ -212,6 +212,20 @@ wss.on('connection', (ws) => {
     if (!me) return;
 
     switch (msg.type) {
+      case 'delete-account': { // 刪除自己的暱稱（帳號）：要再輸入一次密碼
+        const acc = db.accounts[me];
+        if (!acc || hashPw(String(msg.password || ''), acc.salt) !== acc.hash) {
+          return send(ws, { type: 'delete-error', text: '密碼錯誤，帳號沒有刪除' });
+        }
+        delete db.accounts[me];
+        for (const k of Object.keys(db.chats)) if (k.split('|').includes(me)) delete db.chats[k];
+        for (const k of Object.keys(db.games)) if (k.split('|').includes(me)) delete db.games[k];
+        save();
+        online.delete(me);
+        send(ws, { type: 'deleted' });
+        me = null;
+        return sendUsers();
+      }
       case 'chat':
         if (msg.to && db.accounts[msg.to] && msg.text) addMessage(me, msg.to, msg.text);
         return;
