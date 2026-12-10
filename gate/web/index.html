@@ -220,7 +220,8 @@ let me = store.get('gate-name'), key = store.get('gate-key');
 let pinKey = store.get('gate-pin'), pinOk = false;   // 開門密碼（存算過的金鑰）
 let client = null, online = false, onlineTimer = null, myVT = '', pendingKey = null, devState = '';
 let lastInfo = null, myRole = '', regMode = false, step = 1, stepVerifier = null;
-let regWaiting = !!me && store.get('gate-reg') === me;   // 註冊已送出，等控制器上線來完成
+let regWaiting = !!me && store.get('gate-reg') === me;
+let stepQueued = false;   // 這個帳號註冊了，但控制器還沒上線來完成   // 註冊已送出，等控制器上線來完成
 const waiting = new Map();   // nonce -> resolve
 const vWait = new Map();     // topic -> resolve
 
@@ -317,7 +318,8 @@ async function queueRegister(acct, nick, newKey) {
   const k = xorHex(newKey, await hmac(signKey, 'rekey:' + n));
   const h = await hmac(signKey, `${acct}|${c}|${ts}|${n}|${t}|${k}|${r}|${nick}|`);
   const topic = await regTopic(acct);
-  await new Promise((res) => client.publish(topic, JSON.stringify({ u: acct, c, ts, n, t, k, r, d: nick, h }), { qos: 1, retain: true }, res));
+  const v = await hmac(newKey, 'verify');   // 讓別支手機在控制器上線前也能檢查密碼
+  await new Promise((res) => client.publish(topic, JSON.stringify({ u: acct, c, ts, n, t, k, r, d: nick, h, v }), { qos: 1, retain: true }, res));
 }
 function showQueued() {
   $('queuedBox').classList.toggle('hidden', !regWaiting);
@@ -422,8 +424,15 @@ async function nextStep() {
     let queued;
     [stepVerifier, queued] = await Promise.all([fetchVerifier(acct), regTopic(acct).then(fetchRetained)]);
     const exists = !!stepVerifier;
-    if (regMode && (exists || queued)) throw new Error('這個帳號已經有人用了，換一個');
-    if (!regMode && !exists) throw new Error(queued ? '這個帳號還在等家裡控制器上線來完成註冊，請用註冊時那支手機' : '找不到這個帳號');
+    let queuedV = null;
+    try { queuedV = queued ? JSON.parse(queued).v || null : null; } catch {}
+    // 舊版網頁送出的註冊單沒有密碼檢查資料，沒辦法登入 → 允許重新註冊蓋掉
+    if (regMode && (exists || queuedV)) throw new Error('這個帳號已經有人用了，換一個');
+    stepQueued = false;
+    if (!regMode && !exists && queued) {   // 還在等控制器：用註冊單裡的資料檢查密碼
+      stepVerifier = queuedV; stepQueued = !!queuedV;
+    }
+    if (!regMode && !stepVerifier) throw new Error(queued ? '這個帳號是用舊版網頁註冊的，請按「註冊」用同一個帳號再註冊一次' : '找不到這個帳號');
     $('loginMsg').textContent = '';
     $('who').textContent = regMode ? `暱稱：${nick}　帳號：${typed}` : `帳號：${typed}`;
     $('pw').value = ''; $('pw2').value = '';
@@ -458,6 +467,7 @@ async function finish() {
       const v = stepVerifier || (await fetchVerifier(acct));
       if (!v) throw new Error('找不到這個帳號');
       if (v !== (await hmac(k, 'verify'))) throw new Error('密碼錯誤');
+      if (stepQueued) { regWaiting = true; store.set('gate-reg', acct); }
     }
     me = acct; key = k;
     store.set('gate-name', me); store.set('gate-key', key);

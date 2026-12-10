@@ -196,6 +196,13 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致');
   await register(mom, '媽媽', 'Mom@Home!', '4444');
   await mom.waitForSelector('#queuedBox:not(.hidden)');
   await dad.reload(); await dad.waitForSelector('#queuedBox:not(.hidden)');
+  // 控制器還沒上線，換一支手機也能用剛註冊的帳號登入
+  const dad2 = await phone();
+  await login(dad2, 'dad', '0000');
+  assert.match(await text(dad2, 'loginMsg'), /密碼錯誤/);
+  await login(dad2, 'DAD', '8934');
+  await dad2.waitForSelector('#queuedBox:not(.hidden)');
+  console.log('✅ 控制器還沒上線：剛註冊的帳號，換手機也登得進去（密碼錯還是擋）');
   console.log('✅ 控制器還沒上線也能註冊（先送出，畫面不會寫「離線」）');
 
   await startDevice();
