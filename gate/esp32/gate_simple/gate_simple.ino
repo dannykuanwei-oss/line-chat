@@ -66,6 +66,8 @@ uint8_t logKey[32];     // 加密紀錄用
 uint8_t houseKey[32];   // 註冊用（有專屬暗碼的人才能註冊）
 JsonDocument users;     // {"帳號": {"k": "金鑰hex", "d": "暱稱", "r": "admin" / "user" / "pending"}}
 JsonDocument logDoc;    // [{"t": 秒, "u": 名字, "c": "open", "x": "對象"}]
+uint8_t pinKey[32];     // 開門密碼（管理員設定，存的是算過的金鑰，不是密碼本身）
+bool hasPin = false;
 String seen[32];        // 最近用過的指令編號（防重播）
 int seenIdx = 0;
 
@@ -143,6 +145,8 @@ void wipeAll() {
   users.to<JsonObject>();
   saveUsers();
   prefs.putString("log", "[]");
+  prefs.remove("pin");
+  hasPin = false;
 }
 
 void loadAll() {
@@ -152,6 +156,7 @@ void loadAll() {
     wipeAll();
     prefs.putString("code", codeHash);
   }
+  hasPin = fromHex(prefs.getString("pin", ""), pinKey, 32);
   if (deserializeJson(logDoc, prefs.getString("log", "[]")) || !logDoc.is<JsonArray>()) logDoc.to<JsonArray>();
   base = "hg2/" + sha256Hex(String("topic:") + HOUSE_SECRET).substring(0, 32);
   String lk = String("log:") + HOUSE_SECRET;
@@ -181,6 +186,7 @@ void publishInfo() {
     o["r"] = p.value()["r"] | "";
   }
   info["log"] = logDoc;
+  info["pv"] = hasPin ? hmacHex(pinKey, "pinverify") : "";   // 手機用來檢查開門密碼有沒有打對
   String pt; serializeJson(info, pt);
 
   uint8_t nb[8];
@@ -255,7 +261,7 @@ void handleCmd(const byte* payload, unsigned int length, bool queued) {
   JsonDocument doc;
   if (deserializeJson(doc, payload, length)) return;
   String u = doc["u"] | "", c = doc["c"] | "", n = doc["n"] | "", t = doc["t"] | "", k = doc["k"] | "",
-         r = doc["r"] | "", d = doc["d"] | "", h = doc["h"] | "";
+         r = doc["r"] | "", d = doc["d"] | "", p = doc["p"] | "", h = doc["h"] | "";
   double ts = doc["ts"] | 0.0;
   if (n.length() != 16 || h.length() != 64) return;
   if (queued && c != "register") return;
@@ -266,7 +272,7 @@ void handleCmd(const byte* payload, unsigned int length, bool queued) {
   else if (!userKey(u, key)) return;
   char tsb[24];
   snprintf(tsb, sizeof tsb, "%.0f", ts);
-  String m = u + "|" + c + "|" + tsb + "|" + n + "|" + t + "|" + k + "|" + r + "|" + d;
+  String m = u + "|" + c + "|" + tsb + "|" + n + "|" + t + "|" + k + "|" + r + "|" + d + "|" + p;
   if (!safeEqual(hmacHex(key, m), h)) { Serial.println("簽名不對，忽略"); return; }
 
   // 2. 防重播：用過的編號不能再用、時間要在 90 秒內
@@ -283,6 +289,8 @@ void handleCmd(const byte* payload, unsigned int length, bool queued) {
   else if (c == "close") pin = PIN_CLOSE;
   if (pin >= 0) {
     if (!canPress(u)) { ack(n, false, "還在等管理員核准，不能開門"); return; }
+    // 開門密碼：手機送來 HMAC(開門密碼金鑰, "pin:"+編號)
+    if (hasPin && !safeEqual(hmacHex(pinKey, "pin:" + n), p)) { ack(n, false, "開門密碼不對，請重新輸入"); return; }
     Serial.printf("%s：%s\n", u.c_str(), c.c_str());
     press(pin);
     ack(n, true);
@@ -337,6 +345,13 @@ void handleCmd(const byte* payload, unsigned int length, bool queued) {
     ack(n, true);
     publishVerifier(t);
     addLog(u, exists ? "reset" : "add", t);
+    publishInfo();
+  } else if (c == "setpin") {
+    if (!isAdmin(u)) { ack(n, false, "只有管理員可以設定開門密碼"); return; }
+    if (hasKey) { memcpy(pinKey, newKey, 32); hasPin = true; prefs.putString("pin", toHex(newKey, 32)); }
+    else { hasPin = false; prefs.remove("pin"); }
+    ack(n, true);
+    addLog(u, hasPin ? "pin" : "nopin");
     publishInfo();
   } else if (c == "setnick") {
     if (!validNick(d)) { ack(n, false, "暱稱不能有 | 或 \"，最多 10 個中文字"); return; }

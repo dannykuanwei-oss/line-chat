@@ -98,6 +98,14 @@
     <div class="pending hidden" id="pendingBox">⏳ 等待管理員核准，核准後才能開門</div>
     <div class="pending hidden" id="queuedBox">📨 註冊已經送出！家裡控制器連上網路後會自動完成註冊，不用再做什麼</div>
     <div class="status"><span class="dot" id="dot"></span><span id="statusText">連線中…</span></div>
+    <form id="pinForm" class="hidden">
+      <p class="hint">🔢 請輸入<b>開門密碼</b>（管理員設定的，跟你的登入密碼不一樣）</p>
+      <div class="row">
+        <input type="password" id="pinIn" inputmode="numeric" placeholder="開門密碼" autocomplete="off">
+        <button class="primary" id="pinBtn" style="width:auto;padding:0 18px">確定</button>
+      </div>
+      <div class="msg err" id="pinMsg"></div>
+    </form>
     <div class="pad">
       <button class="btn open" data-cmd="open" disabled><span class="ico">⬆️</span>開門</button>
       <button class="btn stop" data-cmd="stop" disabled><span class="ico">⏸️</span>停止</button>
@@ -133,6 +141,14 @@
         <input type="password" id="addPw" placeholder="他的密碼（至少 4 個字）" minlength="4" required>
         <button class="primary" id="addBtn">儲存</button>
         <div class="msg" id="addMsg"></div>
+      </form>
+      <h2>🔢 開門密碼（全家共用，按開／停／關時要用）</h2>
+      <p class="hint" id="pinState"></p>
+      <form id="setPinForm">
+        <input type="password" id="newPin" inputmode="numeric" placeholder="新的開門密碼（至少 4 個字）" minlength="4" autocomplete="off" required>
+        <input type="password" id="newPin2" inputmode="numeric" placeholder="再輸入一次" minlength="4" autocomplete="off" required>
+        <button class="primary" id="setPinBtn">設定開門密碼</button>
+        <div class="msg" id="setPinMsg"></div>
       </form>
     </details>
 
@@ -201,6 +217,7 @@ async function decryptInfo(text) {
 
 // ===== 連線 =====
 let me = store.get('gate-name'), key = store.get('gate-key');
+let pinKey = store.get('gate-pin'), pinOk = false;   // 開門密碼（存算過的金鑰）
 let client = null, online = false, onlineTimer = null, myVT = '', pendingKey = null, devState = '';
 let lastInfo = null, myRole = '', regMode = false, step = 1, stepVerifier = null;
 let regWaiting = !!me && store.get('gate-reg') === me;   // 註冊已送出，等控制器上線來完成
@@ -221,7 +238,7 @@ function setStatus(state) {
 }
 const canPress = () => myRole === 'admin' || myRole === 'user';
 function updateButtons() {
-  document.querySelectorAll('.btn').forEach((b) => (b.disabled = !online || !canPress()));
+  document.querySelectorAll('.btn').forEach((b) => (b.disabled = !online || !canPress() || !pinOk));
 }
 
 function connect() {
@@ -272,20 +289,33 @@ function fetchRetained(t) {
 async function sendCmd(c, { t = '', newKey = '', r = '', d = '', user = me, signKey = key } = {}) {
   const n = nonce(), ts = Date.now();
   const k = newKey ? xorHex(newKey, await hmac(signKey, 'rekey:' + n)) : '';
-  const h = await hmac(signKey, `${user}|${c}|${ts}|${n}|${t}|${k}|${r}|${d}`);
+  const p = NAMES[c] && pinKey ? await hmac(pinKey, 'pin:' + n) : '';
+  const h = await hmac(signKey, `${user}|${c}|${ts}|${n}|${t}|${k}|${r}|${d}|${p}`);
   return new Promise((resolve) => {
     const timer = setTimeout(() => { waiting.delete(n); resolve({ ok: false, e: '家裡控制器沒有回應' }); }, 8000);
     waiting.set(n, (m) => { clearTimeout(timer); resolve(m); });
-    client.publish(BASE + '/cmd', JSON.stringify({ u: user, c, ts, n, t, k, r, d, h }), { qos: 1 });
+    client.publish(BASE + '/cmd', JSON.stringify({ u: user, c, ts, n, t, k, r, d, p, h }), { qos: 1 });
   });
 }
 const houseKeyHex = async () => sha256hex('house:' + SECRET);
+// 開門密碼的金鑰（「|」不會出現在帳號裡，所以不會跟任何人的登入金鑰撞到）
+const pinKeyOf = (pin) => deriveKey('|gate-pin|', pin);
+async function checkPin() {
+  const pv = lastInfo ? lastInfo.pv || '' : null;
+  if (pv === null) pinOk = !!pinKey;                       // 還沒拿到資料，先相信記住的
+  else if (!pv) pinOk = true;                              // 管理員還沒設開門密碼
+  else if (pinKey && (await hmac(pinKey, 'pinverify')) === pv) pinOk = true;
+  else { pinOk = false; if (pinKey) { pinKey = null; store.del('gate-pin'); $('pinMsg').textContent = '開門密碼換了，請輸入新的'; } }
+  $('pinForm').classList.toggle('hidden', pinOk || !canPress());
+  if ($('pinState')) $('pinState').textContent = pv ? '✅ 已經設定開門密碼。改了之後，家人要輸入新的才能開門' : '⚠️ 還沒設定開門密碼：現在登入就能開門';
+  updateButtons();
+}
 
 // 控制器不在線上時的註冊：把簽好名的註冊單放在轉送站上（保留訊息），控制器一上線就會處理
 async function queueRegister(acct, nick, newKey) {
   const signKey = await houseKeyHex(), c = 'register', n = nonce(), ts = Date.now(), t = '', r = '';
   const k = xorHex(newKey, await hmac(signKey, 'rekey:' + n));
-  const h = await hmac(signKey, `${acct}|${c}|${ts}|${n}|${t}|${k}|${r}|${nick}`);
+  const h = await hmac(signKey, `${acct}|${c}|${ts}|${n}|${t}|${k}|${r}|${nick}|`);
   const topic = await regTopic(acct);
   await new Promise((res) => client.publish(topic, JSON.stringify({ u: acct, c, ts, n, t, k, r, d: nick, h }), { qos: 1, retain: true }, res));
 }
@@ -307,6 +337,7 @@ const acctOk = (a) => ACCT_RE.test(a) && !/[|"]/.test(a);
 function nickOf(acct) { const u = ((lastInfo && lastInfo.users) || []).find((x) => x.n === acct); return u && u.d ? u.d : acct; }
 const LOGTEXT = {
   open: () => '開門', stop: () => '停止', close: () => '關門', pw: () => '改了密碼',
+  pin: () => '設定了新的開門密碼', nopin: () => '取消了開門密碼',
   add: (x) => `新增家人「${esc(nickOf(x))}」`, reset: (x) => `重設「${esc(nickOf(x))}」的密碼`, del: (x) => `刪除帳號「${esc(x)}」`,
   reg: () => '註冊了帳號', nick: (x) => `暱稱改成「${esc(x)}」`, 'role-admin': (x) => `把「${esc(nickOf(x))}」設為管理員`,
   'role-user': (x) => `把「${esc(nickOf(x))}」設為一般（可以開門）`, 'role-pending': (x) => `把「${esc(nickOf(x))}」設為待核准`,
@@ -322,6 +353,7 @@ function renderInfo(info) {
   myRole = mine ? mine.r : '';
   if (me) $('me').textContent = `👤 ${mine && mine.d ? mine.d : me}（帳號 ${me}${myRole ? `・${ROLES[myRole] || myRole}` : ''}）`;
   showQueued();
+  checkPin();
   $('pendingBox').classList.toggle('hidden', myRole !== 'pending');
   updateButtons();
   $('adminBox').classList.toggle('hidden', myRole !== 'admin');
@@ -361,6 +393,7 @@ async function enterPanel() {
 
 function logout(why = '') {
   store.del('gate-key'); key = null;
+  store.del('gate-pin'); pinKey = null; pinOk = false;
   regWaiting = false; store.del('gate-reg'); $('queuedBox').classList.add('hidden');
   if (client && myVT) client.unsubscribe(myVT);
   myVT = '';
@@ -449,6 +482,7 @@ document.querySelectorAll('.btn').forEach((btn) => {
     const r = await sendCmd(cmd);
     $('msg').className = 'msg ' + (r.ok ? 'ok' : 'err');
     $('msg').textContent = r.ok ? `✅ 已送出「${NAMES[cmd]}」` : `❌ ${r.e || '失敗'}`;
+    if (!r.ok && /開門密碼/.test(r.e || '')) { pinKey = null; store.del('gate-pin'); checkPin(); }
     if (navigator.vibrate) navigator.vibrate(r.ok ? 60 : [80, 60, 80]);
     setTimeout(() => { busy = false; updateButtons(); }, 1000);
   });
@@ -470,6 +504,29 @@ $('pwForm').addEventListener('submit', async (e) => {
     m.className = 'msg ok'; m.textContent = '✅ 密碼已更新';
   } else { m.className = 'msg err'; m.textContent = '❌ ' + (r.e || '失敗'); }
   pendingKey = null;
+});
+
+$('pinForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const pv = lastInfo && lastInfo.pv;
+  const k = await pinKeyOf($('pinIn').value);
+  if (pv && (await hmac(k, 'pinverify')) !== pv) { $('pinMsg').textContent = '❌ 開門密碼不對'; return; }
+  pinKey = k; store.set('gate-pin', k); $('pinIn').value = ''; $('pinMsg').textContent = ''; $('pinIn').blur();
+  checkPin();
+});
+
+$('setPinForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  const m = $('setPinMsg');
+  if ($('newPin').value !== $('newPin2').value) { m.className = 'msg err'; m.textContent = '兩次輸入的不一樣'; return; }
+  if (/[|]/.test($('newPin').value)) { m.className = 'msg err'; m.textContent = '不能有 |'; return; }
+  if (!online) { m.className = 'msg err'; m.textContent = '家裡控制器要在線上（綠燈）'; return; }
+  $('setPinBtn').disabled = true; m.className = 'msg'; m.textContent = '儲存中…';
+  const k = await pinKeyOf($('newPin').value);
+  const r = await sendCmd('setpin', { newKey: k });
+  $('setPinBtn').disabled = false;
+  if (r.ok) { pinKey = k; store.set('gate-pin', k); $('setPinForm').reset(); checkPin(); }
+  m.className = 'msg ' + (r.ok ? 'ok' : 'err'); m.textContent = r.ok ? '✅ 開門密碼已設定，請告訴家人' : '❌ ' + (r.e || '失敗');
 });
 
 $('nickForm').addEventListener('submit', async (e) => {

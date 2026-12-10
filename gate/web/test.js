@@ -40,6 +40,7 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致');
   const houseKey = sha('house:' + SECRET);
   const users = {};   // 一開始沒有帳號
   const log = [];
+  let pinKey = null;
   const pressed = [];
   const seen = [];
   const vTopic = (n) => base + '/v/' + sha('v:' + n).toString('hex').slice(0, 16);
@@ -47,7 +48,7 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致');
   const regQueue = [];
   const pubV = (n) => dev.publish(vTopic(n), hmac(users[n].k, 'verify').toString('hex'), { retain: true });
   function pubInfo() {
-    const pt = Buffer.from(JSON.stringify({ users: Object.entries(users).map(([n, u]) => ({ n, d: u.d, r: u.r })), log }));
+    const pt = Buffer.from(JSON.stringify({ users: Object.entries(users).map(([n, u]) => ({ n, d: u.d, r: u.r })), log, pv: pinKey ? hmac(pinKey, 'pinverify').toString('hex') : '' }));
     const nh = crypto.randomBytes(8).toString('hex');
     const ct = Buffer.alloc(pt.length);
     for (let off = 0, blk = 0; off < pt.length; off += 32, blk++) {
@@ -76,19 +77,20 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致');
   }
   function handle(p, queued) {
     const d = JSON.parse(p.toString());
-    const { u = '', c = '', n = '', t = '', k = '', r = '', h = '' } = d; const nick = d.d || ''; const ts = d.ts || 0;
+    const { u = '', c = '', n = '', t = '', k = '', r = '', h = '' } = d; const nick = d.d || ''; const pp = d.p || ''; const ts = d.ts || 0;
     const validAccount = (a) => /^[\x21-\x7e]{3,20}$/.test(a) && !/[A-Z|"]/.test(a); const validNick = (x) => x.length > 0 && Buffer.byteLength(x) <= 30 && !/[|"]/.test(x);
     if (n.length !== 16 || h.length !== 64) return;
     if (queued && c !== 'register') return;
     let key;
     if (c === 'register') key = houseKey; else if (users[u]) key = users[u].k; else return;
-    if (hmac(key, `${u}|${c}|${ts.toFixed(0)}|${n}|${t}|${k}|${r}|${nick}`).toString('hex') !== h) return;
+    if (hmac(key, `${u}|${c}|${ts.toFixed(0)}|${n}|${t}|${k}|${r}|${nick}|${pp}`).toString('hex') !== h) return;
     if (seen.includes(n)) return; seen.push(n);
     const ack = (ok, e) => dev.publish(base + '/ack', JSON.stringify({ n, ok, e }));
     if (Math.abs(Date.now() - ts) > (queued ? 30 * 86400000 : 90000)) return ack(false, '時間對不上');
     const role = users[u] && users[u].r;
     if (['open', 'stop', 'close'].includes(c)) {
       if (role !== 'admin' && role !== 'user') return ack(false, '還在等管理員核准，不能開門');
+      if (pinKey && hmac(pinKey, 'pin:' + n).toString('hex') !== pp) return ack(false, '開門密碼不對，請重新輸入');
       pressed.push(`${u}:${c}`); ack(true); addLog(u, c); return pubInfo();
     }
     let newKey = null;
@@ -107,6 +109,9 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致');
       if (!exists && !validNick(nick)) return ack(false, '新帳號要填暱稱');
       users[t] = { k: newKey, d: exists ? (nick || users[t].d) : nick, r: exists ? users[t].r : 'user' };
       ack(true); pubV(t); addLog(u, exists ? 'reset' : 'add', t); pubInfo();
+    } else if (c === 'setpin') {
+      if (role !== 'admin') return ack(false, '只有管理員可以設定開門密碼');
+      pinKey = newKey; ack(true); addLog(u, newKey ? 'pin' : 'nopin'); pubInfo();
     } else if (c === 'setnick') {
       if (!validNick(nick)) return ack(false, '暱稱格式不對');
       users[u].d = nick; ack(true); addLog(u, 'nick', nick); pubInfo();
@@ -254,6 +259,25 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致');
   });
   console.log('✅ 開門紀錄兩支手機都看得到');
 
+  // 管理員設定開門密碼 → 其他人要輸入開門密碼才能按
+  await dad.fill('#newPin', '2468'); await dad.fill('#newPin2', '2468'); await dad.click('#setPinBtn');
+  await dad.waitForSelector('#setPinMsg.ok', { timeout: 15000 });
+  assert.ok(pinKey);
+  await me.waitForSelector('#pinForm:not(.hidden)', { timeout: 10000 });
+  assert.ok(await me.isDisabled('.btn.open'));
+  await me.fill('#pinIn', '1357'); await me.click('#pinBtn');
+  await me.waitForFunction(() => document.getElementById('pinMsg').textContent.includes('不對'));
+  assert.ok(await me.isDisabled('.btn.open'));
+  await me.fill('#pinIn', '2468'); await me.click('#pinBtn');
+  await me.waitForSelector('#pinForm.hidden', { state: 'attached' });
+  await me.waitForTimeout(1100);   // 按鈕按完有 1 秒冷卻
+  await press(me, 'open', '開門');
+  assert.equal(pressed.at(-1), 'xiaoming:open');
+  await press(dad, 'stop', '停止');   // 管理員設定時自己的手機已經記住
+  assert.equal(pressed.at(-1), 'dad:stop');
+  await me.waitForTimeout(1100);
+  console.log('✅ 開門密碼由管理員設定，跟個人密碼分開；打錯開門密碼不能按');
+
   // 紀錄在轉送站上是加密的
   const spy = mqtt.connect(URL); const seenRaw = [];
   await new Promise((r) => spy.on('connect', r));
@@ -273,6 +297,7 @@ console.log('✅ ESP32 的金鑰算法跟網頁一致');
   spy.publish(cmdMsg[0], cmdMsg[1]);
   const fake = JSON.parse(cmdMsg[1]); fake.u = 'dad'; fake.n = 'aaaaaaaaaaaaaaaa'; spy.publish(cmdMsg[0], JSON.stringify(fake));
   const fake2 = JSON.parse(cmdMsg[1]); fake2.c = 'setrole'; fake2.t = 'xiaoming'; fake2.r = 'admin'; fake2.n = 'bbbbbbbbbbbbbbbb'; spy.publish(cmdMsg[0], JSON.stringify(fake2));
+  const fake4 = JSON.parse(cmdMsg[1]); fake4.p = ''; fake4.n = 'dddddddddddddddd'; spy.publish(cmdMsg[0], JSON.stringify(fake4));
   const fake3 = JSON.parse(cmdMsg[1]); fake3.c = 'register'; fake3.u = 'badguy'; fake3.d = '壞人'; fake3.n = 'cccccccccccccccc'; spy.publish(cmdMsg[0], JSON.stringify(fake3));
   await me.waitForTimeout(500);
   assert.equal(pressed.length, count); assert.equal(users.xiaoming.r, 'user'); assert.ok(!users.badguy);
