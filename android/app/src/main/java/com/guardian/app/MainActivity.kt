@@ -347,6 +347,7 @@ fun FileScanContent() {
     var isTest by remember { mutableStateOf(false) }
     val deleted = remember { mutableStateListOf<String>() }
     var confirmDelete by remember { mutableStateOf<FileReport?>(null) }
+    var confirmDeleteAll by remember { mutableStateOf<List<FileReport>?>(null) }
 
     fun runTestScan() {
         scanning = true; result = null; isTest = true; deleted.clear()
@@ -519,6 +520,23 @@ fun FileScanContent() {
             if (flagged.isEmpty()) {
                 Text("沒有發現可疑檔案,看起來乾淨。", color = Green, fontSize = 13.sp)
             }
+            // 一鍵清除全部可疑檔(只清可疑惡意安裝檔/執行檔,加密檔與勒索信保留)
+            val deletable = flagged.filter {
+                it.category == FileCategory.SUSPICIOUS && (it.path != null || it.uri != null) &&
+                    !deleted.contains(it.path ?: it.uri ?: it.name)
+            }
+            if (deletable.isNotEmpty()) {
+                Button(
+                    onClick = { confirmDeleteAll = deletable },
+                    modifier = Modifier.fillMaxWidth(),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Red, contentColor = Color(0xFF2A0A14))
+                ) {
+                    Icon(Icons.Default.Delete, null, Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp)); Text("🧹 一鍵清除全部可疑檔 (${deletable.size})", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(8.dp))
+            }
             flagged.take(200).forEach { f ->
                 val (c, icon) = when (f.category) {
                     FileCategory.HEALTHY -> Green to "✅"
@@ -574,6 +592,32 @@ fun FileScanContent() {
             },
             dismissButton = {
                 TextButton(onClick = { confirmDelete = null }) { Text("取消") }
+            }
+        )
+    }
+
+    confirmDeleteAll?.let { list ->
+        AlertDialog(
+            onDismissRequest = { confirmDeleteAll = null },
+            title = { Text("一鍵清除 ${list.size} 個可疑檔?") },
+            text = {
+                Text("會刪除全部被判為「可疑安裝檔/執行檔」的檔案(共 ${list.size} 個),刪除後無法復原。" +
+                    "被加密的檔與勒索信不會被刪(留待日後解藥)。確定要全部清掉嗎?", fontSize = 13.sp)
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    var ok = 0
+                    for (f in list) {
+                        if (FileScanner.deleteReport(ctx, f)) {
+                            deleted.add(f.path ?: f.uri ?: f.name); ok++
+                        }
+                    }
+                    Toast.makeText(ctx, "已清除 $ok／${list.size} 個可疑檔", Toast.LENGTH_LONG).show()
+                    confirmDeleteAll = null
+                }) { Text("全部清除", color = Red) }
+            },
+            dismissButton = {
+                TextButton(onClick = { confirmDeleteAll = null }) { Text("取消") }
             }
         )
     }
