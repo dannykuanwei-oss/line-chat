@@ -49,9 +49,11 @@ import com.guardian.app.vpn.WgManager
 import com.guardian.app.scan.AppRisk
 import com.guardian.app.scan.AppScanner
 import com.guardian.app.scan.FileCategory
+import com.guardian.app.scan.Family
 import com.guardian.app.scan.FileReport
 import com.guardian.app.scan.FileScanner
 import com.guardian.app.scan.RansomScanResult
+import com.guardian.app.scan.RansomwareDb
 import com.guardian.app.scan.RiskLevel
 import com.guardian.app.scan.TestSamples
 import com.guardian.app.scam.ScamDetector
@@ -626,6 +628,19 @@ fun FileScanContent() {
                         )
                         Spacer(Modifier.height(4.dp))
                         Text(r.family.note, color = TxtDim, fontSize = 13.sp)
+                        Spacer(Modifier.height(10.dp))
+                        Button(
+                            onClick = {
+                                try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(r.family.url))) }
+                                catch (_: Exception) {}
+                            },
+                            colors = ButtonDefaults.buttonColors(containerColor = fc, contentColor = Color(0xFF04131A))
+                        ) {
+                            Text(
+                                if (r.family.decryptorAvailable) "🔑 開啟免費解藥工具" else "🔑 上傳樣本比對解藥",
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
                 Spacer(Modifier.height(12.dp))
@@ -923,20 +938,133 @@ fun AutoCleanScreen() {
 @Composable
 fun RemoveScreen() {
     val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
     fun open(action: String) {
         try { ctx.startActivity(Intent(action)) }
         catch (e: Exception) { try { ctx.startActivity(Intent(Settings.ACTION_SETTINGS)) } catch (_: Exception) {} }
     }
+    fun web(url: String) {
+        try { ctx.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) } catch (_: Exception) {}
+    }
+
+    // 🔑 解藥查詢狀態
+    var decBusy by remember { mutableStateOf(false) }
+    var decFamily by remember { mutableStateOf<Family?>(null) }
+    var decMsg by remember { mutableStateOf("") }
+    var manualText by remember { mutableStateOf("") }
+
+    fun autoDetect() {
+        if (!FileScanner.hasStorageAccess(ctx)) {
+            Toast.makeText(ctx, "請先到「掃描 → 檔案掃描」授予『所有檔案存取權』,再回來自動偵測。", Toast.LENGTH_LONG).show()
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                try {
+                    ctx.startActivity(Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
+                        Uri.parse("package:${ctx.packageName}")))
+                } catch (_: Exception) {}
+            }
+            return
+        }
+        decBusy = true; decFamily = null; decMsg = ""
+        scope.launch {
+            val fam = withContext(Dispatchers.IO) {
+                val scan = FileScanner.scanAllStorage(ctx)
+                if (scan.encrypted > 0 || scan.notes > 0) scan.family else null
+            }
+            decBusy = false
+            if (fam != null) decFamily = fam
+            else decMsg = "✅ 沒有偵測到被加密的檔案或勒索信,你的手機看起來沒被勒索病毒加密。"
+        }
+    }
+
+    fun manualLookup() {
+        decMsg = ""
+        decFamily = RansomwareDb.lookup(manualText) ?: RansomwareDb.unknown()
+    }
+
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Default.Build, null, tint = Cyan, modifier = Modifier.size(28.dp))
             Spacer(Modifier.width(8.dp))
             Text("清除勒索病毒", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
         }
+
+        // 🔑 解藥查詢(救回被加密的檔案)
+        Surface(color = Card, shape = RoundedCornerShape(14.dp), modifier = Modifier.fillMaxWidth().padding(top = 12.dp)) {
+            Column(Modifier.padding(16.dp)) {
+                Text("🔑 解藥查詢(救回被加密的檔案)", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    "清掉病毒 ≠ 救回檔案。被加密的檔要靠「解藥」。這裡幫你辨識是哪一隻勒索病毒、有沒有免費解藥。" +
+                        "⚠️ 沒有任何工具能破解所有勒索病毒,聲稱「一鍵破解」的多半是詐騙。",
+                    color = TxtDim, fontSize = 12.5.sp
+                )
+                Spacer(Modifier.height(10.dp))
+                Button(
+                    onClick = { autoDetect() }, enabled = !decBusy, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
+                ) {
+                    if (decBusy) {
+                        CircularProgressIndicator(Modifier.size(18.dp), color = Color(0xFF04131A), strokeWidth = 2.dp)
+                        Spacer(Modifier.width(8.dp)); Text("偵測中…", fontWeight = FontWeight.Bold)
+                    } else Text("🔍 自動偵測勒索病毒種類", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = manualText,
+                    onValueChange = { manualText = it },
+                    label = { Text("或輸入加密副檔名 / 勒索信檔名") },
+                    placeholder = { Text(".locky、photo.jpg.wncry、_readme.txt") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth(),
+                    textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFFE8EEFC)),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Cyan, unfocusedBorderColor = Color(0xFF2A3A57), cursorColor = Cyan
+                    )
+                )
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(
+                        onClick = { manualLookup() }, enabled = manualText.isNotBlank(), modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))
+                    ) { Text("查詢", fontWeight = FontWeight.Bold) }
+                    OutlinedButton(onClick = { web(RansomwareDb.NO_MORE_RANSOM) }, modifier = Modifier.weight(1f)) {
+                        Text("免費解藥資料庫", fontSize = 12.sp)
+                    }
+                }
+                if (decMsg.isNotBlank()) {
+                    Spacer(Modifier.height(10.dp))
+                    Text(decMsg, color = Green, fontSize = 13.sp)
+                }
+                decFamily?.let { f ->
+                    val fc = if (f.decryptorAvailable) Green else Amber
+                    Spacer(Modifier.height(12.dp))
+                    Surface(color = fc.copy(alpha = 0.12f), shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text("🧬 家族:${f.name}", color = fc, fontWeight = FontWeight.Bold)
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                if (f.decryptorAvailable) "✅ 有免費解藥 / 已知弱點" else "❌ 無已知免費解法",
+                                color = fc, fontWeight = FontWeight.Bold, fontSize = 13.sp
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(f.note, color = TxtDim, fontSize = 13.sp)
+                            Spacer(Modifier.height(10.dp))
+                            Button(
+                                onClick = { web(f.url) },
+                                colors = ButtonDefaults.buttonColors(containerColor = fc, contentColor = Color(0xFF04131A))
+                            ) {
+                                Text(if (f.decryptorAvailable) "🔑 開啟免費解藥工具" else "🔑 上傳樣本比對", fontWeight = FontWeight.Bold)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         Text(
             "手機被鎖、跳出勒索畫面時,照這些步驟把病毒清掉、把手機搶回來。" +
-                "注意:清病毒 ≠ 解密檔案——清掉後「鎖螢幕型」就解決;「加密型」的檔案仍需到「掃描」查免費解藥或從備份救援。" +
-                "想全自動處理,請用「自動清除」分頁。",
+                "注意:清病毒 ≠ 解密檔案——清掉後「鎖螢幕型」就解決;「加密型」的檔案要用上面的「解藥查詢」或從備份救援。" +
+                "想全自動清病毒,請用「自動清除」分頁。",
             color = TxtDim, fontSize = 13.sp, modifier = Modifier.padding(vertical = 10.dp)
         )
         StepCard("1", "立刻斷網", "關閉 Wi-Fi 與行動網路,阻止病毒擴散與回傳資料。", null, null, ::open)
