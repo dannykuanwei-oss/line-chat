@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "VirusShield 防護（防詐騙・防釣魚）",
+  "version": "1.0.0",
+  "description": "上網即時擋釣魚/詐騙網站。判讀全在本機完成,不會上傳你的瀏覽紀錄。",
+  "icons": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" },
+  "permissions": ["webNavigation", "tabs", "storage"],
+  "host_permissions": ["<all_urls>"],
+  "background": { "service_worker": "bg.js" },
+  "action": {
+    "default_popup": "popup.html",
+    "default_icon": { "16": "icons/icon16.png", "48": "icons/icon48.png", "128": "icons/icon128.png" }
+  }
+}

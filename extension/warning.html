@@ -1,0 +1,44 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>VirusShield —— 危險網站警告</title>
+<style>
+  :root{--bg:#0a121c;--card:#121c2a;--red:#ff5d73;--cyan:#38c8e6;--txt:#e8eefc;--dim:#8296aa;--line:#24344d}
+  *{box-sizing:border-box}
+  body{margin:0;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei",Roboto,Arial,sans-serif;min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+  .box{max-width:560px;width:100%;background:var(--card);border:1px solid var(--line);border-radius:18px;padding:30px}
+  .hd{display:flex;align-items:center;gap:12px}
+  .hd .ic{font-size:40px}
+  h1{font-size:22px;margin:0;color:var(--red)}
+  .sub{color:var(--dim);font-size:14px;margin:4px 0 0}
+  .url{word-break:break-all;background:var(--bg);border:1px solid var(--line);border-radius:11px;padding:12px 13px;font-size:13.5px;margin:18px 0 8px;color:#ffd1d7}
+  h3{font-size:14px;margin:16px 0 8px;color:var(--txt)}
+  ul{margin:0;padding-left:18px}
+  li{color:var(--dim);font-size:13.5px;margin:5px 0}
+  .btns{display:flex;gap:10px;margin-top:22px;flex-wrap:wrap}
+  button{flex:1 1 auto;border:0;border-radius:12px;padding:14px;font-size:15px;font-weight:700;cursor:pointer;font-family:inherit}
+  .safe{background:var(--cyan);color:#04131a}
+  .danger{background:transparent;color:var(--red);border:1px solid var(--red);flex:0 0 auto;padding:14px 16px;font-weight:500;font-size:13px}
+  .foot{color:var(--dim);font-size:11.5px;margin-top:16px;text-align:center}
+</style>
+</head>
+<body>
+  <div class="box">
+    <div class="hd"><div class="ic">⛔</div>
+      <div><h1>這個網站可能是詐騙 / 釣魚</h1>
+      <div class="sub">VirusShield 已先幫你擋下來</div></div>
+    </div>
+    <div class="url" id="url"></div>
+    <h3>為什麼被判定危險:</h3>
+    <ul id="reasons"></ul>
+    <div class="btns">
+      <button class="safe" id="back">← 返回安全(建議)</button>
+      <button class="danger" id="go">我了解風險,仍要前往</button>
+    </div>
+    <div class="foot">判讀全在你的瀏覽器本機完成,沒有上傳任何瀏覽紀錄。</div>
+  </div>
+<script src="warning.js"></script>
+</body>
+</html>

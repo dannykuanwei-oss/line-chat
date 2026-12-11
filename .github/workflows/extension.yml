@@ -1,0 +1,41 @@
+name: Package Browser Extension
+
+on:
+  push:
+    branches: [ "ccr-22e70408-xtehs6" ]
+    paths: [ "extension/**", ".github/workflows/extension.yml" ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Validate manifest & scripts
+        run: |
+          node -e "JSON.parse(require('fs').readFileSync('extension/manifest.json','utf8'));console.log('manifest OK')"
+          for f in extension/bg.js extension/checker.js extension/warning.js extension/popup.js; do
+            node --check "$f" && echo "$f OK"
+          done
+
+      - name: Zip extension
+        run: |
+          cd extension
+          zip -r ../VirusShield-Browser-Extension.zip . -x '*.DS_Store'
+          cd ..
+          ls -la VirusShield-Browser-Extension.zip
+
+      - name: Publish to the single download Release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view guardian-latest >/dev/null 2>&1 || \
+            gh release create guardian-latest \
+              --title "VirusShield 下載(手機 + 電腦)" \
+              --notes "自動編譯測試版。" --prerelease --target "$GITHUB_SHA"
+          gh release upload guardian-latest VirusShield-Browser-Extension.zip --clobber

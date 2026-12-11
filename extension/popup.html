@@ -1,0 +1,41 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<style>
+  :root{--bg:#0a121c;--card:#121c2a;--cyan:#38c8e6;--green:#46c88c;--txt:#e8eefc;--dim:#8296aa;--line:#24344d}
+  *{box-sizing:border-box}
+  body{margin:0;width:300px;background:var(--bg);color:var(--txt);font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang TC","Microsoft JhengHei",Roboto,Arial,sans-serif;padding:16px}
+  .top{display:flex;align-items:center;gap:9px;margin-bottom:12px}
+  .top b{font-size:16px}
+  .top .s{color:var(--dim);font-size:11px}
+  .row{display:flex;align-items:center;justify-content:space-between;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 13px;margin-bottom:10px}
+  .lbl{font-size:14px}
+  .sw{position:relative;width:48px;height:28px;flex:0 0 auto}
+  .sw input{opacity:0;width:0;height:0}
+  .sl{position:absolute;inset:0;background:#2a3a57;border-radius:999px;transition:.2s;cursor:pointer}
+  .sl:before{content:"";position:absolute;width:22px;height:22px;left:3px;top:3px;background:#fff;border-radius:50%;transition:.2s}
+  input:checked + .sl{background:var(--green)}
+  input:checked + .sl:before{transform:translateX(20px)}
+  .stat{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:14px;text-align:center;margin-bottom:10px}
+  .stat b{display:block;font-size:30px;color:var(--cyan)}
+  .stat span{font-size:12px;color:var(--dim)}
+  a.btn{display:block;text-align:center;text-decoration:none;background:var(--cyan);color:#04131a;font-weight:700;border-radius:12px;padding:12px;font-size:14px}
+  .note{color:var(--dim);font-size:11px;margin-top:10px;line-height:1.5}
+</style>
+</head>
+<body>
+  <div class="top">
+    <img src="icons/icon48.png" width="30" height="30" alt="">
+    <div><b>VirusShield 防護</b><div class="s">上網即時擋釣魚/詐騙</div></div>
+  </div>
+  <div class="row">
+    <span class="lbl">即時防護</span>
+    <label class="sw"><input type="checkbox" id="toggle"><span class="sl"></span></label>
+  </div>
+  <div class="stat"><b id="blocked">0</b><span>已擋下的危險網站</span></div>
+  <a class="btn" id="dl" href="https://github.com/dannykuanwei-oss/line-chat/releases/tag/guardian-latest" target="_blank">下載完整 App(手機 + 電腦)</a>
+  <div class="note">判讀全在本機完成,不會上傳你的瀏覽紀錄。遇到危險網站會先跳警告頁,你仍可自行選擇前往。</div>
+<script src="popup.js"></script>
+</body>
+</html>
