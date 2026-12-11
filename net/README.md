@@ -23,19 +23,44 @@
 - 新增／移除地區（伺服器），看每個地區是否正常
 - 品牌名稱可以改（環境變數 `BRAND_NAME`）
 
-## 一、架一個地區（節點）
-1. 租一台國外雲端主機：Ubuntu 22.04／24.04，最便宜方案就夠（約 US$5／月）。例如 Vultr、Linode、DigitalOcean 的東京、新加坡、洛杉磯機房。
-2. 主機的防火牆（雲端主機後台的 Firewall）打開 **UDP 51820** 和 **TCP 8443**。
-3. 登入主機，執行：
-   ```bash
-   curl -fsSL https://raw.githubusercontent.com/dannykuanwei-oss/line-chat/main/net/agent/install.sh | sudo bash
-   ```
-4. 裝好後畫面會顯示「連線位址、小幫手網址、小幫手密碼」，貼到平台的「管理 → 新增地區」。
+## 一、架一個地區（節點）—— 用 Oracle 永久免費主機，不用錢
 
-要多一個國家，就再租一台、再做一次。
+### 1. 申請 Oracle Cloud 免費帳號
+1. 到 https://www.oracle.com/cloud/free/ 按「Start for free」
+2. **主區域（Home Region）選你要的國家**，例如 `Japan East (Tokyo)`、`Singapore`、`US West (San Jose)`。
+   ⚠️ 選了就不能改，免費主機都會在這個國家。要第二個國家就用另一個人的帳號再申請。
+3. 要輸入信用卡**驗證身分**，可能有一筆小額授權之後退回。**不要按「Upgrade to Pay As You Go」就不會扣錢。**
+
+### 2. 開一台免費主機
+1. 選單 → Compute → Instances → **Create instance**
+2. Image 選 **Canonical Ubuntu 24.04**
+3. Shape 選有「**Always Free-eligible**」標籤的：
+   - `VM.Standard.A1.Flex`（ARM，可以開到 4 核心、24GB），或
+   - `VM.Standard.E2.1.Micro`（AMD 小台，如果 ARM 顯示 Out of capacity 就選這個）
+4. 「Add SSH keys」選 **Generate a key pair**，把私鑰下載存好（登入用）
+5. 按 Create，等狀態變綠色，記下 **Public IP address**
+
+### 3. 打開 Oracle 的網路防火牆
+主機頁面 → 點 **Subnet** 連結 → **Security Lists** → Default Security List → **Add Ingress Rules**，加三條（Source CIDR 都填 `0.0.0.0/0`）：
+| IP Protocol | Destination Port | 用途 |
+|---|---|---|
+| UDP | 51820 | 連線 |
+| TCP | 8443 | 平台跟節點溝通 |
+| TCP | 80,443 | 平台網站（放在同一台才需要） |
+
+### 4. 登入主機、一鍵安裝
+電腦打開終端機（Windows 用 PowerShell）：
+```bash
+ssh -i 下載的私鑰檔案 ubuntu@主機的PublicIP
+curl -fsSL https://raw.githubusercontent.com/dannykuanwei-oss/line-chat/main/net/agent/install.sh | sudo bash
+```
+裝好後畫面會顯示「連線位址、小幫手網址、小幫手密碼」，貼到平台的「管理 → 新增地區」。
+（主機內的防火牆安裝程式會自動打開。）
+
+> 💡 免費主機長期完全沒人用，Oracle 可能會收回；有人常用就沒事。也可以用其他雲端（Vultr、Linode 等，約 US$5／月），步驟一樣。
 
 ## 二、架平台（會員網站）
-平台要**一直開著、資料不能消失**，建議裝在第一台雲端主機上（跟節點放一起，不用另外花錢）：
+平台要**一直開著、資料不能消失**，建議裝在同一台 Oracle 免費主機上（跟節點放一起，還是不用錢）：
 ```bash
 sudo apt-get install -y git
 git clone https://github.com/dannykuanwei-oss/line-chat.git /opt/line-chat
@@ -56,12 +81,16 @@ WantedBy=multi-user.target
 UNIT
 sudo systemctl enable --now net-platform
 ```
-然後要有 **HTTPS 網址**（登入密碼才不會被偷看）。最簡單：買一個網域，用 Caddy 自動申請憑證：
+然後要有 **HTTPS 網址**（登入密碼才不會被偷看），也可以免費：
+1. 到 https://www.duckdns.org 用 Google 帳號登入，取一個名字（例如 `mynet`），IP 填主機的 Public IP → 免費得到 `mynet.duckdns.org`
+2. 在主機上用 Caddy 自動申請免費憑證：
 ```bash
 sudo apt-get install -y caddy
-echo 'net.你的網域.com { reverse_proxy localhost:3000 }' | sudo tee /etc/caddy/Caddyfile
+echo 'mynet.duckdns.org { reverse_proxy localhost:3000 }' | sudo tee /etc/caddy/Caddyfile
+sudo iptables -I INPUT 1 -p tcp -m multiport --dports 80,443 -j ACCEPT && sudo netfilter-persistent save
 sudo systemctl restart caddy
 ```
+3. 手機打開 `https://mynet.duckdns.org` 就是你的平台。第一個註冊的人是管理員。
 > 不要放在 Render 免費方案：它會休眠，而且重新部署時 `data.json`（會員資料）會消失。
 
 ## 三、使用者怎麼連

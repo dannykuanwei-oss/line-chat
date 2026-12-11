@@ -34,7 +34,7 @@ if [ ! -f /etc/wireguard/wg0.conf ]; then
 Address = ${SUBNET}.1/24
 ListenPort = ${WG_PORT}
 PrivateKey = ${PRIV}
-PostUp = iptables -t nat -A POSTROUTING -s ${SUBNET}.0/24 -o ${OUT_IF} -j MASQUERADE; iptables -A FORWARD -i wg0 -j ACCEPT; iptables -A FORWARD -o wg0 -m state --state RELATED,ESTABLISHED -j ACCEPT
+PostUp = iptables -t nat -A POSTROUTING -s ${SUBNET}.0/24 -o ${OUT_IF} -j MASQUERADE; iptables -I FORWARD 1 -i wg0 -j ACCEPT; iptables -I FORWARD 1 -o wg0 -m state --state RELATED,ESTABLISHED -j ACCEPT
 PostDown = iptables -t nat -D POSTROUTING -s ${SUBNET}.0/24 -o ${OUT_IF} -j MASQUERADE; iptables -D FORWARD -i wg0 -j ACCEPT; iptables -D FORWARD -o wg0 -m state --state RELATED,ESTABLISHED -j ACCEPT
 CONF
   chmod 600 /etc/wireguard/wg0.conf
@@ -69,10 +69,15 @@ systemctl daemon-reload
 systemctl enable --now net-agent
 systemctl restart net-agent
 
+echo "==> 打開主機防火牆（Oracle 等雲端的 Ubuntu 預設會擋）"
 if command -v ufw >/dev/null && ufw status | grep -q active; then
   ufw allow "${WG_PORT}/udp"
   ufw allow "${AGENT_PORT}/tcp"
+  ufw route allow in on wg0
 fi
+iptables -C INPUT -p udp --dport "${WG_PORT}" -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -p udp --dport "${WG_PORT}" -j ACCEPT
+iptables -C INPUT -p tcp --dport "${AGENT_PORT}" -j ACCEPT 2>/dev/null || iptables -I INPUT 1 -p tcp --dport "${AGENT_PORT}" -j ACCEPT
+if command -v netfilter-persistent >/dev/null; then netfilter-persistent save; fi
 
 IP="$(curl -fsS -4 https://api.ipify.org || hostname -I | awk '{print $1}')"
 cat <<DONE
