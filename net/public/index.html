@@ -1,0 +1,351 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f766e">
+<title>隨時網</title>
+<style>
+  :root { --c: #0f766e; --c2: #14b8a6; --bg: #f1f5f9; --card: #fff; --t: #0f172a; --m: #64748b; --r: #dc2626; --line: #e2e8f0; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "PingFang TC", "Noto Sans TC", sans-serif; background: var(--bg); color: var(--t); font-size: 16px; }
+  header { background: linear-gradient(135deg, var(--c), var(--c2)); color: #fff; padding: 16px 18px; padding-top: max(16px, env(safe-area-inset-top)); display: flex; align-items: center; gap: 10px; }
+  header h1 { margin: 0; font-size: 20px; flex: 1; }
+  header button { background: rgba(255,255,255,.2); color: #fff; border: 0; padding: 6px 12px; border-radius: 999px; font-size: 14px; }
+  main { max-width: 560px; margin: 0 auto; padding: 14px; }
+  .card { background: var(--card); border-radius: 16px; padding: 16px; margin-bottom: 14px; box-shadow: 0 1px 3px rgba(0,0,0,.06); }
+  .card h2 { margin: 0 0 12px; font-size: 17px; }
+  label { display: block; font-size: 14px; color: var(--m); margin: 10px 0 4px; }
+  input, select { width: 100%; padding: 12px; border: 1px solid var(--line); border-radius: 10px; font-size: 16px; background: #fff; }
+  button.main { width: 100%; padding: 14px; border: 0; border-radius: 12px; background: var(--c); color: #fff; font-size: 17px; font-weight: 600; margin-top: 14px; }
+  button.main:disabled { opacity: .5; }
+  button.sm { border: 1px solid var(--line); background: #fff; border-radius: 8px; padding: 6px 10px; font-size: 14px; color: var(--t); }
+  button.sm.red { color: var(--r); }
+  .tabs { display: flex; background: var(--line); border-radius: 12px; padding: 4px; margin-bottom: 14px; }
+  .tabs button { flex: 1; border: 0; background: none; padding: 10px; border-radius: 9px; font-size: 15px; color: var(--m); }
+  .tabs button.on { background: #fff; color: var(--t); font-weight: 600; }
+  .err { color: var(--r); font-size: 14px; min-height: 20px; margin-top: 8px; }
+  .muted { color: var(--m); font-size: 14px; }
+  .regions { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 8px; }
+  .region { border: 2px solid var(--line); border-radius: 12px; padding: 12px 8px; text-align: center; background: #fff; font-size: 15px; }
+  .region .f { font-size: 28px; display: block; }
+  .region.on { border-color: var(--c); background: #f0fdfa; }
+  .region.off { opacity: .45; }
+  .dot { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #22c55e; margin-right: 4px; }
+  .dot.no { background: #94a3b8; }
+  .row { display: flex; align-items: center; gap: 10px; padding: 12px 0; border-top: 1px solid var(--line); flex-wrap: wrap; }
+  .row:first-of-type { border-top: 0; }
+  .row .grow { flex: 1; min-width: 150px; }
+  .row .f { font-size: 26px; }
+  .notice { background: #fef3c7; color: #92400e; border-radius: 12px; padding: 12px; font-size: 14px; margin-bottom: 14px; }
+  .modal { position: fixed; inset: 0; background: rgba(15,23,42,.6); display: none; align-items: center; justify-content: center; padding: 16px; z-index: 9; }
+  .modal.show { display: flex; }
+  .modal .card { width: 100%; max-width: 420px; max-height: 92vh; overflow: auto; }
+  .qr { background: #fff; border-radius: 12px; padding: 6px; border: 1px solid var(--line); }
+  .qr img { width: 100%; display: block; }
+  ol { padding-left: 20px; margin: 8px 0; line-height: 1.7; }
+  .apps { display: flex; gap: 8px; margin: 6px 0 10px; }
+  .apps a { flex: 1; text-align: center; padding: 10px; border-radius: 10px; background: #0f172a; color: #fff; text-decoration: none; font-size: 14px; }
+  .hidden { display: none !important; }
+  .check { display: flex; align-items: center; gap: 8px; margin-top: 10px; color: var(--m); font-size: 14px; }
+  .check input { width: auto; }
+  code { background: #f1f5f9; padding: 2px 6px; border-radius: 6px; font-size: 13px; word-break: break-all; }
+  .badge { font-size: 12px; padding: 2px 8px; border-radius: 999px; background: #e2e8f0; color: var(--m); margin-left: 4px; }
+  .badge.ok { background: #dcfce7; color: #166534; }
+  .badge.bad { background: #fee2e2; color: #991b1b; }
+</style>
+</head>
+<body>
+<header>
+  <h1 id="brand">🌐 隨時網</h1>
+  <span id="who" class="hidden"></span>
+  <button id="logout" class="hidden">登出</button>
+</header>
+
+<main>
+  <!-- 登入／註冊 -->
+  <section id="auth" class="hidden">
+    <div class="card">
+      <div class="tabs"><button data-t="login" class="on">登入</button><button data-t="register">註冊</button></div>
+      <form id="authForm">
+        <div id="nickBox" class="hidden"><label>暱稱（顯示用）</label><input id="nick" maxlength="20" autocomplete="nickname"></div>
+        <label>帳號</label><input id="account" autocomplete="username" autocapitalize="none" spellcheck="false">
+        <label>密碼</label><input id="password" type="password" autocomplete="current-password">
+        <div id="pw2Box" class="hidden"><label>再打一次密碼</label><input id="password2" type="password" autocomplete="new-password"></div>
+        <div id="rememberBox" class="check"><input type="checkbox" id="remember" checked> 記住我（30 天）</div>
+        <div class="err" id="authErr"></div>
+        <button class="main" id="authBtn">登入</button>
+      </form>
+    </div>
+    <p class="muted" style="text-align:center">第一個註冊的人是管理員，其他人註冊後要等管理員開通。</p>
+  </section>
+
+  <!-- 會員主畫面 -->
+  <section id="app" class="hidden">
+    <div class="tabs" id="mainTabs"><button data-v="home" class="on">連線</button><button data-v="admin" class="hidden" id="adminTab">管理</button><button data-v="me">我的帳號</button></div>
+
+    <div id="v-home">
+      <div class="notice hidden" id="stateNotice"></div>
+      <div class="card">
+        <h2>① 選擇地區</h2>
+        <div class="regions" id="regions"></div>
+        <p class="muted hidden" id="noRegions">還沒有任何地區。請管理員到「管理」新增。</p>
+        <label>這台裝置的名字</label>
+        <input id="devName" maxlength="20" placeholder="例如：我的手機、媽媽的平板">
+        <div class="err" id="addErr"></div>
+        <button class="main" id="addBtn">② 建立連線</button>
+      </div>
+      <div class="card">
+        <h2>我的連線</h2>
+        <div id="devices"></div>
+        <p class="muted hidden" id="noDevices">還沒有連線，從上面選地區建立一個吧。</p>
+      </div>
+      <div class="card">
+        <h2>怎麼用？</h2>
+        <ol>
+          <li>手機先安裝官方連線 App「<b>WireGuard</b>」（免費）</li>
+          <li>在上面選地區、按「建立連線」，畫面會出現 QR Code</li>
+          <li>打開 WireGuard → 按「＋」→「掃描 QR 碼」</li>
+          <li>打開開關就連上了；要換地區就關掉、開另一個</li>
+        </ol>
+        <div class="apps">
+          <a href="https://apps.apple.com/app/wireguard/id1441195209" target="_blank" rel="noopener">iPhone 下載</a>
+          <a href="https://play.google.com/store/apps/details?id=com.wireguard.android" target="_blank" rel="noopener">Android 下載</a>
+        </div>
+        <p class="muted">電腦：到 wireguard.com 下載，按「從檔案匯入」選「下載設定檔」拿到的檔案。<br>提醒：手機要先有網路（行動網路或 Wi‑Fi），連上之後網路就會從你選的國家出去。</p>
+      </div>
+    </div>
+
+    <div id="v-admin" class="hidden">
+      <div class="card">
+        <h2>會員</h2>
+        <div id="users"></div>
+      </div>
+      <div class="card">
+        <h2>地區（伺服器）</h2>
+        <div id="nodes"></div>
+        <p class="muted hidden" id="noNodes">還沒有地區。</p>
+      </div>
+      <div class="card">
+        <h2>新增地區</h2>
+        <ol class="muted">
+          <li>租一台那個國家的雲端主機（Ubuntu 系統，例如 Vultr、Linode 的東京機房）</li>
+          <li>登入主機，執行：<br><code>curl -fsSL https://raw.githubusercontent.com/dannykuanwei-oss/line-chat/main/net/agent/install.sh | sudo bash</code></li>
+          <li>把裝好後畫面上的三個資料填到下面</li>
+        </ol>
+        <form id="nodeForm">
+          <div style="display:flex;gap:8px">
+            <div style="width:90px"><label>國旗</label><input id="nFlag" value="🇯🇵" maxlength="8"></div>
+            <div style="flex:1"><label>地區名稱</label><input id="nName" placeholder="日本 東京"></div>
+          </div>
+          <label>連線位址</label><input id="nEndpoint" placeholder="1.2.3.4:51820" autocapitalize="none">
+          <label>小幫手網址</label><input id="nAgent" placeholder="http://1.2.3.4:8443" autocapitalize="none">
+          <label>小幫手密碼</label><input id="nSecret" autocapitalize="none" spellcheck="false">
+          <div class="err" id="nodeErr"></div>
+          <button class="main">新增地區</button>
+        </form>
+      </div>
+    </div>
+
+    <div id="v-me" class="hidden">
+      <div class="card">
+        <h2>帳號資訊</h2>
+        <div id="meInfo" class="muted"></div>
+      </div>
+      <div class="card">
+        <h2>改密碼</h2>
+        <form id="pwForm">
+          <label>舊密碼</label><input id="oldPw" type="password" autocomplete="current-password">
+          <label>新密碼</label><input id="newPw" type="password" autocomplete="new-password">
+          <div class="err" id="pwErr"></div>
+          <button class="main">改密碼</button>
+        </form>
+      </div>
+    </div>
+  </section>
+</main>
+
+<div class="modal" id="qrModal">
+  <div class="card">
+    <h2 id="qrTitle"></h2>
+    <div class="qr"><img id="qrImg" alt="連線 QR Code"></div>
+    <p class="muted">用 WireGuard App 按「＋」→「掃描 QR 碼」。<b>這個 QR Code 就是鑰匙，不要給別人看。</b></p>
+    <a id="qrDl" class="sm" style="display:block;text-align:center;padding:10px;border:1px solid var(--line);border-radius:10px;color:var(--t);text-decoration:none">下載設定檔（電腦用）</a>
+    <button class="main" id="qrClose">好了</button>
+  </div>
+</div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+let me = null, mode = 'login', nodes = [], picked = null;
+
+async function call(path, method = 'GET', body) {
+  const r = await fetch(path, { method, headers: { 'Content-Type': 'application/json', 'X-Net': '1' }, body: body ? JSON.stringify(body) : undefined });
+  const data = await r.json().catch(() => ({}));
+  if (r.status === 401 && path !== '/api/login' && path !== '/api/password') { showAuth(); throw new Error(data.error || '請先登入'); }
+  if (!r.ok) throw new Error(data.error || '出錯了');
+  return data;
+}
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const size = (b) => b < 1e6 ? (b / 1e3).toFixed(0) + ' KB' : b < 1e9 ? (b / 1e6).toFixed(1) + ' MB' : (b / 1e9).toFixed(2) + ' GB';
+const date = (t) => new Date(t).toLocaleDateString('zh-TW');
+function ago(t) {
+  if (!t) return '還沒連過';
+  const s = (Date.now() - t) / 1000;
+  if (s < 180) return '🟢 連線中';
+  if (s < 3600) return Math.round(s / 60) + ' 分鐘前';
+  if (s < 86400) return Math.round(s / 3600) + ' 小時前';
+  return Math.round(s / 86400) + ' 天前';
+}
+
+// ---------- 登入／註冊 ----------
+document.querySelectorAll('#auth .tabs button').forEach((b) => b.onclick = () => {
+  mode = b.dataset.t;
+  document.querySelectorAll('#auth .tabs button').forEach((x) => x.classList.toggle('on', x === b));
+  $('nickBox').classList.toggle('hidden', mode !== 'register');
+  $('pw2Box').classList.toggle('hidden', mode !== 'register');
+  $('rememberBox').classList.toggle('hidden', mode !== 'login');
+  $('password').autocomplete = mode === 'login' ? 'current-password' : 'new-password';
+  $('authBtn').textContent = mode === 'login' ? '登入' : '註冊';
+  $('authErr').textContent = '';
+});
+$('authForm').onsubmit = async (e) => {
+  e.preventDefault();
+  $('authErr').textContent = '';
+  const body = { account: $('account').value, password: $('password').value, nick: $('nick').value, remember: $('remember').checked };
+  if (mode === 'register' && body.password !== $('password2').value) return ($('authErr').textContent = '兩次密碼不一樣');
+  try {
+    const r = await call('/api/' + mode, 'POST', body);
+    me = r.me; $('password').value = $('password2').value = '';
+    showApp();
+  } catch (err) { $('authErr').textContent = err.message; }
+};
+$('logout').onclick = async () => { await call('/api/logout', 'POST').catch(() => {}); showAuth(); };
+
+function showAuth() {
+  me = null;
+  $('auth').classList.remove('hidden'); $('app').classList.add('hidden');
+  $('who').classList.add('hidden'); $('logout').classList.add('hidden');
+}
+function showApp() {
+  $('auth').classList.add('hidden'); $('app').classList.remove('hidden');
+  $('who').textContent = me.nick; $('who').classList.remove('hidden'); $('logout').classList.remove('hidden');
+  $('adminTab').classList.toggle('hidden', me.role !== 'admin');
+  const n = $('stateNotice');
+  n.classList.toggle('hidden', me.active);
+  n.textContent = me.role === 'pending' ? '⏳ 帳號已註冊，等管理員開通後就能建立連線。' : me.disabled ? '⛔ 帳號已停用，請聯絡管理員。' : '⌛ 帳號已到期，請聯絡管理員延長。';
+  $('meInfo').innerHTML = `暱稱：${esc(me.nick)}<br>帳號：${esc(me.account)}<br>身分：${me.role === 'admin' ? '管理員' : me.role === 'pending' ? '等待開通' : '會員'}<br>到期日：${me.expires ? date(me.expires) : '不限'}`;
+  loadHome();
+}
+
+// ---------- 分頁 ----------
+document.querySelectorAll('#mainTabs button').forEach((b) => b.onclick = () => {
+  document.querySelectorAll('#mainTabs button').forEach((x) => x.classList.toggle('on', x === b));
+  ['home', 'admin', 'me'].forEach((v) => $('v-' + v).classList.toggle('hidden', v !== b.dataset.v));
+  if (b.dataset.v === 'admin') loadAdmin();
+  if (b.dataset.v === 'home') loadHome();
+});
+
+// ---------- 連線 ----------
+async function loadHome() {
+  const [n, d] = await Promise.all([call('/api/nodes'), call('/api/devices')]);
+  nodes = n.nodes;
+  if (!nodes.find((x) => x.id === picked)) picked = (nodes.find((x) => x.online) || nodes[0] || {}).id;
+  $('noRegions').classList.toggle('hidden', nodes.length > 0);
+  $('regions').innerHTML = nodes.map((x) => `<button class="region ${x.id === picked ? 'on' : ''} ${x.online ? '' : 'off'}" data-id="${x.id}"><span class="f">${esc(x.flag)}</span>${esc(x.name)}<br><small class="muted"><span class="dot ${x.online ? '' : 'no'}"></span>${x.online ? '正常' : '維修中'}</small></button>`).join('');
+  $('regions').querySelectorAll('.region').forEach((b) => b.onclick = () => { picked = b.dataset.id; loadHome(); });
+  $('addBtn').disabled = !me.active || !nodes.length;
+  $('noDevices').classList.toggle('hidden', d.devices.length > 0);
+  $('devices').innerHTML = d.devices.map((x) => `
+    <div class="row"><span class="f">${esc(x.flag)}</span>
+      <div class="grow"><b>${esc(x.name)}</b> <span class="muted">${esc(x.nodeName)}</span><br>
+        <small class="muted">${ago(x.lastHandshake)}・已用 ${size(x.rx + x.tx)}</small></div>
+      <button class="sm" data-qr="${x.id}" data-t="${esc(x.flag + ' ' + x.nodeName + '｜' + x.name)}">QR Code</button>
+      <button class="sm red" data-del="${x.id}">刪除</button></div>`).join('');
+  $('devices').querySelectorAll('[data-qr]').forEach((b) => b.onclick = () => showQr(b.dataset.qr, b.dataset.t));
+  $('devices').querySelectorAll('[data-del]').forEach((b) => b.onclick = async () => {
+    if (!confirm('刪除後這台裝置就不能用這個連線了，確定？')) return;
+    await call('/api/devices/' + b.dataset.del, 'DELETE'); loadHome();
+  });
+}
+$('addBtn').onclick = async () => {
+  $('addErr').textContent = '';
+  if (!picked) return ($('addErr').textContent = '請先選地區');
+  $('addBtn').disabled = true;
+  try {
+    const r = await call('/api/devices', 'POST', { node: picked, name: $('devName').value });
+    $('devName').value = '';
+    if (r.warning) alert(r.warning);
+    await loadHome();
+    showQr(r.device.id, r.device.flag + ' ' + r.device.nodeName + '｜' + r.device.name);
+  } catch (err) { $('addErr').textContent = err.message; }
+  $('addBtn').disabled = !me.active;
+};
+function showQr(id, title) {
+  $('qrTitle').textContent = title;
+  $('qrImg').src = `/api/devices/${id}/qr?t=${Date.now()}`;
+  $('qrDl').href = `/api/devices/${id}/config`;
+  $('qrModal').classList.add('show');
+}
+$('qrClose').onclick = () => { $('qrModal').classList.remove('show'); $('qrImg').src = ''; };
+
+// ---------- 管理 ----------
+async function loadAdmin() {
+  const [u, n] = await Promise.all([call('/api/admin/users'), call('/api/admin/nodes')]);
+  $('users').innerHTML = u.users.map((x) => {
+    const st = x.role === 'pending' ? '<span class="badge">等待開通</span>' : x.disabled ? '<span class="badge bad">停用</span>' : !x.active ? '<span class="badge bad">已到期</span>' : '<span class="badge ok">使用中</span>';
+    const self = x.account === me.account;
+    const a = encodeURIComponent(x.account);
+    return `<div class="row"><div class="grow"><b>${esc(x.nick)}</b> <span class="muted">${esc(x.account)}</span>${x.role === 'admin' ? '<span class="badge">管理員</span>' : ''}${st}<br>
+      <small class="muted">到期：${x.expires ? date(x.expires) : '不限'}・${x.devices.length} 個連線・已用 ${size(x.devices.reduce((s, d) => s + d.rx + d.tx, 0))}</small></div>
+      ${x.role === 'pending' ? `<button class="sm" data-u="${a}" data-act="approve">開通</button>` : ''}
+      ${self ? '' : `<button class="sm" data-u="${a}" data-act="days">+30 天</button>
+      <button class="sm" data-u="${a}" data-act="nolimit">不限期</button>
+      <button class="sm" data-u="${a}" data-act="${x.disabled ? 'enable' : 'disable'}">${x.disabled ? '恢復' : '停用'}</button>
+      <button class="sm red" data-u="${a}" data-act="delete">刪除</button>`}</div>`;
+  }).join('');
+  $('users').querySelectorAll('[data-act]').forEach((b) => b.onclick = async () => {
+    const path = '/api/admin/users/' + b.dataset.u;
+    const act = b.dataset.act;
+    try {
+      if (act === 'delete') { if (!confirm('刪除帳號和他所有的連線？')) return; await call(path, 'DELETE'); }
+      else await call(path, 'POST', { approve: { role: 'user' }, days: { addDays: 30 }, nolimit: { expires: null }, disable: { disabled: true }, enable: { disabled: false } }[act]);
+    } catch (err) { alert(err.message); }
+    loadAdmin();
+  });
+  $('noNodes').classList.toggle('hidden', n.nodes.length > 0);
+  $('nodes').innerHTML = n.nodes.map((x) => `<div class="row"><span class="f">${esc(x.flag)}</span>
+    <div class="grow"><b>${esc(x.name)}</b> <span class="badge ${x.online ? 'ok' : 'bad'}">${x.online ? '正常' : '連不上'}</span><br>
+      <small class="muted">${esc(x.endpoint)}・${x.devices} 個連線${x.error ? '・' + esc(x.error) : ''}</small></div>
+    <button class="sm red" data-node="${x.id}">移除</button></div>`).join('');
+  $('nodes').querySelectorAll('[data-node]').forEach((b) => b.onclick = async () => {
+    if (!confirm('移除這個地區？所有人在這個地區的連線都會刪掉。')) return;
+    await call('/api/admin/nodes/' + b.dataset.node, 'DELETE'); loadAdmin();
+  });
+}
+$('nodeForm').onsubmit = async (e) => {
+  e.preventDefault();
+  $('nodeErr').textContent = '連線中…';
+  try {
+    await call('/api/admin/nodes', 'POST', { flag: $('nFlag').value, name: $('nName').value, endpoint: $('nEndpoint').value, agentUrl: $('nAgent').value, secret: $('nSecret').value });
+    $('nodeErr').textContent = '';
+    ['nName', 'nEndpoint', 'nAgent', 'nSecret'].forEach((i) => ($(i).value = ''));
+    loadAdmin();
+  } catch (err) { $('nodeErr').textContent = err.message; }
+};
+
+// ---------- 帳號 ----------
+$('pwForm').onsubmit = async (e) => {
+  e.preventDefault();
+  try { await call('/api/password', 'POST', { old: $('oldPw').value, password: $('newPw').value }); $('pwErr').textContent = '✅ 已更改'; $('oldPw').value = $('newPw').value = ''; }
+  catch (err) { $('pwErr').textContent = err.message; }
+};
+
+// ---------- 開始 ----------
+call('/api/brand').catch(() => ({})).then((b) => {
+  if (b.brand) { $('brand').textContent = '🌐 ' + b.brand; document.title = b.brand; }
+});
+fetch('/api/me').then((r) => r.ok ? r.json() : null).then((r) => { if (r) { me = r.me; showApp(); } else showAuth(); }).catch(showAuth);
+</script>
+</body>
+</html>

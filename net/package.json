@@ -1,0 +1,17 @@
+{
+  "name": "net-platform",
+  "version": "1.0.0",
+  "description": "隨時網：選國家一鍵連線的會員平台（WireGuard）",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "license": "ISC",
+  "dependencies": {
+    "qrcode": "^1.5.4"
+  },
+  "engines": {
+    "node": ">=18"
+  }
+}
