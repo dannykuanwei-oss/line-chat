@@ -1,0 +1,221 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>中繼天線計算器</title>
+<meta name="claude:search" content="自製八木天線與被動式中繼的計算器。選擇手機 4G 頻段或 Wi‑Fi 和銅條數量，畫出每根銅條的長度和位置，並估算同軸電線會讓訊號少掉多少。畫面是一張大大的天線施工圖，下面有尺寸表。">
+<link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE everyday maker tool for a child working with an adult: clear, friendly, exact numbers
+   IDEA a workshop blueprint: the antenna drawn to scale on blueprint paper with copper rods and dimension marks
+   PICTURE the live scale drawing of the Yagi: wood boom, copper rods, cable feed, arrow to the tower
+   COLOUR blueprint navy ground, copper #e0873a rods, white lines, sunflower accent for what to cut
+   TYPE Chiron GoRound TC rounded for everything
+   LAYOUT title, choices row, big drawing, then cut list table and cable check side by side; stacks on phone */
+:root{color-scheme:light dark;--bg:light-dark(#eef4fb,#0b1a2c);--ink:light-dark(#10253d,#e8f0fa);--card:light-dark(#fff,#132a44);--line:light-dark(#cfdcea,#26425f);--bp:#123a63;--cu:#e0873a;--sun:#ffc531;--mute:light-dark(#4b6280,#9fb4cc)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.55 "Chiron GoRound TC","PingFang TC","Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+.wrap{max-width:1100px;margin:0 auto;padding:20px max(16px,4vw) 40px}
+h1{font-size:clamp(30px,5vw,44px);line-height:1.05;letter-spacing:-.02em;margin:0 0 6px;font-weight:800}
+.lead{margin:0 0 18px;color:var(--mute)}
+.pick{display:grid;grid-template-columns:minmax(0,2fr) minmax(0,1fr);gap:14px;margin-bottom:16px}
+.box{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:14px 16px}
+.box h2{font-size:17px;margin:0 0 10px}
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{min-height:48px;padding:6px 14px;border-radius:12px;border:2px solid var(--line);background:transparent;color:var(--ink);font-family:inherit;font-size:16px;cursor:pointer;text-align:start;line-height:1.25}
+.chip small{display:block;color:var(--mute);font-size:13px}
+.chip[aria-pressed=true]{border-color:var(--cu);background:color-mix(in srgb,var(--cu) 16%,transparent)}
+.chip:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid var(--sun);outline-offset:2px}
+.fig{position:relative;height:clamp(260px,38vw,380px);background:var(--bp);border-radius:18px;overflow:hidden;background-image:linear-gradient(rgba(255,255,255,.07) 1px,transparent 1px),linear-gradient(90deg,rgba(255,255,255,.07) 1px,transparent 1px);background-size:24px 24px}
+.fig svg{position:absolute;inset:0;width:100%;height:100%}
+.fig text{font-family:inherit}
+.sum{display:flex;flex-wrap:wrap;gap:10px 24px;margin:12px 2px 18px;font-size:16px}
+.sum b{font-size:22px;color:var(--cu)}
+.two{display:grid;grid-template-columns:minmax(0,3fr) minmax(0,2fr);gap:14px}
+.scroll{overflow-x:auto}
+table{width:100%;border-collapse:collapse;font-size:16px}
+th,td{padding:8px 6px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
+th:first-child,td:first-child{text-align:left}
+th{font-size:14px;color:var(--mute);font-weight:500}
+td.cut{font-weight:800}
+label{display:block;font-size:14px;color:var(--mute);margin:10px 0 4px}
+input,select{width:100%;font:inherit;font-size:16px;padding:10px;border-radius:10px;border:1px solid var(--line);background:var(--bg);color:var(--ink)}
+.meter{height:22px;border-radius:11px;background:var(--line);overflow:hidden;margin:10px 0 6px}
+.meter i{display:block;height:100%;background:var(--cu);border-radius:11px;transition:width .3s}
+.verdict{font-weight:800;font-size:18px}
+ol{margin:6px 0;padding-left:22px}
+li{margin:4px 0}
+.warn{margin-top:16px;background:color-mix(in srgb,var(--sun) 22%,var(--card));border-radius:14px;padding:12px 16px}
+.note{font-size:14px;color:var(--mute);margin-top:8px}
+@media(max-width:720px){.pick,.two{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:600px){table{font-size:14px}th,td{padding:6px 4px}}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <h1>中繼天線計算器</h1>
+  <p class="lead">做兩支一樣的銅條天線：一支對著遠方的基地台「聽」，一支對著你要用網路的地方「說」，中間用電線接起來。</p>
+
+  <div class="pick">
+    <div class="box">
+      <h2>① 要轉送什麼訊號？</h2>
+      <div class="chips" id="bands"></div>
+    </div>
+    <div class="box">
+      <h2>② 要幾根銅條？</h2>
+      <div class="chips" id="counts"></div>
+      <p class="note">越多根，越能聽到遠方的訊號，但天線也越長。</p>
+    </div>
+  </div>
+
+  <div class="fig"><svg id="draw" aria-label="天線施工圖"></svg></div>
+  <div class="sum" id="sum"></div>
+
+  <div class="two">
+    <div class="box">
+      <h2>③ 銅條要剪多長、放在哪裡</h2>
+      <div class="scroll"><table>
+        <thead><tr><th>銅條</th><th>剪多長</th><th>放在木條的哪裡</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table></div>
+      <p class="note">位置從木條最後面那一端開始量。銅條穿過木條的正中間，左右一樣長。差 1～2 公釐沒關係。</p>
+    </div>
+    <div class="box">
+      <h2>④ 電線會讓訊號少掉多少？</h2>
+      <label for="cable">電線種類</label>
+      <select id="cable">
+        <option value="rg58">細的 RG‑58（便宜、軟）</option>
+        <option value="lmr240">中的 LMR‑240</option>
+        <option value="lmr400" selected>粗的 LMR‑400（最好）</option>
+      </select>
+      <label for="len">電線長度（公尺）</label>
+      <input id="len" type="number" min="1" max="100" step="1" value="10" inputmode="numeric">
+      <div class="meter"><i id="bar"></i></div>
+      <div class="verdict" id="verdict"></div>
+      <p class="note" id="lossTxt"></p>
+    </div>
+  </div>
+
+  <div class="box" style="margin-top:14px">
+    <h2>⑤ 怎麼做（要大人一起）</h2>
+    <ol>
+      <li>準備一根<b>木條或 PVC 水管</b>當「骨架」，長度看上面的圖。不要用金屬管，會讓天線不準。</li>
+      <li>買<b>直徑 3～4 公釐的銅線或銅管</b>，照表格剪好每一根。</li>
+      <li>在骨架上照「位置」鑽洞，把銅條穿過去，左右一樣長。</li>
+      <li><b>接電線的那根</b>要從中間剪開，留 1 公分的縫，電線的芯接一邊、外面的網子接另一邊。</li>
+      <li>同樣再做一支。兩支用電線接起來。</li>
+      <li>接收天線放<b>高處</b>，最前面那根對準遠方的基地台；發射天線對著你要用網路的地方。</li>
+      <li>拿手機看訊號格數，一點一點轉動接收天線，找到訊號最多格的方向。</li>
+    </ol>
+  </div>
+
+  <div class="warn">
+    <b>安全和規定：</b>剪銅條、鑽洞、爬高都要大人一起。這是<b>不插電</b>的被動天線，只能用銅條和電線，<b>不可以加放大器</b>，加了就違法。
+    基地台要在看得到的方向才有用；轉送出去的訊號大約只照得到<b>附近幾十公尺</b>。
+  </div>
+  <p class="note">尺寸用常見的八木天線比例算出來，是大約的數字，做好後要用手機看訊號格數再微調。天線增益也是大約值。</p>
+</div>
+
+<script>
+{
+const BANDS = [
+  { id: 'b28', name: '4G 700', sub: '最適合山上，傳最遠', mhz: 750 },
+  { id: 'b8', name: '4G 900', sub: '山區常用', mhz: 920 },
+  { id: 'b3', name: '4G 1800', sub: '台灣最常見', mhz: 1795 },
+  { id: 'b1', name: '4G 2100', sub: '城市常見', mhz: 2045 },
+  { id: 'b7', name: '4G 2600', sub: '城市、人多的地方', mhz: 2595 },
+  { id: 'wifi', name: 'Wi‑Fi 2.4G', sub: '轉送 Wi‑Fi', mhz: 2442 },
+];
+const COUNTS = [{ n: 5, gain: 9 }, { n: 7, gain: 11 }, { n: 10, gain: 12.5 }];
+// 長度、間距（以波長為單位）：反射、主動、引向 1…8
+const LEN = [0.495, 0.473, 0.440, 0.435, 0.430, 0.425, 0.420, 0.415, 0.410, 0.405];
+const GAP = [0, 0.2, 0.075, 0.18, 0.215, 0.25, 0.28, 0.3, 0.315, 0.33];
+// 每公尺損失（dB），依頻率內插
+const CABLE = { rg58: [[700, .45], [900, .52], [1800, .78], [2500, .95]], lmr240: [[700, .22], [900, .25], [1800, .37], [2500, .44]], lmr400: [[700, .11], [900, .13], [1800, .19], [2500, .22]] };
+
+const $ = (id) => document.getElementById(id);
+let st = { band: 'b3', count: 7 };
+try { Object.assign(st, JSON.parse(localStorage.getItem('yagi') || '{}')); } catch (e) {}
+
+const interp = (tbl, f) => {
+  if (f <= tbl[0][0]) return tbl[0][1];
+  for (let i = 1; i < tbl.length; i++) if (f <= tbl[i][0]) { const [a, x] = tbl[i - 1], [b, y] = tbl[i]; return x + (y - x) * (f - a) / (b - a); }
+  return tbl[tbl.length - 1][1];
+};
+const cm = (v) => (v * 100).toFixed(1);
+const name = (i) => i === 0 ? '反射' : i === 1 ? '接電線' : '引向 ' + (i - 1);
+
+function design() {
+  const band = BANDS.find((b) => b.id === st.band) || BANDS[2];
+  const c = COUNTS.find((x) => x.n === st.count) || COUNTS[1];
+  const lam = 299.792458 / band.mhz; // 公尺
+  let pos = 0.03; // 骨架後面留 3 公分
+  const els = [];
+  for (let i = 0; i < c.n; i++) { pos += GAP[i] * lam; els.push({ i, len: LEN[i] * lam, pos }); }
+  return { band, c, lam, els, boom: pos + 0.03 };
+}
+
+function chips() {
+  $('bands').innerHTML = BANDS.map((b) => `<button class="chip" type="button" data-b="${b.id}" aria-pressed="${b.id === st.band}">${b.name}<small>${b.sub}</small></button>`).join('');
+  $('counts').innerHTML = COUNTS.map((c) => `<button class="chip" type="button" data-n="${c.n}" aria-pressed="${c.n === st.count}">${c.n} 根</button>`).join('');
+  $('bands').querySelectorAll('[data-b]').forEach((b) => b.addEventListener('click', () => { st.band = b.dataset.b; update(); }));
+  $('counts').querySelectorAll('[data-n]').forEach((b) => b.addEventListener('click', () => { st.count = Number(b.dataset.n); update(); }));
+}
+
+const svg = $('draw');
+function draw() {
+  const d = design();
+  const W = svg.clientWidth, H = svg.clientHeight;
+  if (!W || !H) return;
+  const small = W < 520;
+  const padL = small ? 16 : 40, padR = small ? 70 : 140, top = 40, bot = small ? 50 : 60;
+  const maxLen = d.els[0].len;
+  const s = Math.min((W - padL - padR) / d.boom, (H - top - bot) / maxLen);
+  const x0 = padL + ((W - padL - padR) - d.boom * s) / 2, cy = top + (H - top - bot) / 2;
+  let o = '';
+  o += `<rect x="${x0}" y="${cy - 5}" width="${d.boom * s}" height="10" rx="4" fill="#b98a5a"/>`;
+  d.els.forEach((e) => {
+    const x = x0 + e.pos * s, h = e.len * s / 2;
+    if (e.i === 1) {
+      o += `<line x1="${x}" y1="${cy - h}" x2="${x}" y2="${cy - 4}" stroke="#e0873a" stroke-width="5" stroke-linecap="round"/><line x1="${x}" y1="${cy + 4}" x2="${x}" y2="${cy + h}" stroke="#e0873a" stroke-width="5" stroke-linecap="round"/>`;
+      o += `<path d="M${x} ${cy} q-30 ${H * .25} -${x - x0 + 10} ${H / 2 - 10}" stroke="#111" stroke-width="5" fill="none"/>`;
+    } else o += `<line x1="${x}" y1="${cy - h}" x2="${x}" y2="${cy + h}" stroke="#e0873a" stroke-width="5" stroke-linecap="round"/>`;
+    o += `<circle cx="${x}" cy="${cy}" r="4" fill="#fff"/>`;
+    if (!small || e.i < 2 || e.i === d.els.length - 1) o += `<text x="${x}" y="${cy - h - 10}" fill="#fff" font-size="14" text-anchor="middle">${e.i === 0 ? '反射' : e.i === 1 ? '接電線' : e.i - 1}</text>`;
+  });
+  const ax = x0 + d.boom * s + 14;
+  o += `<path d="M${ax} ${cy} h${small ? 34 : 60}" stroke="#ffc531" stroke-width="5" marker-end="url(#ah)"/>`;
+  o += `<text x="${ax}" y="${cy + 30}" fill="#ffc531" font-size="14">${small ? '對準' : '對準基地台'}</text>`;
+  o += `<defs><marker id="ah" viewBox="0 0 10 10" refX="5" refY="5" markerWidth="4" markerHeight="4" orient="auto"><path d="M0 0L10 5L0 10z" fill="#ffc531"/></marker></defs>`;
+  const y2 = H - 18;
+  o += `<line x1="${x0}" y1="${y2 - 8}" x2="${x0 + d.boom * s}" y2="${y2 - 8}" stroke="#fff" stroke-width="1.5"/><line x1="${x0}" y1="${y2 - 14}" x2="${x0}" y2="${y2 - 2}" stroke="#fff"/><line x1="${x0 + d.boom * s}" y1="${y2 - 14}" x2="${x0 + d.boom * s}" y2="${y2 - 2}" stroke="#fff"/>`;
+  o += `<text x="${x0 + d.boom * s / 2}" y="${y2 + 12}" fill="#fff" font-size="14" text-anchor="middle" paint-order="stroke" stroke="#123a63" stroke-width="6">骨架長 ${cm(d.boom)} 公分</text>`;
+  svg.innerHTML = o;
+}
+const ro = new ResizeObserver(draw);
+ro.observe(svg);
+
+function update() {
+  try { localStorage.setItem('yagi', JSON.stringify(st)); } catch (e) {}
+  chips();
+  const d = design();
+  $('rows').innerHTML = d.els.map((e) => `<tr><td>${name(e.i)}</td><td class="cut">${cm(e.len)} 公分</td><td>${cm(e.pos)} 公分</td></tr>`).join('');
+  $('sum').innerHTML = `<span>頻率 <b>${d.band.mhz}</b> MHz</span><span>骨架長 <b>${cm(d.boom)}</b> 公分</span><span>每支天線大約增強 <b>${d.c.gain}</b> dBi</span>`;
+  const per = interp(CABLE[$('cable').value], d.band.mhz);
+  const len = Math.max(1, Math.min(100, Number($('len').value) || 1));
+  const loss = per * len;
+  const left = 100 / Math.pow(10, loss / 10);
+  $('bar').style.width = Math.max(2, left) + '%';
+  $('verdict').textContent = loss <= 3 ? '很好，訊號剩很多' : loss <= 6 ? '可以用' : loss <= 10 ? '有點多，電線剪短一點更好' : '太長了，訊號大部分都流失了';
+  $('lossTxt').textContent = `電線會讓訊號少掉 ${loss.toFixed(1)} dB，大約剩下 ${left < 10 ? left.toFixed(1) : Math.round(left)}%。兩支天線各增強約 ${d.c.gain} dBi，可以補回一些。`;
+  draw();
+}
+$('cable').addEventListener('change', update);
+$('len').addEventListener('input', update);
+update();
+}
+</script>
+</body>
+</html>
