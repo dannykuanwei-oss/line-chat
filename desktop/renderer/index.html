@@ -87,6 +87,7 @@
   <button class="tab" data-tab="sms">📩 簡訊檢查</button>
   <button class="tab" data-tab="scam">⚠️ 詐騙訊息</button>
   <button class="tab" data-tab="clean">🧹 勒索清除</button>
+  <button class="tab" data-tab="net">🌐 家庭防護</button>
 </div>
 
 <div class="wrap">
@@ -214,6 +215,21 @@
         <ul><li>付了多半拿不回,還會被標記再次下手。也別相信任何「一鍵解鎖 / 破解」工具。</li>
         <li>加密型勒索:先保留被加密的檔,到 nomoreransom.org 查有沒有免費解藥,或從乾淨備份還原。</li></ul>
       </div>
+    </div>
+  </section>
+
+  <section class="panel" id="panel-net">
+    <div class="card">
+      <h2>🌐 家庭網路防護（安全 DNS）</h2>
+      <p class="sub">一鍵把這台電腦的 DNS 切到會<b>過濾惡意、釣魚、詐騙網域</b>的安全伺服器。切換後<b>整台電腦所有程式</b>(瀏覽器、遊戲、App)上網都會被保護,不用一個一個裝。可隨時一鍵還原。</p>
+      <div class="result" id="dnsStatus" style="margin:4px 0 12px"></div>
+      <div class="row" style="flex-direction:column;gap:10px">
+        <button class="go" id="dnsSecureBtn" style="width:100%;background:linear-gradient(135deg,var(--cyan),#2b9fd6)">🛡️ 開啟安全 DNS(擋惡意・釣魚)</button>
+        <button class="go" id="dnsFamilyBtn" style="width:100%;background:linear-gradient(135deg,var(--green),#2fa36a);color:#04131a">👨‍👩‍👧 開啟安全＋兒少守護(另擋成人內容)</button>
+        <button class="ghost" id="dnsRestoreBtn" style="width:100%">↩️ 還原成自動(DHCP)</button>
+      </div>
+      <div class="result" id="dnsRes" style="margin-top:12px"></div>
+      <p class="note" style="margin-top:14px">⚙️ 切換 DNS 需要<b>系統管理員權限</b>:若按了說要權限,請關掉本程式,在圖示按右鍵「以系統管理員身分執行」(Mac 會跳出輸入密碼)後再試。<br>🏠 想保護<b>全家所有裝置</b>(手機、電視、平板),可把這組安全 DNS 直接設到你家<b>Wi-Fi 分享器</b>的設定裡,一次全家受保護。</p>
     </div>
   </section>
 
@@ -677,6 +693,54 @@ document.getElementById('decLookupBtn').onclick=async function(){
 };
 document.getElementById('decInput').addEventListener('keydown',function(ev){ if(ev.key==='Enter') document.getElementById('decLookupBtn').click(); });
 document.getElementById('decNmrBtn').onclick=function(){ window.guardian.openUrl('https://www.nomoreransom.org/'); };
+
+/* ===== 🌐 家庭網路防護(安全 DNS) ===== */
+async function refreshDnsStatus(){
+  var el=document.getElementById('dnsStatus');
+  try{
+    var s=await window.guardian.dnsStatus();
+    var ifaces=(s.interfaces&&s.interfaces.length)?s.interfaces.join('、'):'(偵測不到使用中的網路)';
+    if(s.mode==='safe'){
+      var nm=(s.options&&s.options[s.profile])?s.options[s.profile].name:'安全 DNS';
+      el.className='result show r-green';
+      el.innerHTML='<h3>✅ 目前:'+esc(nm)+' 保護中</h3><div class="note">套用介面:'+esc(ifaces)+'</div>';
+    } else if(s.mode==='auto'){
+      el.className='result show';
+      el.innerHTML='<h3>目前:自動(DHCP)</h3><div class="note">尚未開啟安全 DNS。使用中介面:'+esc(ifaces)+'</div>';
+    } else {
+      el.className='result show';
+      el.innerHTML='<h3>目前 DNS:系統預設</h3><div class="note">使用中介面:'+esc(ifaces)+'</div>';
+    }
+  }catch(e){ el.className='result'; el.innerHTML=''; }
+}
+function dnsBusy(b){
+  ['dnsSecureBtn','dnsFamilyBtn','dnsRestoreBtn'].forEach(function(id){document.getElementById(id).disabled=b;});
+}
+async function doDns(action, key){
+  var res=document.getElementById('dnsRes');
+  dnsBusy(true);
+  res.className='result show'; res.innerHTML='<h3><span class="spin"></span>處理中…</h3>';
+  try{
+    var r = action==='restore' ? await window.guardian.dnsRestore() : await window.guardian.dnsApply(key);
+    if(r&&r.ok){
+      res.className='result show r-green';
+      res.innerHTML = action==='restore'
+        ? '<h3>✅ 已還原成自動(DHCP)</h3><div class="note">介面:'+esc((r.interfaces||[]).join('、'))+'</div>'
+        : '<h3>✅ 已開啟安全 DNS,整台電腦上網都受保護了</h3><div class="note">套用介面:'+esc((r.interfaces||[]).join('、'))+'。若正在開的網頁沒馬上生效,重開瀏覽器或等幾秒即可。</div>';
+    } else {
+      res.className='result show r-amber';
+      var tip=(r&&r.needAdmin)?'<div class="note">需要系統管理員權限:請關掉本程式,用「以系統管理員身分執行」(Mac 輸入密碼)後再試一次。</div>':'';
+      res.innerHTML='<h3>沒有成功</h3><div class="note">'+esc((r&&r.error)||'未知原因')+'</div>'+tip;
+    }
+  }catch(e){ res.className='result show r-amber'; res.innerHTML='<h3>失敗</h3><div class="note">'+esc(e.message||String(e))+'</div>'; }
+  dnsBusy(false);
+  refreshDnsStatus();
+}
+document.getElementById('dnsSecureBtn').onclick=function(){ doDns('apply','secure'); };
+document.getElementById('dnsFamilyBtn').onclick=function(){ doDns('apply','family'); };
+document.getElementById('dnsRestoreBtn').onclick=function(){ doDns('restore'); };
+// 進到「家庭防護」分頁時更新狀態
+document.querySelector('.tab[data-tab="net"]').addEventListener('click', refreshDnsStatus);
 </script>
 </body>
 </html>

@@ -517,6 +517,121 @@ ipcMain.handle('app-scan', async () => {
   return { items, flaggedFiles, total: items.length, checked, suspectCount };
 });
 
+/* ============================================================
+   🌐 家庭網路防護 —— 一鍵把整台電腦的 DNS 切到會過濾
+   惡意 / 釣魚 / 詐騙網域的安全伺服器。全機所有程式一起受保護。
+   可隨時一鍵還原成「自動取得(DHCP)」。切換需系統管理員權限。
+   ============================================================ */
+const SAFE_DNS = {
+  secure: { name: '安全 DNS（擋惡意・釣魚）', p: '9.9.9.9', s: '149.112.112.112',
+    desc: 'Quad9：阻擋已知的惡意程式、釣魚與詐騙網域。' },
+  family: { name: '安全＋兒少守護', p: '1.1.1.3', s: '1.0.0.3',
+    desc: 'Cloudflare for Families：除了惡意網站,另過濾成人內容。' }
+};
+
+function dnsStateFile() {
+  try { return path.join(app.getPath('userData'), 'dns-state.json'); }
+  catch (_) { return path.join(require('os').tmpdir(), 'vs-dns-state.json'); }
+}
+function readDnsState() {
+  try { return JSON.parse(fs.readFileSync(dnsStateFile(), 'utf8')); } catch (_) { return { mode: 'unknown' }; }
+}
+function writeDnsState(obj) { try { fs.writeFileSync(dnsStateFile(), JSON.stringify(obj)); } catch (_) {} }
+
+function run(cmd, args) {
+  return new Promise((resolve) => {
+    execFile(cmd, args, { timeout: 15000, windowsHide: true }, (err, stdout, stderr) => {
+      resolve({ ok: !err, out: (stdout || '') + (stderr || ''), err: err && (err.message || String(err)) });
+    });
+  });
+}
+
+// 找出目前「已連線」的網路介面 / 服務
+async function activeInterfaces() {
+  if (process.platform === 'win32') {
+    const r = await run('netsh', ['interface', 'show', 'interface']);
+    const names = [];
+    r.out.split(/\r?\n/).forEach((l) => {
+      // 欄位:Admin State / State / Type / Interface Name(英文或中文系統皆試)
+      const m = l.match(/^\s*(?:Enabled|已啟用)\s+(?:Connected|已連線)\s+\S+\s+(.+?)\s*$/i);
+      if (m) names.push(m[1].trim());
+    });
+    return names;
+  }
+  if (process.platform === 'darwin') {
+    const r = await run('networksetup', ['-listallnetworkservices']);
+    // 跳過第一行說明,星號開頭代表停用
+    return r.out.split(/\r?\n/).slice(1)
+      .filter((s) => s && !s.startsWith('*'))
+      .map((s) => s.trim())
+      .filter((s) => /wi-?fi|ethernet|乙太|無線|airport|usb|thunderbolt/i.test(s));
+  }
+  return [];
+}
+
+async function applyDns(primary, secondary) {
+  const ifaces = await activeInterfaces();
+  if (!ifaces.length) return { ok: false, error: '找不到使用中的網路介面(請確認已連上網路)。', needAdmin: false };
+  let done = 0; const errs = [];
+  for (const nm of ifaces) {
+    if (process.platform === 'win32') {
+      const a = await run('netsh', ['interface', 'ipv4', 'set', 'dnsservers', 'name=' + nm, 'static', primary, 'primary']);
+      if (!a.ok) { errs.push(nm + ': ' + (a.err || a.out)); continue; }
+      await run('netsh', ['interface', 'ipv4', 'add', 'dnsservers', 'name=' + nm, secondary, 'index=2']);
+      done++;
+    } else if (process.platform === 'darwin') {
+      const a = await run('networksetup', ['-setdnsservers', nm, primary, secondary]);
+      if (!a.ok) { errs.push(nm + ': ' + (a.err || a.out)); continue; }
+      done++;
+    }
+  }
+  if (done === 0) {
+    const needAdmin = errs.some((e) => /admin|elevat|requires|權限|denied|拒絕/i.test(e));
+    return { ok: false, error: errs.join('；') || '無法套用。', needAdmin };
+  }
+  return { ok: true, interfaces: ifaces, applied: done };
+}
+
+async function restoreDns() {
+  const ifaces = await activeInterfaces();
+  if (!ifaces.length) return { ok: false, error: '找不到使用中的網路介面。' };
+  let done = 0; const errs = [];
+  for (const nm of ifaces) {
+    if (process.platform === 'win32') {
+      const a = await run('netsh', ['interface', 'ipv4', 'set', 'dnsservers', 'name=' + nm, 'dhcp']);
+      if (a.ok) done++; else errs.push(nm + ': ' + (a.err || a.out));
+    } else if (process.platform === 'darwin') {
+      const a = await run('networksetup', ['-setdnsservers', nm, 'empty']);
+      if (a.ok) done++; else errs.push(nm + ': ' + (a.err || a.out));
+    }
+  }
+  if (done === 0) {
+    const needAdmin = errs.some((e) => /admin|elevat|requires|權限|denied|拒絕/i.test(e));
+    return { ok: false, error: errs.join('；') || '無法還原。', needAdmin };
+  }
+  return { ok: true, interfaces: ifaces };
+}
+
+ipcMain.handle('dns-status', async () => {
+  const st = readDnsState();
+  const ifaces = await activeInterfaces();
+  return { mode: st.mode || 'unknown', profile: st.profile || null, interfaces: ifaces, options: SAFE_DNS, platform: process.platform };
+});
+
+ipcMain.handle('dns-apply', async (_e, key) => {
+  const cfg = SAFE_DNS[key];
+  if (!cfg) return { ok: false, error: '未知的 DNS 方案' };
+  const r = await applyDns(cfg.p, cfg.s);
+  if (r.ok) writeDnsState({ mode: 'safe', profile: key });
+  return r;
+});
+
+ipcMain.handle('dns-restore', async () => {
+  const r = await restoreDns();
+  if (r.ok) writeDnsState({ mode: 'auto', profile: null });
+  return r;
+});
+
 // 🔑 解藥查詢:手動輸入副檔名/勒索信檔名/家族名稱 → 回家族與免費解藥資訊
 ipcMain.handle('ransom-lookup', async (_e, input) => {
   const fam = lookupFamily(input);
