@@ -1,0 +1,233 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>隨時網 App</title>
+<meta name="claude:search" content="隨時網手機 App 的練習版樣子。可以選高雄我家、東京或洛杉磯，按大大的發光按鈕假裝連線，看台灣地圖上從台北到高雄的連線動畫，還有一個酷炫的我的基地台頁面。深藍色背景加上發光的藍色和黃色，像科幻風格的連線 App。">
+<link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a child's own app, cool and glowing, still easy to tap
+   IDEA a sci-fi control console in a phone: one huge glowing power ring, a live route from Taipei to the Kaohsiung home
+   PICTURE the phone itself: glowing ring button, Taiwan map with a light beam, and a neon base-station tower on its own tab
+   COLOUR night navy #050b1f fixed in both themes, electric blue #2f7bff glow, cyan #3fe0ff, sunflower #ffc531 for "connected"
+   TYPE Chiron GoRound TC 800/500
+   LAYOUT phone frame centred on a starry field; inside: status bar, header, screen, bottom tab bar; on small phones the frame becomes full screen */
+:root{color-scheme:dark;--bg:#050b1f;--panel:#0b1736;--line:#1d3266;--blue:#2f7bff;--cyan:#3fe0ff;--sun:#ffc531;--ink:#eaf2ff;--mute:#93a8d6}
+*{box-sizing:border-box;min-width:0}
+html,body{margin:0;height:100%}
+body{background:radial-gradient(circle at 30% 20%,#13265a 0,transparent 45%),radial-gradient(circle at 80% 80%,#0e2a5e 0,transparent 40%),var(--bg);color:var(--ink);font:16px/1.5 "Chiron GoRound TC","PingFang TC","Noto Sans TC",system-ui,sans-serif;display:grid;place-items:center;padding:24px 16px;overflow-x:clip}
+body>div{width:min(390px,100%)}
+.note{color:var(--mute);font-size:14px;margin:0 0 12px;text-align:center}
+.phone{width:100%;height:min(800px,calc(100svh - 80px));min-height:640px;border-radius:46px;background:var(--bg);border:10px solid #111a33;box-shadow:0 0 0 2px #2a3d6e,0 30px 80px rgba(47,123,255,.35);display:flex;flex-direction:column;overflow:hidden;position:relative}
+.status{display:flex;justify-content:space-between;padding:12px 26px 4px;font-size:14px;font-weight:800}
+.status i{display:inline-block;width:4px;margin-left:2px;background:var(--ink);border-radius:2px;vertical-align:bottom}
+header{display:flex;align-items:center;gap:10px;padding:8px 20px 4px}
+header h1{font-size:24px;margin:0;flex:1;letter-spacing:-.01em}
+.pill{font-size:12px;border:1px solid var(--line);border-radius:999px;padding:2px 10px;color:var(--mute)}
+main{flex:1;overflow-y:auto;padding:8px 18px 16px}
+.view[hidden]{display:none}
+.ringwrap{display:grid;place-items:center;margin:6px 0 4px}
+.power{width:190px;height:190px;border-radius:50%;border:0;background:radial-gradient(circle,#13265a 0,#0a1530 70%);color:var(--ink);cursor:pointer;position:relative;display:grid;place-items:center;box-shadow:0 0 0 6px #142a5c,0 0 40px rgba(47,123,255,.35);font-family:inherit;transition:box-shadow .4s}
+.power svg{width:64px;height:64px}
+.power b{position:absolute;bottom:34px;font-size:15px}
+.power.on{box-shadow:0 0 0 6px var(--sun),0 0 60px rgba(255,197,49,.55)}
+.power.busy{box-shadow:0 0 0 6px var(--cyan),0 0 50px rgba(63,224,255,.5)}
+.power:focus-visible,.tab:focus-visible,.region:focus-visible{outline:3px solid var(--cyan);outline-offset:4px}
+.state{text-align:center;font-size:20px;font-weight:800;margin:10px 0 2px}
+.state small{display:block;font-size:14px;color:var(--mute);font-weight:500}
+.map{background:var(--panel);border:1px solid var(--line);border-radius:22px;margin:14px 0;position:relative;height:210px;overflow:hidden}
+.map svg{position:absolute;inset:0;width:100%;height:100%}
+.stats{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}
+.stat{background:var(--panel);border:1px solid var(--line);border-radius:16px;padding:10px;text-align:center}
+.stat b{display:block;font-size:20px;color:var(--cyan);white-space:nowrap}
+.stat span{font-size:13px;color:var(--mute)}
+h2{font-size:18px;margin:16px 0 10px}
+.region{display:flex;align-items:center;gap:12px;width:100%;padding:12px 14px;margin-bottom:8px;border-radius:18px;border:2px solid var(--line);background:var(--panel);color:var(--ink);font-family:inherit;font-size:16px;cursor:pointer;text-align:left;min-height:64px}
+.region.sel{border-color:var(--blue);box-shadow:0 0 20px rgba(47,123,255,.35)}
+.region svg{width:38px;height:38px;flex:none}
+.region div{flex:1}
+.region small{display:block;color:var(--mute);font-size:13px}
+.ms{font-size:14px;color:var(--cyan);white-space:nowrap}
+.tower{background:radial-gradient(circle at 50% 70%,#123070 0,var(--panel) 65%);border:1px solid var(--line);border-radius:24px;height:300px;position:relative;overflow:hidden}
+.tower svg{position:absolute;inset:0;width:100%;height:100%}
+.list{background:var(--panel);border:1px solid var(--line);border-radius:18px;padding:4px 14px;margin-top:12px}
+.list div{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
+.list div:last-child{border-bottom:0}
+.list b{color:var(--cyan);white-space:nowrap}
+.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);background:#081230;padding:6px 6px 14px}
+.tab{background:none;border:0;color:var(--mute);font-family:inherit;font-size:13px;display:grid;justify-items:center;gap:2px;padding:6px;cursor:pointer;min-height:52px;border-radius:14px}
+.tab svg{width:26px;height:26px}
+.tab.on{color:var(--cyan)}
+@media(prefers-reduced-motion:no-preference){.beam{animation:dash 1s linear infinite}.wave{animation:wave 2.4s ease-out infinite;transform-origin:center;transform-box:fill-box}.wave:nth-of-type(2){animation-delay:.8s}.wave:nth-of-type(3){animation-delay:1.6s}.spin{animation:spin 1s linear infinite;transform-origin:center;transform-box:fill-box}}
+@keyframes dash{to{stroke-dashoffset:-24}}
+@keyframes wave{from{opacity:1;transform:scale(.25)}to{opacity:0;transform:scale(1)}}
+@keyframes spin{to{transform:rotate(360deg)}}
+@media(max-width:430px){body{padding:0;display:block}.note{padding:8px 16px 0}.phone{width:100%;height:calc(100svh - 32px);min-height:600px;border-radius:0;border:0;box-shadow:none}}
+</style>
+</head>
+<body>
+<div>
+<p class="note">隨時網 App 練習版：畫面展示用，按鈕不會真的連線。</p>
+<div class="phone">
+  <div class="status"><span id="clock">9:41</span><span><i style="height:6px"></i><i style="height:9px"></i><i style="height:12px"></i><i style="height:15px"></i> 5G</span></div>
+  <header><h1>隨時網</h1><span class="pill">練習版</span></header>
+  <main>
+    <section class="view" id="v-home">
+      <div class="ringwrap">
+        <button class="power" id="power" type="button" aria-pressed="false">
+          <svg viewBox="0 0 64 64" aria-hidden="true"><path d="M20 18a20 20 0 1 0 24 0" stroke="currentColor" stroke-width="6" fill="none" stroke-linecap="round"/><path d="M32 8v24" stroke="currentColor" stroke-width="6" stroke-linecap="round"/></svg>
+          <b id="powerTxt">連線</b>
+        </button>
+      </div>
+      <div class="state" id="state">還沒連線<small id="stateSub">按一下大按鈕</small></div>
+      <div class="map"><svg id="map" viewBox="0 0 340 210" aria-label="連線地圖"></svg></div>
+      <div class="stats">
+        <div class="stat"><b id="sDown">0</b><span>下載 Mbps</span></div>
+        <div class="stat"><b id="sPing">--</b><span>延遲 ms</span></div>
+        <div class="stat"><b id="sTime">0:00</b><span>連線時間</span></div>
+      </div>
+      <h2>從哪裡上網</h2>
+      <div id="regions"></div>
+    </section>
+
+    <section class="view" id="v-tower" hidden>
+      <h2 style="margin-top:6px">我的基地台：高雄我家</h2>
+      <div class="tower"><svg viewBox="0 0 340 300" aria-label="我的基地台">
+        <defs>
+          <linearGradient id="tw" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#3fe0ff"/><stop offset="1" stop-color="#2f7bff"/></linearGradient>
+          <radialGradient id="glow"><stop offset="0" stop-color="#ffc531" stop-opacity=".9"/><stop offset="1" stop-color="#ffc531" stop-opacity="0"/></radialGradient>
+        </defs>
+        <circle class="wave" cx="170" cy="70" r="150" fill="none" stroke="#3fe0ff" stroke-width="3"/>
+        <circle class="wave" cx="170" cy="70" r="150" fill="none" stroke="#3fe0ff" stroke-width="3"/>
+        <circle class="wave" cx="170" cy="70" r="150" fill="none" stroke="#3fe0ff" stroke-width="3"/>
+        <ellipse cx="170" cy="272" rx="120" ry="14" fill="#0a1a44"/>
+        <path d="M120 270 L170 70 L220 270" fill="none" stroke="url(#tw)" stroke-width="8" stroke-linejoin="round"/>
+        <path d="M134 214h72M146 166h48M157 120h26M134 214l58 -48M206 214l-58 -48M146 166l36 -46M194 166l-36 -46" stroke="#2f7bff" stroke-width="4" opacity=".9"/>
+        <rect x="132" y="92" width="16" height="34" rx="4" fill="#eaf2ff"/><rect x="192" y="92" width="16" height="34" rx="4" fill="#eaf2ff"/>
+        <circle cx="170" cy="62" r="34" fill="url(#glow)"/>
+        <circle cx="170" cy="62" r="10" fill="#ffc531"/>
+        <rect x="236" y="196" width="54" height="80" rx="10" fill="#111a33" stroke="#3fe0ff" stroke-width="2"/>
+        <rect x="242" y="204" width="42" height="56" rx="5" fill="#13265a"/>
+        <path d="M252 246h6v-8h-6zM261 246h6v-14h-6zM270 246h6v-22h-6z" fill="#3fe0ff"/>
+        <path d="M228 276 l12 -22 h46 l12 22z" fill="#2a3d6e"/>
+        <text x="263" y="292" text-anchor="middle" font-size="12" fill="#93a8d6" font-family="Chiron GoRound TC, sans-serif">舊手機</text>
+      </svg></div>
+      <div class="list">
+        <div><span>狀態</span><b>運作中</b></div>
+        <div><span>家裡網路</span><b>Wi‑Fi 滿格</b></div>
+        <div><span>開了多久</span><b>12 天 4 小時</b></div>
+        <div><span>今天幫你傳了</span><b>1.8 GB</b></div>
+        <div><span>電池</span><b>充電中 100%</b></div>
+      </div>
+      <p class="note" style="margin-top:12px">真的做法：高雄家放一支舊手機，裝 Tailscale 打開「當作出口」，插電一直開著。</p>
+    </section>
+
+    <section class="view" id="v-me" hidden>
+      <h2 style="margin-top:6px">我的帳號</h2>
+      <div class="list">
+        <div><span>名字</span><b>隨時網老闆</b></div>
+        <div><span>方案</span><b>山上吃到飽</b></div>
+        <div><span>這個月用了</span><b>23.6 GB</b></div>
+        <div><span>我的熱點名字</span><b>隨時網</b></div>
+      </div>
+      <p class="note" style="margin-top:12px">畫面上的數字都是範例。</p>
+    </section>
+  </main>
+  <nav class="tabs">
+    <button class="tab on" type="button" data-v="home"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M8 9a7 7 0 1 0 10 0M13 3v10" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>連線</button>
+    <button class="tab" type="button" data-v="tower"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M8 24 L13 6 L18 24M10 17h6" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linejoin="round"/><circle cx="13" cy="5" r="2.6" fill="currentColor"/></svg>我的基地台</button>
+    <button class="tab" type="button" data-v="me"><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="9" r="5" stroke="currentColor" stroke-width="2.6" fill="none"/><path d="M4 24c1-5 5-7 9-7s8 2 9 7" stroke="currentColor" stroke-width="2.6" fill="none"/></svg>我的帳號</button>
+  </nav>
+</div>
+</div>
+
+<script>
+{
+const $ = (id) => document.getElementById(id);
+// 地圖座標：台灣在左邊，東京、洛杉磯在右邊
+const PLACES = {
+  taipei: { x: 112, y: 40, name: '台北（你在這裡）' },
+  khh: { x: 72, y: 168, name: '高雄我家' },
+  tokyo: { x: 250, y: 46, name: '東京' },
+  la: { x: 318, y: 120, name: '洛杉磯' },
+};
+const REGIONS = [
+  { id: 'khh', name: '高雄我家', sub: '用家裡的網路，像在家一樣', ms: 12, down: 85, icon: 'home' },
+  { id: 'tokyo', name: '日本 東京', sub: '國外連線站', ms: 38, down: 62, icon: 'globe' },
+  { id: 'la', name: '美國 洛杉磯', sub: '國外連線站', ms: 140, down: 40, icon: 'globe' },
+];
+const ICON = {
+  home: '<svg viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="19" fill="#13265a"/><path d="M10 19 L19 11 L28 19 V28 H10Z" fill="#ffc531"/><rect x="16" y="21" width="6" height="7" fill="#13265a"/></svg>',
+  globe: '<svg viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="19" fill="#13265a"/><circle cx="19" cy="19" r="11" stroke="#3fe0ff" stroke-width="2.4" fill="none"/><path d="M8 19h22M19 8c-6 7-6 15 0 22M19 8c6 7 6 15 0 22" stroke="#3fe0ff" stroke-width="2" fill="none"/></svg>',
+};
+let st = { region: 'khh', on: false, busy: false, since: 0 };
+
+function drawMap() {
+  const r = PLACES[st.region], from = PLACES.taipei;
+  const lit = st.on;
+  let o = '';
+  o += '<path d="M118 22 C132 30 134 52 126 78 C118 108 104 140 90 166 C84 178 74 190 66 186 C56 180 62 160 64 140 C68 110 80 80 92 54 C98 40 106 26 118 22Z" fill="#13265a" stroke="#2f7bff" stroke-width="2"/>';
+  o += '<path d="M232 30 C248 26 262 34 268 44 C262 56 246 64 232 58 C226 50 226 38 232 30Z" fill="#13265a" stroke="#2f7bff" stroke-width="1.5"/>';
+  o += '<text x="248" y="80" text-anchor="middle" font-size="12" fill="#93a8d6">日本</text><text x="306" y="146" text-anchor="middle" font-size="12" fill="#93a8d6">美國</text><text x="94" y="110" text-anchor="middle" font-size="12" fill="#93a8d6">台灣</text>';
+  const mx = (from.x + r.x) / 2 + (st.region === 'khh' ? -40 : 0), my = Math.min(from.y, r.y) - (st.region === 'khh' ? -20 : 30);
+  o += `<path d="M${from.x} ${from.y} Q${mx} ${my} ${r.x} ${r.y}" fill="none" stroke="${lit ? '#ffc531' : '#2a3d6e'}" stroke-width="${lit ? 5 : 3}" stroke-linecap="round" stroke-dasharray="10 14" class="${lit || st.busy ? 'beam' : ''}"/>`;
+  for (const [k, p] of Object.entries(PLACES)) {
+    if (k !== 'taipei' && k !== st.region) continue;
+    const me = k === 'taipei';
+    o += `<circle cx="${p.x}" cy="${p.y}" r="${me ? 7 : 9}" fill="${me ? '#3fe0ff' : '#ffc531'}"/>`;
+    if (!me && lit) o += `<circle class="wave" cx="${p.x}" cy="${p.y}" r="26" fill="none" stroke="#ffc531" stroke-width="2"/>`;
+    const tx = Math.min(Math.max(p.x, 50), 290);
+    o += `<text x="${tx}" y="${p.y + (p.y > 150 ? -16 : 24)}" text-anchor="middle" font-size="13" font-weight="800" fill="#eaf2ff" paint-order="stroke" stroke="#0b1736" stroke-width="4">${p.name}</text>`;
+  }
+  $('map').innerHTML = o;
+}
+
+function renderRegions() {
+  $('regions').innerHTML = REGIONS.map((r) => `<button class="region ${r.id === st.region ? 'sel' : ''}" type="button" data-r="${r.id}">${ICON[r.icon]}<div>${r.name}<small>${r.sub}</small></div><span class="ms">${r.ms} ms</span></button>`).join('');
+  $('regions').querySelectorAll('[data-r]').forEach((b) => b.addEventListener('click', () => {
+    st.region = b.dataset.r;
+    if (st.on) { st.on = false; connect(); } else paint();
+  }));
+}
+
+function paint() {
+  const r = REGIONS.find((x) => x.id === st.region);
+  const p = $('power');
+  p.classList.toggle('on', st.on);
+  p.classList.toggle('busy', st.busy);
+  p.setAttribute('aria-pressed', String(st.on));
+  $('powerTxt').textContent = st.busy ? '連線中' : st.on ? '已連線' : '連線';
+  $('state').firstChild.textContent = st.busy ? '正在連到' + r.name + '…' : st.on ? '已連到' + r.name : '還沒連線';
+  $('stateSub').textContent = st.on ? (r.id === 'khh' ? '網路從高雄家出去，像在家一樣' : '網路從' + r.name + '出去') : st.busy ? '請等一下' : '按一下大按鈕';
+  $('sDown').textContent = st.on ? r.down : 0;
+  $('sPing').textContent = st.on ? r.ms : '--';
+  renderRegions();
+  drawMap();
+}
+
+let timer = null;
+function connect() {
+  st.busy = true; paint();
+  setTimeout(() => { st.busy = false; st.on = true; st.since = Date.now(); paint(); }, 1200);
+}
+$('power').addEventListener('click', () => {
+  if (st.busy) return;
+  if (st.on) { st.on = false; paint(); } else connect();
+});
+setInterval(() => {
+  const s = st.on ? Math.floor((Date.now() - st.since) / 1000) : 0;
+  $('sTime').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  const d = new Date();
+  $('clock').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
+}, 1000);
+
+document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
+  document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t));
+  ['home', 'tower', 'me'].forEach((v) => { $('v-' + v).hidden = v !== t.dataset.v; });
+}));
+paint();
+}
+</script>
+</body>
+</html>
