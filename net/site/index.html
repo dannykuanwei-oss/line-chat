@@ -1,0 +1,246 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>隨時網</title>
+<meta name="claude:search" content="隨時網是一家虛擬電信公司的練習版網站。可以看上網方案、了解山上和國外怎麼有網路，並試填一張練習用的申辦單。藍色的山景插畫，有基地台、訊號圈和手機，像電信公司的官網。">
+<link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500;800&display=swap" rel="stylesheet">
+<style>
+/* VOICE occasion: a whole company website, bright and friendly, made by a young founder
+   IDEA a telecom brochure: night-to-day blue mountains with a tower whose signal rings reach every peak
+   PICTURE full-bleed blue mountain scene, tower on the far ridge, rings, a big phone with full bars, title in the sky corner
+   COLOUR royal blue #1557ff dominant, sky #dff0ff support, sunflower #ffc531 accent, deep navy ink
+   TYPE Chiron GoRound TC 800 for titles and text
+   LAYOUT nav, hero scene band, plans in four columns, how-it-works route, apply form beside steps, FAQ, footer; stacks under 600px */
+:root{color-scheme:light dark;--bg:light-dark(#ffffff,#07142e);--ink:light-dark(#0b1b3a,#e9f1ff);--soft:light-dark(#eaf4ff,#0e2147);--line:light-dark(#cfe0f7,#21396a);--blue:#1557ff;--blue2:light-dark(#0b3fd1,#6f9bff);--sun:#ffc531;--mute:light-dark(#4a5f82,#a9bbda)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{scroll-behavior:smooth;scroll-padding-top:72px}
+body{margin:0;background:var(--bg);color:var(--ink);font:17px/1.6 "Chiron GoRound TC","PingFang TC","Noto Sans TC",system-ui,sans-serif;overflow-x:clip}
+a{color:inherit}
+.in{max-width:1180px;margin:0 auto;padding-inline:max(5vw,16px)}
+.band{padding-block:clamp(40px,6vw,80px)}
+h2{font-size:clamp(30px,4.4vw,44px);line-height:1.08;letter-spacing:-.02em;margin:0 0 10px;text-wrap:balance}
+.sub{color:var(--mute);margin:0 0 28px;max-width:60ch}
+nav{position:sticky;top:0;z-index:5;background:color-mix(in srgb,var(--bg) 92%,transparent);backdrop-filter:blur(8px);border-bottom:1px solid var(--line)}
+nav .in{display:flex;align-items:center;gap:18px;min-height:64px;flex-wrap:wrap}
+.logo{display:flex;align-items:center;gap:8px;font-weight:800;font-size:22px;text-decoration:none;color:var(--blue2)}
+.logo svg{width:34px;height:34px}
+.tag{font-size:13px;background:var(--sun);color:#0b1b3a;border-radius:999px;padding:2px 10px;font-weight:800}
+.links{display:flex;gap:18px;margin-left:auto;flex-wrap:wrap}
+.links a{text-decoration:none;font-size:16px}
+.links a:hover{color:var(--blue2)}
+.btn{display:inline-flex;align-items:center;justify-content:center;min-height:48px;padding:0 22px;border-radius:999px;background:var(--blue);color:#fff;font:inherit;font-weight:800;text-decoration:none;border:0;cursor:pointer}
+.btn.sun{background:var(--sun);color:#0b1b3a}
+.btn.ghost{background:transparent;border:2px solid currentColor}
+.btn:focus-visible,a:focus-visible,input:focus-visible,select:focus-visible,summary:focus-visible{outline:3px solid var(--sun);outline-offset:3px}
+.hero{position:relative;background:#1557ff;color:#fff;overflow:hidden}
+.hero svg.scene{display:block;width:100%;height:clamp(420px,52vw,600px)}
+.hero .copy{position:absolute;left:0;right:0;top:clamp(26px,5vw,64px)}
+.hero h1{font-size:clamp(36px,6.2vw,72px);line-height:1.05;letter-spacing:-.02em;margin:0 0 14px;max-width:11em;text-wrap:balance}
+.hero p{font-size:clamp(17px,2vw,20px);margin:0 0 22px;max-width:26em;color:#e3edff}
+.hero .row{display:flex;gap:12px;flex-wrap:wrap}
+.plans{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:16px}
+.plan{border:2px solid var(--line);border-radius:22px;padding:22px 20px;display:flex;flex-direction:column;background:var(--bg)}
+.plan.best{border-color:var(--blue);box-shadow:0 10px 0 -2px color-mix(in srgb,var(--blue) 25%,transparent)}
+.plan h3{margin:0;font-size:21px}
+.plan .gb{font-size:clamp(34px,4vw,44px);font-weight:800;color:var(--blue2);line-height:1.1;margin:10px 0 2px;white-space:nowrap}
+.plan .price{font-size:18px;margin-bottom:12px;white-space:nowrap}
+.plan .price b{font-size:28px}
+.plan ul{margin:0 0 18px;padding-left:20px;color:var(--mute);font-size:16px;flex:1}
+.plan .pick{width:100%}
+.flag{align-self:flex-start;font-size:13px;font-weight:800;background:var(--sun);color:#0b1b3a;border-radius:999px;padding:2px 10px;margin-bottom:8px}
+.soft{background:var(--soft)}
+.route{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0;position:relative;margin-top:10px}
+.stop{text-align:center;padding:0 10px;position:relative}
+.stop svg{width:100%;max-width:150px;height:120px;display:block;margin:0 auto 10px}
+.stop h3{margin:0 0 4px;font-size:19px}
+.stop p{margin:0;color:var(--mute);font-size:16px}
+.stop:not(:last-child)::after{content:"";position:absolute;top:58px;right:-14px;width:28px;height:6px;border-radius:3px;background:var(--sun)}
+.apply{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);gap:28px;align-items:start}
+.steps{list-style:none;margin:0;padding:0;counter-reset:s}
+.steps li{counter-increment:s;display:flex;gap:14px;margin-bottom:18px}
+.steps li::before{content:counter(s);flex:none;width:40px;height:40px;border-radius:50%;background:var(--blue);color:#fff;font-weight:800;display:grid;place-items:center}
+.steps b{display:block}
+form{border:2px solid var(--line);border-radius:22px;padding:22px;background:var(--bg)}
+label{display:block;font-size:15px;color:var(--mute);margin:12px 0 6px}
+select,input{width:100%;font:inherit;font-size:16px;padding:12px;border-radius:12px;border:2px solid var(--line);background:var(--bg);color:var(--ink)}
+.seg{display:flex;gap:8px;flex-wrap:wrap}
+.seg label{margin:0;flex:1 1 120px;border:2px solid var(--line);border-radius:12px;padding:10px 12px;color:var(--ink);cursor:pointer;display:flex;gap:8px;align-items:center;min-height:48px}
+.seg input{width:auto}
+.seg label:has(input:checked){border-color:var(--blue);background:color-mix(in srgb,var(--blue) 10%,transparent)}
+form .btn{width:100%;margin-top:18px}
+.ticket{margin-top:16px;border-radius:16px;padding:16px;background:var(--soft);border:2px dashed var(--blue)}
+.ticket[hidden]{display:none}
+.ticket h3{margin:0 0 6px}
+.total{font-size:22px;font-weight:800;color:var(--blue2)}
+details{border-bottom:2px solid var(--line);padding:14px 0}
+summary{font-weight:800;font-size:18px;cursor:pointer;min-height:32px}
+details p{margin:8px 0 0;color:var(--mute)}
+footer{background:#0b1b3a;color:#dfe9ff;padding-block:36px}
+footer .in{display:flex;gap:24px;flex-wrap:wrap;justify-content:space-between;align-items:center}
+footer small{color:#a9bbda;font-size:14px}
+@media(max-width:900px){.plans{grid-template-columns:repeat(2,minmax(0,1fr))}.route{grid-template-columns:repeat(2,minmax(0,1fr));row-gap:28px}.stop::after{display:none}}
+@media(max-width:700px){.links{display:none}.apply{grid-template-columns:minmax(0,1fr)}}
+@media(max-width:700px){.hero{display:flex;flex-direction:column}.hero .copy{position:static;order:-1;padding-top:28px;background:#0b3fd1}.hero svg.scene{height:320px}}
+@media(max-width:600px){.plans,.route{grid-template-columns:minmax(0,1fr)}.hero h1{max-width:none}}
+@media(prefers-reduced-motion:no-preference){.ringa{animation:pulse 3s ease-out infinite;transform-origin:center;transform-box:fill-box}.ringa:nth-of-type(2){animation-delay:1s}.ringa:nth-of-type(3){animation-delay:2s}}
+@keyframes pulse{from{opacity:.9;transform:scale(.3)}to{opacity:0;transform:scale(1)}}
+</style>
+</head>
+<body>
+<nav><div class="in">
+  <a class="logo" href="#top"><svg viewBox="0 0 34 34" aria-hidden="true"><circle cx="17" cy="17" r="17" fill="#1557ff"/><path d="M9 21a11 11 0 0 1 16 0M12 24.5a6.5 6.5 0 0 1 10 0" stroke="#fff" stroke-width="3" fill="none" stroke-linecap="round"/><circle cx="17" cy="27" r="2.4" fill="#ffc531"/><path d="M6 17a16 16 0 0 1 22 0" stroke="#ffc531" stroke-width="3" fill="none" stroke-linecap="round"/></svg>隨時網</a>
+  <span class="tag">練習版</span>
+  <div class="links"><a href="#plans">方案</a><a href="#how">怎麼隨時有網路</a><a href="#apply">申辦</a><a href="#faq">常見問題</a></div>
+  <a class="btn" href="#apply">立即申辦</a>
+</div></nav>
+
+<header class="hero" id="top">
+  <svg class="scene" viewBox="0 0 1440 600" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+    <defs>
+      <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b3fd1"/><stop offset="1" stop-color="#4d8dff"/></linearGradient>
+      <linearGradient id="m1" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a6dff"/><stop offset="1" stop-color="#1a4fd6"/></linearGradient>
+      <linearGradient id="m2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#1544c2"/><stop offset="1" stop-color="#0c2f94"/></linearGradient>
+      <linearGradient id="m3" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#0b2a7d"/><stop offset="1" stop-color="#071c57"/></linearGradient>
+      <linearGradient id="scr" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#dff0ff"/><stop offset="1" stop-color="#ffffff"/></linearGradient>
+      <g id="star"><circle r="2" fill="#fff"/></g>
+    </defs>
+    <rect width="1440" height="600" fill="url(#sky)"/>
+    <g opacity=".7"><use href="#star" x="1080" y="60"/><use href="#star" x="1220" y="110"/><use href="#star" x="1340" y="50"/><use href="#star" x="960" y="130"/><use href="#star" x="1390" y="180"/></g>
+    <circle cx="1300" cy="110" r="46" fill="#ffc531"/><circle cx="1286" cy="98" r="46" fill="#ffe08a" opacity=".5"/>
+    <path d="M0 430 C180 360 320 380 480 330 S800 300 980 250 S1260 220 1440 260 V600 H0Z" fill="url(#m1)"/>
+    <path d="M880 250 L1000 150 L1120 240Z" fill="#3b7bff"/><path d="M1000 150 L1120 240 L1060 240Z" fill="#2a63e6"/>
+    <g transform="translate(1000 152)">
+      <circle class="ringa" r="260" fill="none" stroke="#ffc531" stroke-width="6"/>
+      <circle class="ringa" r="260" fill="none" stroke="#ffc531" stroke-width="6"/>
+      <circle class="ringa" r="260" fill="none" stroke="#ffc531" stroke-width="6"/>
+      <path d="M-22 0 L0 -110 L22 0" fill="none" stroke="#e8f0ff" stroke-width="7" stroke-linejoin="round"/>
+      <path d="M-16 -26h32M-11 -56h22M-15 -26l11 -30M15 -26l-11 -30M-7 -84h14" stroke="#b9cdf5" stroke-width="4"/>
+      <rect x="-14" y="-104" width="10" height="20" rx="2" fill="#fff"/><rect x="4" y="-104" width="10" height="20" rx="2" fill="#fff"/>
+      <circle cy="-116" r="8" fill="#ff5a3c"/>
+    </g>
+    <path d="M0 500 C200 440 380 470 560 430 S900 400 1100 430 S1320 470 1440 440 V600 H0Z" fill="url(#m2)"/>
+    <g transform="translate(250 452)"><rect x="-34" y="-46" width="68" height="46" fill="#ffe7b3"/><path d="M-42 -44 L0 -74 L42 -44Z" fill="#ff7a4d"/><rect x="-9" y="-24" width="18" height="24" fill="#8a5a3a"/><rect x="-28" y="-36" width="14" height="12" fill="#ffc531"/></g>
+    <path d="M0 560 C240 520 420 545 700 520 S1150 520 1440 540 V600 H0Z" fill="url(#m3)"/>
+    <g transform="translate(1180 330) rotate(-8)">
+      <rect x="-70" y="-130" width="140" height="270" rx="22" fill="#0b1b3a"/>
+      <rect x="-60" y="-118" width="120" height="246" rx="14" fill="url(#scr)"/>
+      <rect x="-24" y="-112" width="48" height="8" rx="4" fill="#0b1b3a"/>
+      <g fill="#1557ff"><rect x="-40" y="-20" width="14" height="20" rx="3"/><rect x="-20" y="-36" width="14" height="36" rx="3"/><rect x="0" y="-52" width="14" height="52" rx="3"/><rect x="20" y="-68" width="14" height="68" rx="3"/></g>
+      <text x="0" y="40" text-anchor="middle" font-size="22" font-weight="800" fill="#0b1b3a" font-family="Chiron GoRound TC, sans-serif">隨時網</text>
+      <text x="0" y="70" text-anchor="middle" font-size="16" fill="#1557ff" font-family="Chiron GoRound TC, sans-serif">5G 滿格</text>
+    </g>
+  </svg>
+  <div class="copy"><div class="in">
+    <h1>山上、海邊、國外，隨時有網路</h1>
+    <p>隨時網租用大電信公司的基地台，再加上山上的中繼天線和國外的連線站，讓你走到哪裡都連得上。</p>
+    <div class="row"><a class="btn sun" href="#plans">看方案</a><a class="btn ghost" href="#how">怎麼做到的</a></div>
+  </div></div>
+</header>
+
+<section class="band" id="plans"><div class="in">
+  <h2>選一個適合你的方案</h2>
+  <p class="sub">價格是練習版的範例，等公司真的開了再定。</p>
+  <div class="plans" id="planList"></div>
+</div></section>
+
+<section class="band soft" id="how"><div class="in">
+  <h2>隨時網怎麼讓你隨時有網路</h2>
+  <p class="sub">我們是虛擬電信公司：不用自己蓋全部的基地台，而是租用大電信公司的網路，再補上它們照不到的地方。</p>
+  <div class="route">
+    <div class="stop"><svg viewBox="0 0 150 120" aria-hidden="true"><path d="M50 110 L75 20 L100 110" fill="none" stroke="#1557ff" stroke-width="7" stroke-linejoin="round"/><path d="M58 80h34M64 52h22" stroke="#1557ff" stroke-width="5"/><circle cx="75" cy="16" r="8" fill="#ffc531"/></svg><h3>租用基地台</h3><p>城市和鄉下，用大電信公司蓋好的基地台。</p></div>
+    <div class="stop"><svg viewBox="0 0 150 120" aria-hidden="true"><path d="M10 110 L60 40 L110 110Z" fill="#cfe0ff"/><path d="M75 20v70" stroke="#1557ff" stroke-width="5"/><path d="M58 30h34M60 44h30M62 58h26M64 72h22" stroke="#e0873a" stroke-width="5" stroke-linecap="round"/></svg><h3>山上中繼天線</h3><p>在有訊號的山頂架天線，把訊號轉到山谷裡。</p></div>
+    <div class="stop"><svg viewBox="0 0 150 120" aria-hidden="true"><rect x="20" y="48" width="36" height="24" rx="3" fill="#1557ff"/><rect x="94" y="48" width="36" height="24" rx="3" fill="#1557ff"/><rect x="56" y="40" width="38" height="40" rx="8" fill="#ffc531"/><path d="M75 80v24" stroke="#1557ff" stroke-width="4"/></svg><h3>衛星和海底電纜</h3><p>跨過大海的網路，走海底電纜，海上和偏遠地方用衛星。</p></div>
+    <div class="stop"><svg viewBox="0 0 150 120" aria-hidden="true"><circle cx="75" cy="62" r="46" fill="#cfe0ff"/><path d="M29 62h92M75 16c-22 28-22 64 0 92M75 16c22 28 22 64 0 92" stroke="#1557ff" stroke-width="4" fill="none"/><circle cx="104" cy="40" r="9" fill="#ffc531"/></svg><h3>國外連線站</h3><p>在日本、美國都有連線站，出國也能用隨時網。</p></div>
+  </div>
+</div></section>
+
+<section class="band" id="apply"><div class="in">
+  <h2>三步驟申辦</h2>
+  <p class="sub">這是練習版：填好會產生一張範例申辦單，不會真的開通，也不會送出任何資料。</p>
+  <div class="apply">
+    <ol class="steps">
+      <li><div><b>選方案</b>看你最常在哪裡上網，選一個方案。</div></li>
+      <li><div><b>選 SIM 卡或 eSIM</b>實體卡寄到家裡；eSIM 掃 QR Code 就能用。</div></li>
+      <li><div><b>開通上網</b>放進手機或掃 QR Code，馬上就有網路。</div></li>
+    </ol>
+    <form id="form">
+      <label for="fPlan">方案</label>
+      <select id="fPlan"></select>
+      <label>卡片</label>
+      <div class="seg">
+        <label><input type="radio" name="card" value="SIM 卡" checked> SIM 卡</label>
+        <label><input type="radio" name="card" value="eSIM"> eSIM</label>
+      </div>
+      <label for="fMonths">要用幾個月</label>
+      <select id="fMonths"><option value="1">1 個月</option><option value="3">3 個月</option><option value="12" selected>12 個月（送 1 個月）</option></select>
+      <label for="fNick">暱稱（不用寫真名）</label>
+      <input id="fNick" maxlength="12" placeholder="例如：小網" autocomplete="off">
+      <button class="btn" type="submit">產生申辦單</button>
+      <div class="ticket" id="ticket" hidden></div>
+    </form>
+  </div>
+</div></section>
+
+<section class="band soft" id="faq"><div class="in">
+  <h2>常見問題</h2>
+  <details open><summary>什麼是虛擬電信公司？</summary><p>虛擬電信公司不用自己蓋全部的基地台，而是跟大電信公司租網路，用自己的名字和方案賣給大家。</p></details>
+  <details><summary>山上完全沒訊號也能用嗎？</summary><p>要有一個地方收得到訊號，隨時網才能用中繼天線把訊號轉過去。完全沒訊號的深山，要用衛星。</p></details>
+  <details><summary>出國怎麼用？</summary><p>到國外時，打開「國外方案」，手機會連到當地的網路，再經過隨時網的國外連線站上網。</p></details>
+  <details><summary>現在可以申辦嗎？</summary><p>還不行。這是練習版網站，開電信公司要成立公司、向政府申請執照，等隨時網的老闆長大後就會開張。</p></details>
+</div></section>
+
+<footer><div class="in">
+  <a class="logo" href="#top" style="color:#fff">隨時網</a>
+  <small>© 2026 隨時網（練習版網站，所有方案和價格都是範例）</small>
+</div></footer>
+
+<script>
+{
+const PLANS = [
+  { id: 'small', name: '小小方案', gb: '5GB', price: 199, items: ['每月 5GB', '上網、LINE、看圖片', '用完降速，不多收錢'] },
+  { id: 'day', name: '天天方案', gb: '20GB', price: 399, items: ['每月 20GB', '看影片、視訊', '可以分享熱點'], best: true },
+  { id: 'mountain', name: '山上吃到飽', gb: '吃到飽', price: 499, items: ['網路用不完', '山上中繼天線區也能用', '適合露營、登山'] },
+  { id: 'world', name: '國外方案', gb: '每天 1GB', price: 99, unit: '天', items: ['日本、美國都能用', '到了國外再打開', '用幾天付幾天'] },
+];
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+$('planList').innerHTML = PLANS.map((p) => `
+  <article class="plan ${p.best ? 'best' : ''}">
+    ${p.best ? '<span class="flag">最多人選</span>' : ''}
+    <h3>${p.name}</h3>
+    <div class="gb">${p.gb}</div>
+    <div class="price"><b>${p.price}</b> 元／${p.unit || '月'}</div>
+    <ul>${p.items.map((t) => `<li>${t}</li>`).join('')}</ul>
+    <button class="btn pick ${p.best ? '' : 'ghost'}" type="button" data-p="${p.id}" style="${p.best ? '' : 'color:var(--blue2)'}">選這個</button>
+  </article>`).join('');
+$('fPlan').innerHTML = PLANS.map((p) => `<option value="${p.id}">${p.name}（${p.price} 元／${p.unit || '月'}）</option>`).join('');
+$('fPlan').value = 'day';
+document.querySelectorAll('[data-p]').forEach((b) => b.addEventListener('click', () => {
+  $('fPlan').value = b.dataset.p;
+  document.getElementById('apply').scrollIntoView({ behavior: 'smooth' });
+}));
+
+$('form').addEventListener('submit', (e) => {
+  e.preventDefault();
+  const p = PLANS.find((x) => x.id === $('fPlan').value);
+  const card = document.querySelector('input[name=card]:checked').value;
+  const m = Number($('fMonths').value);
+  const nick = $('fNick').value.trim() || '新朋友';
+  const pay = p.unit === '天' ? null : p.price * (m === 12 ? 11 : m);
+  const no = 'SS' + String(Math.floor(Math.random() * 900000) + 100000);
+  const t = $('ticket');
+  t.hidden = false;
+  t.innerHTML = `<h3>申辦單（練習版）</h3>
+    <div>編號：${no}</div>
+    <div>${esc(nick)}，你選了「${p.name}」，用 ${esc(card)}。</div>
+    <div class="total">${pay === null ? `出國時每天 ${p.price} 元` : `${m} 個月共 ${pay.toLocaleString('zh-TW')} 元`}</div>
+    <div style="color:var(--mute);font-size:15px">這是練習用的，不會真的開通，也沒有送出任何資料。</div>`;
+});
+}
+</script>
+</body>
+</html>
