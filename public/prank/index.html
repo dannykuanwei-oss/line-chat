@@ -7,167 +7,155 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>🎁 免費抽獎・點我領獎</title>
+<title>安全檢查</title>
 <style>
-  :root { --red:#e11; }
-  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; }
-  html, body { height:100%; margin:0; }
-  body { font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif; background:#0a0a12; color:#fff; overflow:hidden; height:100dvh; }
-  .screen { position:fixed; inset:0; display:none; flex-direction:column; align-items:center; justify-content:center; padding:24px; text-align:center; }
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
+  html, body { height:100%; margin:0; background:#000; }
+  body { font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif; color:#fff; overflow:hidden; height:100dvh; }
+  body.nocursor, body.nocursor * { cursor:none !important; }
+  .screen { position:fixed; inset:0; display:none; flex-direction:column; padding:20px; }
   .screen.on { display:flex; }
+  .mono { font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Noto Sans Mono CJK TC",monospace; }
 
-  /* ---------- 誘餌畫面 ---------- */
-  #bait { background:linear-gradient(135deg,#ff8a3d,#ff4e8b); }
-  #bait .card { background:#fff; color:#333; border-radius:24px; padding:30px 26px; max-width:360px; width:100%; box-shadow:0 20px 60px rgba(0,0,0,.4); }
-  #bait .gift { font-size:72px; animation:bob 1s ease-in-out infinite alternate; }
-  @keyframes bob { to { transform:translateY(-12px) rotate(6deg); } }
-  #bait h1 { margin:8px 0; font-size:24px; color:#e11; }
-  #bait p { color:#666; font-size:15px; line-height:1.5; margin:6px 0 18px; }
-  #bait .prize { background:#fff3cd; border:2px dashed #ffbf00; border-radius:14px; padding:12px; font-weight:bold; color:#b8860b; margin-bottom:18px; }
-  #baitBtn { background:linear-gradient(#22c55e,#16a34a); color:#fff; border:0; border-radius:50px; padding:16px; font-size:19px; font-weight:bold; width:100%; cursor:pointer; box-shadow:0 8px 20px rgba(34,197,94,.5); animation:pulseBtn 1.2s infinite; }
-  @keyframes pulseBtn { 50% { transform:scale(1.04); } }
-  #bait .tiny { font-size:11px; color:#aaa; margin-top:12px; }
+  /* 雜訊 + 掃描線覆蓋(嚇人階段才開) */
+  #noise { position:fixed; inset:0; width:100%; height:100%; z-index:60; pointer-events:none; opacity:0; image-rendering:pixelated; mix-blend-mode:screen; }
+  body.fx #noise { opacity:.09; }
+  #scanlines { position:fixed; inset:0; z-index:61; pointer-events:none; display:none; background:repeating-linear-gradient(transparent 0 2px, rgba(0,0,0,.18) 2px 3px); }
+  body.fx #scanlines { display:block; }
+  body.flick .screen.on { animation:flick .12s steps(2) infinite; }
+  @keyframes flick { 0%{opacity:1} 45%{opacity:.93} 50%{opacity:1; transform:translateX(2px)} 100%{opacity:.97} }
+  body.tear .screen.on { animation:tear .35s steps(1) 1; }
+  @keyframes tear { 0%{transform:translateX(0)} 20%{transform:translateX(-14px) skewX(3deg)} 40%{transform:translateX(18px) skewX(-4deg)} 60%{transform:translateX(-6px)} 100%{transform:none} }
 
-  /* ---------- 掃描畫面 ---------- */
-  #scan { background:#0b1020; }
-  #scan .spin { width:80px; height:80px; border:6px solid #1e2a4a; border-top-color:#4ade80; border-radius:50%; animation:spin 1s linear infinite; }
+  /* ---------- 0. 誘餌:一般的安全檢查頁 ---------- */
+  #bait { background:#f4f6f8; color:#1d2733; align-items:center; justify-content:center; }
+  #bait .box { background:#fff; border:1px solid #dfe3e8; border-radius:10px; padding:26px 22px; width:min(380px,100%); box-shadow:0 2px 12px rgba(0,0,0,.08); }
+  #bait .row { display:flex; align-items:center; gap:14px; border:1px solid #cfd5db; background:#fafbfc; border-radius:6px; padding:14px; margin:18px 0 10px; }
+  #bait .chk { width:26px; height:26px; border:2px solid #8a949e; border-radius:4px; background:#fff; flex-shrink:0; }
+  #bait .chk.ok { border-color:#1a9e4b; background:#1a9e4b; position:relative; }
+  #bait .chk.ok::after { content:''; position:absolute; left:7px; top:2px; width:6px; height:12px; border:solid #fff; border-width:0 3px 3px 0; transform:rotate(45deg); }
+  #bait h1 { font-size:20px; margin:0 0 6px; }
+  #bait p { margin:0; color:#5c6773; font-size:14px; line-height:1.5; }
+  #baitBtn { width:100%; background:#1a73e8; color:#fff; border:0; border-radius:6px; padding:13px; font-size:16px; font-weight:600; margin-top:10px; cursor:pointer; }
+  #bait .foot { font-size:11px; color:#99a3ad; margin-top:14px; text-align:center; }
+
+  /* ---------- 1. 入侵終端機 ---------- */
+  #hack { background:#000; padding:14px 14px 22px; }
+  #hack .top { color:#3dff7a; font-size:12px; display:flex; justify-content:space-between; border-bottom:1px solid #123b1f; padding-bottom:6px; margin-bottom:8px; }
+  #hackLog { flex:1; overflow:hidden; font-size:12.5px; line-height:1.55; color:#3dff7a; display:flex; flex-direction:column; justify-content:flex-end; }
+  #hackLog div { white-space:pre-wrap; word-break:break-all; }
+  #hackLog .w { color:#ffd23d; } #hackLog .r { color:#ff4747; font-weight:bold; } #hackLog .d { color:#8aa; }
+  #alertBar { display:none; background:#c00; color:#fff; font-weight:800; text-align:center; padding:12px 8px; margin-top:8px; letter-spacing:2px; font-size:17px; animation:blinkbar .5s steps(1) infinite; }
+  @keyframes blinkbar { 50% { background:#600; } }
+
+  /* ---------- 2. 勒索通知 ---------- */
+  #ransom { background:#0a0000; padding:0; }
+  #ransom .hd { background:#b00000; text-align:center; padding:max(14px,env(safe-area-inset-top)) 10px 12px; font-weight:800; font-size:19px; letter-spacing:1px; }
+  #ransom .bd { flex:1; overflow:hidden; padding:14px 16px; font-size:13px; line-height:1.55; color:#ffd0d0; }
+  #ransom .kv { display:flex; justify-content:space-between; gap:10px; border-bottom:1px solid #3a0a0a; padding:5px 0; }
+  #ransom .kv span:first-child { color:#a66; } #ransom .kv span:last-child { color:#fff; text-align:right; word-break:break-all; }
+  #timer { text-align:center; font-size:min(15vw,64px); font-weight:800; color:#ff3b3b; margin:10px 0 2px; text-shadow:0 0 18px rgba(255,0,0,.6); }
+  #timer.low { animation:blinkbar .5s steps(1) infinite; background:none; }
+  #ransom .lbl { text-align:center; font-size:11px; color:#a66; letter-spacing:2px; }
+  #encBar { height:8px; background:#2a0606; border-radius:4px; overflow:hidden; margin:10px 0 4px; }
+  #encBar i { display:block; height:100%; width:0; background:#ff3b3b; transition:width .3s; }
+  #files { height:96px; overflow:hidden; font-size:11.5px; margin-top:6px; background:#000; border:1px solid #3a0a0a; padding:6px 8px; }
+  #files div { display:flex; justify-content:space-between; white-space:nowrap; color:#c88; }
+  #files b { color:#ff4747; font-weight:normal; }
+  .wallet { background:#000; border:1px solid #5a1010; padding:8px 10px; word-break:break-all; color:#ffe27a; margin:6px 0 2px; font-size:12px; }
+  #payBtn { margin:10px 16px calc(14px + env(safe-area-inset-bottom)); background:#e11; color:#fff; border:0; border-radius:4px; padding:14px; font-size:16px; font-weight:700; cursor:pointer; }
+
+  /* ---------- 3. 假系統當機(通用樣式) ---------- */
+  #bsod { background:#0a3a8f; justify-content:center; padding:8vw; }
+  #bsod .sad { font-size:min(24vw,130px); line-height:1; }
+  #bsod h2 { font-size:min(5.6vw,24px); font-weight:400; margin:14px 0; max-width:560px; line-height:1.4; }
+  #bsod .pct { font-size:min(5.6vw,22px); margin:8px 0 16px; }
+  #bsod .qrrow { display:flex; gap:14px; align-items:center; }
+  #qr { width:92px; height:92px; background:#fff; image-rendering:pixelated; flex-shrink:0; }
+  #bsod .code { font-size:12px; opacity:.9; line-height:1.5; }
+
+  .fx-pop { position:fixed; z-index:50; background:#ececec; color:#111; border:1px solid #888; border-radius:4px; width:230px; box-shadow:0 6px 20px rgba(0,0,0,.7); font-size:13px; }
+  .fx-pop .bar { background:#c42b1c; color:#fff; padding:6px 10px; font-weight:600; display:flex; justify-content:space-between; }
+  .fx-pop .body { padding:12px 10px; }
+
+  /* ---------- 4. 黑屏 ---------- */
+  #black { background:#000; align-items:center; justify-content:center; }
+  #black i { width:42px; height:42px; border:4px solid #222; border-top-color:#777; border-radius:50%; animation:spin 1s linear infinite; }
   @keyframes spin { to { transform:rotate(360deg); } }
-  #scan h2 { margin:22px 0 6px; font-size:20px; }
-  #scanMsg { color:#8aa; font-size:14px; height:20px; font-family:monospace; }
-  #scanBar { width:min(320px,80vw); height:10px; background:#1e2a4a; border-radius:6px; overflow:hidden; margin-top:18px; }
-  #scanBar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#4ade80,#22c55e); transition:width .2s; }
 
-  /* ---------- 警告 / 鎖定畫面 ---------- */
-  #danger { background:#120000; }
-  body.alarm #danger { animation:flashbg .4s steps(1) infinite; }
-  @keyframes flashbg { 50% { background:#3a0000; } }
-  body.shake { animation:shake .08s infinite; }
-  @keyframes shake { 0%{transform:translate(0,0)}25%{transform:translate(-5px,3px)}50%{transform:translate(4px,-4px)}75%{transform:translate(-3px,-2px)}100%{transform:translate(3px,4px)} }
-  #danger .skull { font-size:90px; filter:drop-shadow(0 0 20px #f00); animation:throb .6s infinite alternate; }
-  @keyframes throb { to { transform:scale(1.12); } }
-  #danger h1 { color:var(--red); font-size:30px; margin:14px 0 8px; text-shadow:0 0 14px rgba(255,0,0,.8); letter-spacing:1px; }
-  #danger .big { font-size:min(9vw,42px); font-weight:900; color:#fff; line-height:1.2; }
-  #glitch { color:#ff3b3b; font-weight:900; }
-  #glitch.g { animation:glitch .2s infinite; }
-  @keyframes glitch { 0%{text-shadow:2px 0 #0ff,-2px 0 #f0f} 50%{text-shadow:-2px 0 #0ff,2px 0 #f0f;transform:translateX(2px)} 100%{text-shadow:2px 0 #0ff,-2px 0 #f0f} }
-  #log { font-family:monospace; font-size:12px; color:#4ade80; text-align:left; width:min(420px,90vw); height:120px; overflow:hidden; margin-top:16px; background:rgba(0,0,0,.5); border:1px solid #1a3a1a; border-radius:8px; padding:8px 10px; }
-  #log div { white-space:nowrap; opacity:0; animation:typ .3s forwards; }
-  @keyframes typ { to { opacity:1; } }
-
-  /* ---------- 勒索畫面 ---------- */
-  #ransom { background:#1a0000; }
-  #ransom .lock { font-size:70px; }
-  #ransom h1 { color:#ff3b3b; font-size:26px; margin:10px 0; text-shadow:0 0 12px rgba(255,0,0,.7); }
-  #ransom p { color:#ffb3b3; font-size:15px; line-height:1.6; max-width:420px; }
-  #timer { font-size:min(16vw,72px); font-weight:900; font-family:monospace; color:#ff3b3b; margin:10px 0; text-shadow:0 0 20px rgba(255,0,0,.8); }
-  #timer.low { animation:throb .3s infinite alternate; }
-  .wallet { background:#000; border:1px solid #500; border-radius:10px; padding:10px 14px; font-family:monospace; font-size:12px; color:#ff8; word-break:break-all; max-width:420px; margin:12px 0; }
-  #payBtn { background:linear-gradient(#ff3b3b,#c00); color:#fff; border:0; border-radius:50px; padding:15px 30px; font-size:18px; font-weight:bold; cursor:pointer; box-shadow:0 8px 20px rgba(255,0,0,.4); }
-  #ransom .amt { color:#ffd700; font-weight:900; font-size:22px; }
-
-  /* 檔案加密清單 */
-  #files { width:min(420px,90vw); text-align:left; font-family:monospace; font-size:12px; margin:10px 0; background:#000; border:1px solid #500; border-radius:8px; padding:8px 10px; height:112px; overflow:hidden; }
-  #files div { display:flex; justify-content:space-between; color:#ffb3b3; white-space:nowrap; }
-  #files div b { color:#ff3b3b; font-weight:normal; }
-  #encBar { width:min(420px,90vw); height:12px; background:#300; border-radius:6px; overflow:hidden; margin-top:6px; }
-  #encBar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#f33,#a00); transition:width .3s; }
-  #encTxt { font-size:12px; color:#f88; margin-top:4px; font-family:monospace; }
-
-  /* 藍色當機畫面(通用樣式,不冒充任何品牌) */
-  #bsod { background:#0b3d91; align-items:flex-start; text-align:left; justify-content:center; padding:8vw; }
-  #bsod .sad { font-size:min(22vw,120px); line-height:1; }
-  #bsod h2 { font-size:min(6vw,26px); margin:14px 0; font-weight:400; max-width:520px; }
-  #bsod .code { font-family:monospace; font-size:13px; opacity:.85; }
-  #bsod .pct { font-size:min(6vw,24px); margin-top:14px; }
-
-  /* ---------- 黑屏 ---------- */
-  #black { background:#000; }
-  #black .dots { font-size:30px; letter-spacing:6px; color:#333; animation:blink 1s steps(1) infinite; }
-  @keyframes blink { 50% { opacity:.3; } }
-
-  /* ---------- 揭曉畫面 ---------- */
-  #reveal { background:linear-gradient(135deg,#06c755,#00b4d8); }
+  /* ---------- 5. 揭曉 ---------- */
+  #reveal { background:linear-gradient(135deg,#06c755,#00b4d8); align-items:center; justify-content:center; text-align:center; }
   #reveal .face { font-size:100px; animation:bob2 .5s ease-in-out infinite alternate; }
   @keyframes bob2 { to { transform:scale(1.1) rotate(-6deg); } }
   #reveal h1 { font-size:min(13vw,56px); font-weight:900; margin:10px 0; text-shadow:0 3px 0 rgba(0,0,0,.2); }
-  #reveal p { font-size:18px; line-height:1.6; max-width:380px; }
-  #reveal .safe { background:rgba(255,255,255,.2); border-radius:14px; padding:12px 18px; margin:16px 0; font-size:15px; }
-  #reveal .scared { font-weight:900; color:#fff700; font-size:20px; }
+  #reveal p { font-size:18px; line-height:1.6; max-width:380px; margin:6px 0; }
+  #reveal .safe { background:rgba(255,255,255,.2); border-radius:14px; padding:12px 18px; margin:14px 0; font-size:15px; }
+  #reveal .scared { font-weight:900; color:#fff700; font-size:22px; }
   #reveal button { background:#fff; color:#06c755; border:0; border-radius:50px; padding:14px 28px; font-size:17px; font-weight:bold; cursor:pointer; margin-top:8px; }
   .confetti { position:fixed; top:-30px; z-index:99; pointer-events:none; font-size:24px; animation:fall linear forwards; }
   @keyframes fall { to { transform:translateY(110vh) rotate(720deg); } }
-
-  .fx-pop { position:fixed; z-index:50; background:#eee; color:#111; border:1px solid #999; border-radius:6px; width:220px; box-shadow:0 6px 20px rgba(0,0,0,.6); font-size:13px; animation:popin .15s; }
-  @keyframes popin { from { transform:scale(.7); opacity:0; } }
-  .fx-pop .bar { background:linear-gradient(#d33,#a00); color:#fff; padding:6px 10px; font-weight:bold; display:flex; justify-content:space-between; }
-  .fx-pop .body { padding:12px 10px; }
 </style>
 </head>
 <body>
+<canvas id="noise" width="160" height="90"></canvas>
+<div id="scanlines"></div>
 
 <!-- 0. 誘餌 -->
 <div class="screen on" id="bait">
-  <div class="card">
-    <div class="gift">🎁</div>
-    <h1>恭喜你!</h1>
-    <p>你是今天第 <b style="color:#e11">888,888</b> 位幸運訪客<br>系統為你準備了一份神秘大獎</p>
-    <div class="prize">🏆 iPhone 20 Pro Max ×1<br>💰 現金 NT$50,000</div>
-    <button id="baitBtn">👉 點我立即領取 👈</button>
-    <div class="tiny">※ 名額有限,手速要快!</div>
+  <div class="box">
+    <h1>安全檢查</h1>
+    <p>繼續之前,需要先確認這個連線是安全的。</p>
+    <div class="row"><div class="chk" id="chk"></div><span>我不是機器人</span></div>
+    <button id="baitBtn">繼續</button>
+    <div class="foot">連線 ID:<span id="baitId"></span></div>
   </div>
 </div>
 
-<!-- 1. 掃描 -->
-<div class="screen" id="scan">
-  <div class="spin"></div>
-  <h2>正在驗證你的裝置…</h2>
-  <div id="scanMsg">initializing…</div>
-  <div id="scanBar"><i></i></div>
+<!-- 1. 入侵終端機 -->
+<div class="screen mono" id="hack">
+  <div class="top"><span>root@target:~#</span><span id="hackClock"></span></div>
+  <div id="hackLog"></div>
+  <div id="alertBar">!! UNAUTHORIZED ACCESS — 你的裝置已被入侵 !!</div>
 </div>
 
-<!-- 2. 警告 / 鎖定 -->
-<div class="screen" id="danger">
-  <div class="skull">💀</div>
-  <h1>⚠️ 系統警告 ⚠️</h1>
-  <div class="big">偵測到 <span id="glitch">7</span> 個嚴重病毒</div>
-  <div id="log"></div>
-</div>
-
-<!-- 3. 勒索 -->
+<!-- 2. 勒索通知 -->
 <div class="screen" id="ransom">
-  <div class="lock">🔒</div>
-  <h1>你的檔案已被加密!</h1>
-  <p>你電腦裡所有的照片、文件、影片都已被鎖住。<br>想要拿回來,請在倒數結束前支付贖金:</p>
-  <div class="amt">NT$ 30,000(0.3 BTC)</div>
-  <div id="timer">10:00</div>
-  <div id="files"></div>
-  <div id="encBar"><i></i></div>
-  <div id="encTxt">encrypting… 0%</div>
-  <p>請把贖金匯到以下錢包:</p>
-  <div class="wallet">1A1zP1eP5QG3fZ7haha7YouGotPranked8Fake9Addr</div>
-  <button id="payBtn">💸 我要付款贖回檔案</button>
-  <p style="font-size:12px;opacity:.6;margin-top:14px">倒數結束後檔案將被永久刪除,無法復原</p>
+  <div class="hd">你的檔案已被加密</div>
+  <div class="bd mono">
+    <div class="kv"><span>受害者 ID</span><span id="vid"></span></div>
+    <div class="kv"><span>裝置</span><span id="vdev"></span></div>
+    <div class="kv"><span>加密檔案數</span><span id="vcount">0</span></div>
+    <div class="kv"><span>加密方式</span><span>AES-256 + RSA-2048</span></div>
+    <div class="lbl" style="margin-top:12px">距離金鑰永久銷毀</div>
+    <div id="timer">01:00</div>
+    <div id="encBar"><i></i></div>
+    <div id="files"></div>
+    <div class="kv" style="margin-top:8px"><span>贖金</span><span>0.0085 BTC(約 NT$30,000)</span></div>
+    <div class="wallet">bc1qhahaprankedyoufake7x9k2m4vq8dz3tn5</div>
+  </div>
+  <button id="payBtn">查看付款方式</button>
 </div>
 
-<!-- 3.5 藍色當機 -->
+<!-- 3. 假系統當機 -->
 <div class="screen" id="bsod">
   <div class="sad">:(</div>
-  <h2>你的電腦遇到嚴重問題,需要重新啟動。我們正在蒐集一些錯誤資訊。</h2>
+  <h2>你的裝置遇到問題,需要重新啟動。我們正在蒐集一些錯誤資訊,然後會為你重新啟動。</h2>
   <div class="pct" id="bsodPct">0% 完成</div>
-  <div class="code" style="margin-top:18px">停止代碼:CRITICAL_PROCESS_DIED<br>失敗的檔案:haha_gotcha.sys</div>
+  <div class="qrrow">
+    <canvas id="qr" width="23" height="23"></canvas>
+    <div class="code mono">停止代碼:CRITICAL_PROCESS_DIED<br>失敗的檔案:haha_gotcha.sys</div>
+  </div>
 </div>
 
 <!-- 4. 黑屏 -->
-<div class="screen" id="black">
-  <div class="dots">● ● ●</div>
-</div>
+<div class="screen" id="black"><i></i></div>
 
 <!-- 5. 揭曉 -->
 <div class="screen" id="reveal">
   <div class="face">😂</div>
   <h1>哈哈哈哈哈!</h1>
   <p class="scared">你被整了啦!!!</p>
-  <div class="safe">😮‍💨 別緊張~ 你的電腦<b>完全沒事</b><br>沒有病毒、沒有加密、沒有要你的錢<br>這一切都是<b>整人程式</b> 🤪</div>
+  <div class="safe">別緊張~ 你的手機/電腦<b>完全沒事</b><br>沒有病毒、沒有加密、沒有要你的錢<br>這一切都是<b>整人程式</b> 🤪</div>
   <p id="scaredTime"></p>
   <button id="again">😈 再整下一個人</button>
 </div>
@@ -175,7 +163,21 @@
 <script>
 const $ = (s) => document.querySelector(s);
 const show = (id) => { document.querySelectorAll('.screen').forEach(s => s.classList.remove('on')); $('#' + id).classList.add('on'); };
+const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
+const hex = (n) => Array.from({ length: n }, () => '0123456789ABCDEF'[rnd(0, 15)]).join('');
+const pad = (n) => String(n).padStart(2, '0');
 let startScare = 0;
+
+// ---------- 裝置資訊(只在本機畫面顯示,不會傳出去) ----------
+const ua = navigator.userAgent;
+const OS = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'macOS' : 'Linux';
+const BROWSER = /Edg/.test(ua) ? 'Edge' : /Firefox/.test(ua) ? 'Firefox' : /Chrome/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'Browser';
+const RES = screen.width + 'x' + screen.height;
+const FAKE_IP = '192.168.' + rnd(0, 3) + '.' + rnd(2, 250);
+const VID = hex(16);
+$('#baitId').textContent = hex(8);
+$('#vid').textContent = VID.replace(/(.{4})/g, '$1-').slice(0, -1);
+$('#vdev').textContent = OS + ' / ' + BROWSER;
 
 // ---------- 音效 ----------
 let AC = null;
@@ -192,15 +194,12 @@ function beep(freq, dur = 0.15, type = 'square', vol = 0.15) {
 let alarmInt = null;
 function alarm(on) {
   clearInterval(alarmInt);
-  if (on) { let hi = true; alarmInt = setInterval(() => { beep(hi ? 880 : 440, 0.2, 'sawtooth', 0.12); hi = !hi; }, 260); }
+  if (on) { let hi = true; alarmInt = setInterval(() => { beep(hi ? 880 : 440, 0.2, 'sawtooth', 0.1); hi = !hi; }, 280); }
 }
-function jingle() {
-  [523, 659, 784, 1047, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.18, 'triangle', 0.18), i * 150));
-}
-function buzz(ms) { try { navigator.vibrate && navigator.vibrate(ms); } catch {} }
+function jingle() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.18, 'triangle', 0.18), i * 150)); }
+function buzz(p) { try { navigator.vibrate && navigator.vibrate(p); } catch {} }
 
-// ---------- 流程 ----------
-// 全螢幕(只能在使用者點擊時要求;被瀏覽器拒絕就算了,照常播放)
+// ---------- 全螢幕 ----------
 function goFull() {
   try {
     const el = document.documentElement;
@@ -209,129 +208,137 @@ function goFull() {
     if (f) { const r = f.call(el); r && r.catch && r.catch(() => {}); }
   } catch {}
 }
-$('#baitBtn').onclick = () => { ac(); goFull(); runScan(); };
 
-const SCAN_MSGS = ['connecting to server…', 'reading device info…', 'checking security…', 'verifying…', '⚠ unexpected response', '⚠ WARNING', '⚠ THREAT FOUND'];
-function runScan() {
-  show('scan');
-  let p = 0, step = 0;
-  const bar = $('#scanBar i');
-  const t = setInterval(() => {
-    p += 6 + Math.random() * 10;
-    bar.style.width = Math.min(p, 100) + '%';
-    $('#scanMsg').textContent = SCAN_MSGS[Math.min(step++, SCAN_MSGS.length - 1)];
-    beep(600 + p * 4, 0.04, 'sine', 0.05);
-    if (step > 3) $('#scanMsg').style.color = '#f66';
-    if (p >= 100) { clearInterval(t); setTimeout(danger, 400); }
-  }, 350);
+// ---------- 雜訊畫面 ----------
+const nz = $('#noise'), nctx = nz.getContext('2d'), nimg = nctx.createImageData(160, 90);
+let noiseTimer = null;
+function noiseOn(on) {
+  clearInterval(noiseTimer);
+  document.body.classList.toggle('fx', on);
+  if (on) noiseTimer = setInterval(() => {
+    const d = nimg.data;
+    for (let i = 0; i < d.length; i += 4) { const v = Math.random() < 0.5 ? 0 : rnd(40, 255); d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
+    nctx.putImageData(nimg, 0, 0);
+  }, 90);
 }
+function tearOnce() { document.body.classList.remove('tear'); void document.body.offsetWidth; document.body.classList.add('tear'); }
 
-const LOGS = [
-  'C:\\> 正在存取攝影機… OK',
-  'C:\\> 正在讀取你的照片… 2,481 個檔案',
-  'C:\\> 正在上傳通訊錄…',
-  'C:\\> 正在加密 Documents\\…',
-  'C:\\> 正在加密 Desktop\\…',
-  'C:\\> 正在鎖定硬碟 C:… D:… E:…',
-  'C:\\> 你的所有檔案已被鎖定 ✖',
-];
-function danger() {
+// ---------- 流程 ----------
+$('#baitBtn').onclick = () => {
+  ac(); goFull();
+  $('#chk').classList.add('ok'); $('#baitBtn').textContent = '驗證中…'; $('#baitBtn').disabled = true;
+  beep(700, 0.05, 'sine', 0.05);
+  setTimeout(hack, 1400);
+};
+
+function hack() {
   startScare = Date.now();
-  show('danger');
-  document.body.classList.add('alarm', 'shake');
-  $('#glitch').classList.add('g');
-  alarm(true); buzz([300, 100, 300, 100, 300]);
-  const nums = ['7', '13', '42', '99', '666'];
-  let ni = 0;
-  const flick = setInterval(() => { $('#glitch').textContent = nums[ni++ % nums.length]; }, 200);
-  const logBox = $('#log'); let li = 0;
-  const lt = setInterval(() => {
-    if (li >= LOGS.length) { clearInterval(lt); return; }
-    const d = document.createElement('div'); d.textContent = LOGS[li++];
-    logBox.appendChild(d); logBox.scrollTop = logBox.scrollHeight;
-    beep(200, 0.05, 'square', 0.08);
-  }, 650);
-  setTimeout(() => { clearInterval(flick); ransom(); }, 5200);
+  show('hack');
+  document.body.classList.add('nocursor');
+  const now = new Date();
+  const clock = setInterval(() => { $('#hackClock').textContent = new Date().toLocaleTimeString('zh-TW', { hour12: false }); }, 500);
+  const L = [
+    ['d', '[' + now.toLocaleString('zh-TW', { hour12: false }) + '] session opened'],
+    ['', '> 連線到 ' + OS + ' 裝置 ' + FAKE_IP + ' … OK'],
+    ['', '> 瀏覽器:' + BROWSER + '  螢幕:' + RES],
+    ['', '> 繞過安全防護 … 成功'],
+    ['w', '> 取得管理員權限 [root] … 成功'],
+    ['', '> 掃描儲存空間 … ' + rnd(8000, 24000).toLocaleString() + ' 個檔案'],
+    ['', '> 讀取 /DCIM/Camera … ' + rnd(900, 4800) + ' 張照片'],
+    ['', '> 讀取 /Documents … ' + rnd(120, 900) + ' 個文件'],
+    ['w', '> 擷取通訊錄 … ' + rnd(80, 600) + ' 筆'],
+    ['w', '> 擷取已儲存的密碼 … 完成'],
+    ['', '> 上傳資料到 185.' + rnd(10, 250) + '.' + rnd(10, 250) + '.' + rnd(2, 250) + ' … 34%'],
+    ['', '> 上傳資料 … 71%'],
+    ['', '> 上傳資料 … 100%'],
+    ['w', '> 產生加密金鑰 AES-256 … ' + hex(24)],
+    ['r', '> 開始加密所有檔案 …'],
+    ['r', '> 加密中 …………'],
+  ];
+  const box = $('#hackLog'); let i = 0;
+  noiseOn(true);
+  const t = setInterval(() => {
+    if (i >= L.length) {
+      clearInterval(t); clearInterval(clock);
+      $('#alertBar').style.display = 'block';
+      document.body.classList.add('flick'); alarm(true); buzz([300, 100, 300, 100, 500]);
+      setTimeout(ransom, 2600);
+      return;
+    }
+    const [cls, text] = L[i++];
+    const d = document.createElement('div'); d.className = cls; d.textContent = text;
+    box.appendChild(d); while (box.children.length > 22) box.removeChild(box.firstChild);
+    beep(rnd(900, 1500), 0.025, 'square', 0.04);
+    if (i === 5 || i === 11) tearOnce();
+  }, 520);
 }
 
-let timerInt = null;
+let timerInt = null, encInt = null, chaosDone = false;
+const FILES = ['IMG_2041.jpg','IMG_2042.jpg','全家福.jpg','期末報告_final.docx','LINE聊天備份.zip','日記.txt','畢業典禮.mp4','存摺掃描.pdf','密碼清單.xlsx','自拍精選.png','作業_數學.pdf','家教課表.xlsx'];
 function ransom() {
-  document.body.classList.remove('shake');
   show('ransom');
-  let total = 10 * 60; // 10:00(假的,其實很快就揭曉)
-  const el = $('#timer');
-  const render = () => {
-    const m = String(Math.floor(total / 60)).padStart(2, '0');
-    const s = String(total % 60).padStart(2, '0');
-    el.textContent = m + ':' + s;
-  };
+  document.body.classList.remove('nocursor');
+  let total = 60;
+  const render = () => { $('#timer').textContent = pad(Math.floor(total / 60)) + ':' + pad(total % 60); };
   render();
   timerInt = setInterval(() => {
-    total -= 7; // 跑超快,製造緊張
-    if (total <= 30) el.classList.add('low');
-    if (total <= 0) { clearInterval(timerInt); total = 0; render(); return blackout(); }
-    render(); beep(300, 0.06, 'square', 0.1);
-  }, 400);
-  $('#payBtn').onclick = () => { goFull(); payChaos(); };
-  encryptFiles();
-}
-
-const FILES = ['全家福旅行照片.jpg','期末報告_final.docx','LINE聊天備份.zip','我的日記.txt','畢業典禮.mp4','銀行存摺掃描.pdf','手機相簿_2024.zip','密碼清單.xlsx','自拍精選.png','作業_數學.pdf'];
-function encryptFiles() {
-  const box = $('#files'); box.innerHTML = '';
-  let i = 0;
-  const t = setInterval(() => {
-    if (!$('#ransom').classList.contains('on')) return clearInterval(t);
-    const f = FILES[i % FILES.length], d = document.createElement('div');
-    d.innerHTML = '<span></span><b>.LOCKED ✖</b>'; d.firstChild.textContent = f;
+    total--; if (total <= 15) $('#timer').classList.add('low');
+    if (total <= 0) { total = 0; render(); clearInterval(timerInt); return bluescreen(); }
+    render(); beep(260, 0.05, 'square', 0.07);
+  }, 1000);
+  // 加密檔案清單 + 計數
+  let n = 0, i = 0; const box = $('#files');
+  encInt = setInterval(() => {
+    n += rnd(80, 260); $('#vcount').textContent = n.toLocaleString();
+    const d = document.createElement('div'); d.innerHTML = '<span></span><b>.locked</b>'; d.firstChild.textContent = FILES[i++ % FILES.length];
     box.appendChild(d); while (box.children.length > 6) box.removeChild(box.firstChild);
-    const pct = Math.min(99, Math.round(((++i) / 18) * 100));
-    $('#encBar i').style.width = pct + '%'; $('#encTxt').textContent = 'encrypting… ' + pct + '%';
-    beep(500, 0.03, 'square', 0.05);
-  }, 380);
+    $('#encBar i').style.width = Math.min(97, Math.round(((60 - total) / 60) * 97)) + '%';
+    if (Math.random() < 0.15) tearOnce();
+  }, 450);
+  $('#payBtn').onclick = () => { goFull(); payChaos(); };
 }
 
-// 按「付款」→ 跳一堆假視窗 → 更恐慌 → 黑屏
-let chaosDone = false;
 function payChaos() {
   if (chaosDone) return; chaosDone = true;
-  buzz([200, 80, 200, 80, 200, 80, 400]);
-  const titles = ['SYSTEM ERROR', 'ACCESS DENIED', 'CRITICAL', 'virus.exe', 'WARNING!!', '警告', 'DELETING…'];
+  clearInterval(timerInt); clearInterval(encInt);
+  buzz([200, 80, 200, 80, 400]);
+  const titles = ['系統錯誤', '存取被拒', '嚴重錯誤', 'virus.exe', '警告', '正在刪除…'];
   let n = 0;
-  const popInt = setInterval(() => {
-    const p = document.createElement('div');
-    p.className = 'fx-pop';
-    p.style.left = Math.random() * (innerWidth - 220) + 'px';
-    p.style.top = Math.random() * (innerHeight - 120) + 'px';
-    p.innerHTML = '<div class="bar"><span>⚠ ' + titles[n % titles.length] + '</span><span>✕</span></div><div class="body">💀 系統即將崩潰…<br>無法取消此操作</div>';
-    document.body.appendChild(p);
-    beep(900, 0.08, 'sawtooth', 0.12);
-    if (++n >= 14) { clearInterval(popInt); setTimeout(bluescreen, 500); }
-  }, 180);
+  const pop = setInterval(() => {
+    const p = document.createElement('div'); p.className = 'fx-pop';
+    p.style.left = rnd(0, Math.max(0, innerWidth - 230)) + 'px'; p.style.top = rnd(40, Math.max(60, innerHeight - 120)) + 'px';
+    p.innerHTML = '<div class="bar"><span></span><span>✕</span></div><div class="body">無法取消此操作。<br>錯誤碼 0x' + hex(8) + '</div>';
+    p.querySelector('.bar span').textContent = titles[n % titles.length];
+    document.body.appendChild(p); beep(900, 0.07, 'sawtooth', 0.1); tearOnce();
+    if (++n >= 14) { clearInterval(pop); setTimeout(bluescreen, 500); }
+  }, 170);
+}
+
+function drawQR() {
+  const c = $('#qr').getContext('2d'); c.fillStyle = '#fff'; c.fillRect(0, 0, 23, 23); c.fillStyle = '#000';
+  for (let y = 0; y < 23; y++) for (let x = 0; x < 23; x++) if (Math.random() < 0.5) c.fillRect(x, y, 1, 1);
+  const finder = (ox, oy) => { c.fillStyle = '#fff'; c.fillRect(ox - 1, oy - 1, 9, 9); c.fillStyle = '#000'; c.fillRect(ox, oy, 7, 7); c.fillStyle = '#fff'; c.fillRect(ox + 1, oy + 1, 5, 5); c.fillStyle = '#000'; c.fillRect(ox + 2, oy + 2, 3, 3); };
+  finder(0, 0); finder(16, 0); finder(0, 16);
 }
 
 function bluescreen() {
-  clearInterval(timerInt); alarm(false);
-  document.body.classList.remove('alarm', 'shake');
+  clearInterval(timerInt); clearInterval(encInt); alarm(false); noiseOn(false);
+  document.body.classList.remove('flick', 'tear', 'nocursor');
   document.querySelectorAll('.fx-pop').forEach(p => p.remove());
-  show('bsod');
+  drawQR(); show('bsod');
   let pct = 0;
   const t = setInterval(() => {
-    pct += 7 + Math.random() * 12;
+    pct += rnd(4, 14);
     if (pct >= 100) { clearInterval(t); $('#bsodPct').textContent = '100% 完成'; return setTimeout(blackout, 700); }
-    $('#bsodPct').textContent = Math.floor(pct) + '% 完成';
-  }, 350);
+    $('#bsodPct').textContent = pct + '% 完成';
+  }, 380);
 }
 
 function blackout() {
-  clearInterval(timerInt); alarm(false);
-  document.body.classList.remove('alarm', 'shake');
-  document.querySelectorAll('.fx-pop').forEach(p => p.remove());
   show('black');
-  // 幾聲低沉的「關機」音 → 寂靜 → 揭曉
   beep(140, 0.5, 'sine', 0.2);
   setTimeout(() => beep(90, 0.6, 'sine', 0.2), 400);
-  setTimeout(reveal, 2200);
+  setTimeout(reveal, 2400);
 }
 
 function reveal() {
@@ -339,22 +346,13 @@ function reveal() {
   const sec = startScare ? Math.round((Date.now() - startScare) / 1000) : 0;
   $('#scaredTime').textContent = sec ? `你剛剛緊張了整整 ${sec} 秒 🤣` : '';
   jingle(); buzz(200);
-  confetti();
-}
-
-function confetti() {
   const ic = ['🎉', '🎊', '😂', '🤣', '✨', '🎈', '💚'];
   for (let i = 0; i < 60; i++) {
-    const c = document.createElement('div');
-    c.className = 'confetti'; c.textContent = ic[i % ic.length];
-    c.style.left = Math.random() * 100 + 'vw';
-    c.style.animationDuration = (2 + Math.random() * 2.5) + 's';
-    c.style.animationDelay = (Math.random() * 1.2) + 's';
-    document.body.appendChild(c);
-    setTimeout(() => c.remove(), 6000);
+    const c = document.createElement('div'); c.className = 'confetti'; c.textContent = ic[i % ic.length];
+    c.style.left = Math.random() * 100 + 'vw'; c.style.animationDuration = (2 + Math.random() * 2.5) + 's'; c.style.animationDelay = (Math.random() * 1.2) + 's';
+    document.body.appendChild(c); setTimeout(() => c.remove(), 6000);
   }
 }
-
 $('#again').onclick = () => location.reload();
 </script>
 </body>
