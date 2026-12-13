@@ -7,84 +7,114 @@
 <meta name="mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
-<title>安全檢查</title>
+<title>檔案分享</title>
 <style>
   * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
   html, body { height:100%; margin:0; background:#000; }
   body { font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif; color:#fff; overflow:hidden; height:100dvh; }
-  body.nocursor, body.nocursor * { cursor:none !important; }
-  .screen { position:fixed; inset:0; display:none; flex-direction:column; padding:20px; }
-  .screen.on { display:flex; }
   .mono { font-family:ui-monospace,"SF Mono",Menlo,Consolas,"Noto Sans Mono CJK TC",monospace; }
+  body.nocursor, body.nocursor * { cursor:none !important; }
+  .screen { position:fixed; inset:0; display:none; }
+  .screen.on { display:flex; }
 
-  /* 雜訊 + 掃描線覆蓋(嚇人階段才開) */
-  #noise { position:fixed; inset:0; width:100%; height:100%; z-index:60; pointer-events:none; opacity:0; image-rendering:pixelated; mix-blend-mode:screen; }
-  body.fx #noise { opacity:.09; }
-  #scanlines { position:fixed; inset:0; z-index:61; pointer-events:none; display:none; background:repeating-linear-gradient(transparent 0 2px, rgba(0,0,0,.18) 2px 3px); }
+  /* 雜訊 / 掃描線 / 閃爍 */
+  #noise { position:fixed; inset:0; width:100%; height:100%; z-index:900; pointer-events:none; opacity:0; image-rendering:pixelated; mix-blend-mode:screen; }
+  body.fx #noise { opacity:.08; }
+  #scanlines { position:fixed; inset:0; z-index:901; pointer-events:none; display:none; background:repeating-linear-gradient(transparent 0 2px, rgba(0,0,0,.16) 2px 3px); }
   body.fx #scanlines { display:block; }
-  body.flick .screen.on { animation:flick .12s steps(2) infinite; }
-  @keyframes flick { 0%{opacity:1} 45%{opacity:.93} 50%{opacity:1; transform:translateX(2px)} 100%{opacity:.97} }
-  body.tear .screen.on { animation:tear .35s steps(1) 1; }
-  @keyframes tear { 0%{transform:translateX(0)} 20%{transform:translateX(-14px) skewX(3deg)} 40%{transform:translateX(18px) skewX(-4deg)} 60%{transform:translateX(-6px)} 100%{transform:none} }
+  body.flick #desk { animation:flick .12s steps(2) infinite; }
+  @keyframes flick { 0%{opacity:1} 45%{opacity:.92} 50%{opacity:1; transform:translateX(2px)} 100%{opacity:.97} }
+  body.tear #desk { animation:tear .35s steps(1) 1; }
+  @keyframes tear { 0%{transform:none} 20%{transform:translateX(-14px) skewX(3deg)} 40%{transform:translateX(18px) skewX(-4deg)} 60%{transform:translateX(-6px)} 100%{transform:none} }
 
-  /* ---------- 0. 誘餌:一般的安全檢查頁 ---------- */
-  #bait { background:#f4f6f8; color:#1d2733; align-items:center; justify-content:center; }
-  #bait .box { background:#fff; border:1px solid #dfe3e8; border-radius:10px; padding:26px 22px; width:min(380px,100%); box-shadow:0 2px 12px rgba(0,0,0,.08); }
-  #bait .row { display:flex; align-items:center; gap:14px; border:1px solid #cfd5db; background:#fafbfc; border-radius:6px; padding:14px; margin:18px 0 10px; }
-  #bait .chk { width:26px; height:26px; border:2px solid #8a949e; border-radius:4px; background:#fff; flex-shrink:0; }
-  #bait .chk.ok { border-color:#1a9e4b; background:#1a9e4b; position:relative; }
-  #bait .chk.ok::after { content:''; position:absolute; left:7px; top:2px; width:6px; height:12px; border:solid #fff; border-width:0 3px 3px 0; transform:rotate(45deg); }
-  #bait h1 { font-size:20px; margin:0 0 6px; }
-  #bait p { margin:0; color:#5c6773; font-size:14px; line-height:1.5; }
-  #baitBtn { width:100%; background:#1a73e8; color:#fff; border:0; border-radius:6px; padding:13px; font-size:16px; font-weight:600; margin-top:10px; cursor:pointer; }
-  #bait .foot { font-size:11px; color:#99a3ad; margin-top:14px; text-align:center; }
+  /* ---------- 0. 誘餌:檔案分享頁 ---------- */
+  #bait { background:#eef1f5; color:#1d2733; align-items:center; justify-content:center; padding:20px; }
+  #bait .box { background:#fff; border:1px solid #dde2e8; border-radius:12px; padding:26px 22px; width:min(400px,100%); box-shadow:0 4px 18px rgba(0,0,0,.08); text-align:center; }
+  #bait .doc { width:64px; height:80px; margin:0 auto 14px; background:#e5484d; border-radius:6px; position:relative; box-shadow:0 3px 8px rgba(0,0,0,.2); }
+  #bait .doc::before { content:'PDF'; position:absolute; bottom:10px; left:0; right:0; text-align:center; font:700 15px system-ui; color:#fff; }
+  #bait .doc::after { content:''; position:absolute; top:0; right:0; border-style:solid; border-width:0 18px 18px 0; border-color:transparent #fff transparent #c43a3f; }
+  #bait h1 { font-size:19px; margin:0 0 6px; }
+  #bait p { margin:4px 0; color:#5c6773; font-size:14px; line-height:1.5; }
+  #baitBtn { width:100%; background:#1a73e8; color:#fff; border:0; border-radius:8px; padding:14px; font-size:16px; font-weight:600; margin-top:16px; cursor:pointer; }
+  #bait .foot { font-size:11px; color:#99a3ad; margin-top:14px; }
 
-  /* ---------- 1. 入侵終端機 ---------- */
-  #hack { background:#000; padding:14px 14px 22px; }
-  #hack .top { color:#3dff7a; font-size:12px; display:flex; justify-content:space-between; border-bottom:1px solid #123b1f; padding-bottom:6px; margin-bottom:8px; }
-  #hackLog { flex:1; overflow:hidden; font-size:12.5px; line-height:1.55; color:#3dff7a; display:flex; flex-direction:column; justify-content:flex-end; }
-  #hackLog div { white-space:pre-wrap; word-break:break-all; }
-  #hackLog .w { color:#ffd23d; } #hackLog .r { color:#ff4747; font-weight:bold; } #hackLog .d { color:#8aa; }
-  #alertBar { display:none; background:#c00; color:#fff; font-weight:800; text-align:center; padding:12px 8px; margin-top:8px; letter-spacing:2px; font-size:17px; animation:blinkbar .5s steps(1) infinite; }
-  @keyframes blinkbar { 50% { background:#600; } }
+  /* ---------- 假桌面(通用樣式,不冒充任何品牌) ---------- */
+  #desk { background:radial-gradient(120% 90% at 30% 20%, #2f6fd6 0%, #123a8a 55%, #081a45 100%); overflow:hidden; transition:background 1.2s; }
+  #desk.dead { background:radial-gradient(120% 90% at 50% 30%, #3a0000 0%, #120000 70%, #000 100%); }
+  #icons { position:absolute; left:10px; top:10px; display:grid; grid-template-columns:repeat(2, 78px); gap:6px 4px; z-index:1; }
+  .ico { width:78px; text-align:center; font-size:11.5px; line-height:1.25; padding:4px 2px; border-radius:4px; text-shadow:0 1px 2px rgba(0,0,0,.8); position:relative; }
+  .ico b { display:block; font-size:36px; font-weight:normal; line-height:1.1; }
+  .ico.locked b::after { content:'🔒'; position:absolute; top:2px; right:14px; font-size:18px; }
+  .ico.locked { color:#ff8080; }
+  #taskbar { position:absolute; left:0; right:0; bottom:0; height:46px; background:rgba(10,14,26,.88); backdrop-filter:blur(6px); display:flex; align-items:center; padding:0 10px; gap:12px; z-index:30; border-top:1px solid rgba(255,255,255,.08); }
+  #taskbar .start { width:26px; height:26px; border-radius:7px; background:linear-gradient(135deg,#4aa3ff,#2563eb); flex-shrink:0; }
+  #taskbar .apps { flex:1; display:flex; gap:10px; font-size:19px; opacity:.85; }
+  #taskbar .tray { display:flex; align-items:center; gap:10px; font-size:12px; line-height:1.2; text-align:right; }
+  #taskbar .tray .sh { width:20px; height:20px; border-radius:50%; background:#2fbf5b; display:inline-block; position:relative; }
+  #taskbar .tray .sh.bad { background:#e11; }
+  #toast { position:absolute; right:12px; top:12px; width:min(300px,86vw); background:#1f2430; border:1px solid #3a4152; border-radius:10px; padding:11px 13px; font-size:13px; z-index:40; display:none; box-shadow:0 8px 24px rgba(0,0,0,.5); }
+  #toast b { display:block; margin-bottom:3px; color:#ffcf5c; }
+  #toast.on { display:block; animation:slidein .25s; }
+  @keyframes slidein { from { transform:translateX(30px); opacity:0; } }
 
-  /* ---------- 2. 勒索通知 ---------- */
-  #ransom { background:#0a0000; padding:0; }
-  #ransom .hd { background:#b00000; text-align:center; padding:max(14px,env(safe-area-inset-top)) 10px 12px; font-weight:800; font-size:19px; letter-spacing:1px; }
-  #ransom .bd { flex:1; overflow:hidden; padding:14px 16px; font-size:13px; line-height:1.55; color:#ffd0d0; }
-  #ransom .kv { display:flex; justify-content:space-between; gap:10px; border-bottom:1px solid #3a0a0a; padding:5px 0; }
-  #ransom .kv span:first-child { color:#a66; } #ransom .kv span:last-child { color:#fff; text-align:right; word-break:break-all; }
-  #timer { text-align:center; font-size:min(15vw,64px); font-weight:800; color:#ff3b3b; margin:10px 0 2px; text-shadow:0 0 18px rgba(255,0,0,.6); }
-  #timer.low { animation:blinkbar .5s steps(1) infinite; background:none; }
-  #ransom .lbl { text-align:center; font-size:11px; color:#a66; letter-spacing:2px; }
-  #encBar { height:8px; background:#2a0606; border-radius:4px; overflow:hidden; margin:10px 0 4px; }
+  .win { position:absolute; background:#1b1f2a; border:1px solid #3a4152; border-radius:9px; box-shadow:0 14px 40px rgba(0,0,0,.6); overflow:hidden; z-index:10; display:none; flex-direction:column; }
+  .win.on { display:flex; }
+  .win .tb { background:#2a3042; padding:7px 10px; display:flex; align-items:center; gap:8px; font-size:12.5px; }
+  .win .tb span { flex:1; }
+  .win .tb i { width:12px; height:12px; border-radius:50%; background:#555; display:inline-block; }
+  .win .tb i.x { background:#e5484d; }
+  .win.shake { animation:wshake .35s; }
+  @keyframes wshake { 20%{margin-left:-10px} 40%{margin-left:10px} 60%{margin-left:-6px} 80%{margin-left:6px} }
+
+  #termWin { left:50%; top:9%; width:min(560px,94vw); height:min(330px,46vh); transform:translateX(-50%); }
+  #term { flex:1; background:#05070b; padding:9px 11px; font-size:12.5px; line-height:1.5; color:#d6ffe0; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; }
+  #term div { white-space:pre-wrap; word-break:break-all; }
+  #term .w { color:#ffd23d; } #term .r { color:#ff5555; } #term .d { color:#7c8aa0; }
+
+  #avWin { left:50%; top:30%; width:min(420px,92vw); transform:translateX(-50%); z-index:15; }
+  #avWin .body { padding:20px 18px; text-align:center; }
+  #avWin .big { width:64px; height:64px; margin:0 auto 12px; border-radius:50%; background:#2fbf5b; display:flex; align-items:center; justify-content:center; font-size:34px; transition:background .3s; }
+  #avWin .big.bad { background:#e11; }
+  #avWin h3 { margin:0 0 6px; font-size:17px; } #avWin p { margin:0; color:#9aa6b8; font-size:13px; }
+
+  /* 勒索視窗 */
+  #rwin { left:50%; top:50%; transform:translate(-50%,-50%); width:min(560px,95vw); max-height:94dvh; z-index:20; border-color:#a00; }
+  #rwin .tb { background:#a00000; }
+  #rwin .bd { padding:12px 16px 4px; font-size:13px; line-height:1.55; color:#ffd0d0; background:#0c0303; overflow:hidden; }
+  #rwin .hd { font-size:19px; font-weight:800; color:#fff; text-align:center; margin-bottom:6px; letter-spacing:1px; }
+  .kv { display:flex; justify-content:space-between; gap:10px; border-bottom:1px solid #3a0a0a; padding:4px 0; }
+  .kv span:first-child { color:#a66; } .kv span:last-child { color:#fff; text-align:right; word-break:break-all; }
+  #timer { text-align:center; font-size:min(13vw,54px); font-weight:800; color:#ff3b3b; margin:6px 0 0; text-shadow:0 0 16px rgba(255,0,0,.55); }
+  #timer.low { animation:blinkbar .5s steps(1) infinite; }
+  @keyframes blinkbar { 50% { opacity:.25; } }
+  .lbl { text-align:center; font-size:11px; color:#a66; letter-spacing:2px; }
+  #encBar { height:7px; background:#2a0606; border-radius:4px; overflow:hidden; margin:8px 0 4px; }
   #encBar i { display:block; height:100%; width:0; background:#ff3b3b; transition:width .3s; }
-  #files { height:96px; overflow:hidden; font-size:11.5px; margin-top:6px; background:#000; border:1px solid #3a0a0a; padding:6px 8px; }
-  #files div { display:flex; justify-content:space-between; white-space:nowrap; color:#c88; }
-  #files b { color:#ff4747; font-weight:normal; }
-  .wallet { background:#000; border:1px solid #5a1010; padding:8px 10px; word-break:break-all; color:#ffe27a; margin:6px 0 2px; font-size:12px; }
-  #payBtn { margin:10px 16px calc(14px + env(safe-area-inset-bottom)); background:#e11; color:#fff; border:0; border-radius:4px; padding:14px; font-size:16px; font-weight:700; cursor:pointer; }
+  .wallet { background:#000; border:1px solid #5a1010; padding:7px 9px; word-break:break-all; color:#ffe27a; margin:6px 0 4px; font-size:12px; }
+  #payBtn { display:block; width:calc(100% - 32px); margin:8px 16px 14px; background:#e11; color:#fff; border:0; border-radius:4px; padding:13px; font-size:16px; font-weight:700; cursor:pointer; }
+  #rwinWrap { background:#0c0303; }
 
-  /* ---------- 3. 假系統當機(通用樣式) ---------- */
-  #bsod { background:#0a3a8f; justify-content:center; padding:8vw; }
+  .fx-pop { position:fixed; z-index:700; background:#ececec; color:#111; border:1px solid #888; border-radius:4px; width:230px; box-shadow:0 6px 20px rgba(0,0,0,.7); font-size:13px; }
+  .fx-pop .bar { background:#c42b1c; color:#fff; padding:6px 10px; font-weight:600; display:flex; justify-content:space-between; }
+  .fx-pop .body { padding:12px 10px; }
+
+  /* 假游標 */
+  #cur { position:fixed; left:0; top:0; width:24px; height:24px; z-index:800; pointer-events:none; display:none; transition:transform .75s cubic-bezier(.35,.1,.25,1); filter:drop-shadow(1px 2px 2px rgba(0,0,0,.6)); }
+  #cur svg { transition:transform .1s; transform-origin:3px 2px; }
+  #cur.click svg { transform:scale(.8); }
+
+  /* ---------- 當機 / 黑屏 / 揭曉 ---------- */
+  #bsod { background:#0a3a8f; flex-direction:column; justify-content:center; padding:8vw; }
   #bsod .sad { font-size:min(24vw,130px); line-height:1; }
   #bsod h2 { font-size:min(5.6vw,24px); font-weight:400; margin:14px 0; max-width:560px; line-height:1.4; }
   #bsod .pct { font-size:min(5.6vw,22px); margin:8px 0 16px; }
   #bsod .qrrow { display:flex; gap:14px; align-items:center; }
   #qr { width:92px; height:92px; background:#fff; image-rendering:pixelated; flex-shrink:0; }
   #bsod .code { font-size:12px; opacity:.9; line-height:1.5; }
-
-  .fx-pop { position:fixed; z-index:50; background:#ececec; color:#111; border:1px solid #888; border-radius:4px; width:230px; box-shadow:0 6px 20px rgba(0,0,0,.7); font-size:13px; }
-  .fx-pop .bar { background:#c42b1c; color:#fff; padding:6px 10px; font-weight:600; display:flex; justify-content:space-between; }
-  .fx-pop .body { padding:12px 10px; }
-
-  /* ---------- 4. 黑屏 ---------- */
   #black { background:#000; align-items:center; justify-content:center; }
   #black i { width:42px; height:42px; border:4px solid #222; border-top-color:#777; border-radius:50%; animation:spin 1s linear infinite; }
   @keyframes spin { to { transform:rotate(360deg); } }
-
-  /* ---------- 5. 揭曉 ---------- */
-  #reveal { background:linear-gradient(135deg,#06c755,#00b4d8); align-items:center; justify-content:center; text-align:center; }
+  #reveal { background:linear-gradient(135deg,#06c755,#00b4d8); flex-direction:column; align-items:center; justify-content:center; text-align:center; padding:20px; }
   #reveal .face { font-size:100px; animation:bob2 .5s ease-in-out infinite alternate; }
   @keyframes bob2 { to { transform:scale(1.1) rotate(-6deg); } }
   #reveal h1 { font-size:min(13vw,56px); font-weight:900; margin:10px 0; text-shadow:0 3px 0 rgba(0,0,0,.2); }
@@ -92,7 +122,7 @@
   #reveal .safe { background:rgba(255,255,255,.2); border-radius:14px; padding:12px 18px; margin:14px 0; font-size:15px; }
   #reveal .scared { font-weight:900; color:#fff700; font-size:22px; }
   #reveal button { background:#fff; color:#06c755; border:0; border-radius:50px; padding:14px 28px; font-size:17px; font-weight:bold; cursor:pointer; margin-top:8px; }
-  .confetti { position:fixed; top:-30px; z-index:99; pointer-events:none; font-size:24px; animation:fall linear forwards; }
+  .confetti { position:fixed; top:-30px; z-index:999; pointer-events:none; font-size:24px; animation:fall linear forwards; }
   @keyframes fall { to { transform:translateY(110vh) rotate(720deg); } }
 </style>
 </head>
@@ -103,40 +133,60 @@
 <!-- 0. 誘餌 -->
 <div class="screen on" id="bait">
   <div class="box">
-    <h1>安全檢查</h1>
-    <p>繼續之前,需要先確認這個連線是安全的。</p>
-    <div class="row"><div class="chk" id="chk"></div><span>我不是機器人</span></div>
-    <button id="baitBtn">繼續</button>
-    <div class="foot">連線 ID:<span id="baitId"></span></div>
+    <div class="doc"></div>
+    <h1>你收到一份共用文件</h1>
+    <p>年度成績與繳費明細.pdf</p>
+    <p style="font-size:12px;color:#99a3ad">大小 2.4 MB · 7 天後到期</p>
+    <button id="baitBtn">開啟文件</button>
+    <div class="foot">檔案編號:<span id="baitId"></span></div>
   </div>
 </div>
 
-<!-- 1. 入侵終端機 -->
-<div class="screen mono" id="hack">
-  <div class="top"><span>root@target:~#</span><span id="hackClock"></span></div>
-  <div id="hackLog"></div>
-  <div id="alertBar">!! UNAUTHORIZED ACCESS — 你的裝置已被入侵 !!</div>
-</div>
+<!-- 假桌面 -->
+<div class="screen" id="desk">
+  <div id="icons"></div>
+  <div id="toast"><b id="toastT"></b><span id="toastB"></span></div>
 
-<!-- 2. 勒索通知 -->
-<div class="screen" id="ransom">
-  <div class="hd">你的檔案已被加密</div>
-  <div class="bd mono">
-    <div class="kv"><span>受害者 ID</span><span id="vid"></span></div>
-    <div class="kv"><span>裝置</span><span id="vdev"></span></div>
-    <div class="kv"><span>加密檔案數</span><span id="vcount">0</span></div>
-    <div class="kv"><span>加密方式</span><span>AES-256 + RSA-2048</span></div>
-    <div class="lbl" style="margin-top:12px">距離金鑰永久銷毀</div>
-    <div id="timer">01:00</div>
-    <div id="encBar"><i></i></div>
-    <div id="files"></div>
-    <div class="kv" style="margin-top:8px"><span>贖金</span><span>0.0085 BTC(約 NT$30,000)</span></div>
-    <div class="wallet">bc1qhahaprankedyoufake7x9k2m4vq8dz3tn5</div>
+  <div class="win" id="termWin">
+    <div class="tb"><i class="x"></i><i></i><i></i><span class="mono">終端機 — 系統管理員</span></div>
+    <div id="term" class="mono"></div>
   </div>
-  <button id="payBtn">查看付款方式</button>
+
+  <div class="win" id="avWin">
+    <div class="tb"><i class="x"></i><i></i><i></i><span>系統防護</span></div>
+    <div class="body">
+      <div class="big" id="avBig">✓</div>
+      <h3 id="avH">你的裝置受到保護</h3>
+      <p id="avP">即時防護:開啟</p>
+    </div>
+  </div>
+
+  <div class="win" id="rwin">
+    <div class="tb"><i class="x" id="rx"></i><i></i><i></i><span>你的檔案已被加密</span></div>
+    <div class="bd mono">
+      <div class="hd">你的檔案已被加密</div>
+      <div class="kv"><span>受害者 ID</span><span id="vid"></span></div>
+      <div class="kv"><span>裝置</span><span id="vdev"></span></div>
+      <div class="kv"><span>加密檔案數</span><span id="vcount">0</span></div>
+      <div class="kv"><span>加密方式</span><span>AES-256 + RSA-2048</span></div>
+      <div class="lbl" style="margin-top:10px">距離金鑰永久銷毀</div>
+      <div id="timer">01:00</div>
+      <div id="encBar"><i></i></div>
+      <div class="kv"><span>贖金</span><span>0.0085 BTC(約 NT$30,000)</span></div>
+      <div class="wallet">bc1qhahaprankedyoufake7x9k2m4vq8dz3tn5</div>
+    </div>
+    <div id="rwinWrap"><button id="payBtn">查看付款方式</button></div>
+  </div>
+
+  <div id="taskbar">
+    <div class="start"></div>
+    <div class="apps"><span>📁</span><span>🌐</span><span>💬</span></div>
+    <div class="tray"><span class="sh" id="sh"></span><span id="clock"></span></div>
+  </div>
 </div>
 
-<!-- 3. 假系統當機 -->
+<svg id="cur" viewBox="0 0 24 24"><path d="M3 2 L3 19 L7.5 15 L10.5 22 L13.2 20.8 L10.2 14 L16 14 Z" fill="#fff" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/></svg>
+
 <div class="screen" id="bsod">
   <div class="sad">:(</div>
   <h2>你的裝置遇到問題,需要重新啟動。我們正在蒐集一些錯誤資訊,然後會為你重新啟動。</h2>
@@ -146,11 +196,7 @@
     <div class="code mono">停止代碼:CRITICAL_PROCESS_DIED<br>失敗的檔案:haha_gotcha.sys</div>
   </div>
 </div>
-
-<!-- 4. 黑屏 -->
 <div class="screen" id="black"><i></i></div>
-
-<!-- 5. 揭曉 -->
 <div class="screen" id="reveal">
   <div class="face">😂</div>
   <h1>哈哈哈哈哈!</h1>
@@ -166,144 +212,130 @@ const show = (id) => { document.querySelectorAll('.screen').forEach(s => s.class
 const rnd = (a, b) => a + Math.floor(Math.random() * (b - a + 1));
 const hex = (n) => Array.from({ length: n }, () => '0123456789ABCDEF'[rnd(0, 15)]).join('');
 const pad = (n) => String(n).padStart(2, '0');
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let startScare = 0;
 
 // ---------- 裝置資訊(只在本機畫面顯示,不會傳出去) ----------
 const ua = navigator.userAgent;
 const OS = /Android/.test(ua) ? 'Android' : /iPhone|iPad/.test(ua) ? 'iOS' : /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'macOS' : 'Linux';
 const BROWSER = /Edg/.test(ua) ? 'Edge' : /Firefox/.test(ua) ? 'Firefox' : /Chrome/.test(ua) ? 'Chrome' : /Safari/.test(ua) ? 'Safari' : 'Browser';
-const RES = screen.width + 'x' + screen.height;
 const FAKE_IP = '192.168.' + rnd(0, 3) + '.' + rnd(2, 250);
-const VID = hex(16);
 $('#baitId').textContent = hex(8);
-$('#vid').textContent = VID.replace(/(.{4})/g, '$1-').slice(0, -1);
+$('#vid').textContent = hex(16).replace(/(.{4})/g, '$1-').slice(0, -1);
 $('#vdev').textContent = OS + ' / ' + BROWSER;
 
 // ---------- 音效 ----------
 let AC = null;
 const ac = () => (AC ||= new (window.AudioContext || window.webkitAudioContext)());
 function beep(freq, dur = 0.15, type = 'square', vol = 0.15) {
-  try {
-    const c = ac(), o = c.createOscillator(), g = c.createGain();
-    o.type = type; o.frequency.value = freq;
-    g.gain.setValueAtTime(vol, c.currentTime);
-    g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
-    o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + dur);
-  } catch {}
+  try { const c = ac(), o = c.createOscillator(), g = c.createGain(); o.type = type; o.frequency.value = freq;
+    g.gain.setValueAtTime(vol, c.currentTime); g.gain.exponentialRampToValueAtTime(0.001, c.currentTime + dur);
+    o.connect(g).connect(c.destination); o.start(); o.stop(c.currentTime + dur); } catch {}
 }
 let alarmInt = null;
-function alarm(on) {
-  clearInterval(alarmInt);
-  if (on) { let hi = true; alarmInt = setInterval(() => { beep(hi ? 880 : 440, 0.2, 'sawtooth', 0.1); hi = !hi; }, 280); }
-}
-function jingle() { [523, 659, 784, 1047, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.18, 'triangle', 0.18), i * 150)); }
-function buzz(p) { try { navigator.vibrate && navigator.vibrate(p); } catch {} }
+function alarm(on) { clearInterval(alarmInt); if (on) { let hi = true; alarmInt = setInterval(() => { beep(hi ? 880 : 440, 0.2, 'sawtooth', 0.1); hi = !hi; }, 280); } }
+const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch {} };
+const ding = () => { beep(880, 0.12, 'sine', 0.12); setTimeout(() => beep(660, 0.18, 'sine', 0.12), 120); };
+const clickSnd = () => beep(1200, 0.03, 'square', 0.05);
 
-// ---------- 全螢幕 ----------
-function goFull() {
-  try {
-    const el = document.documentElement;
-    if (document.fullscreenElement) return;
-    const f = el.requestFullscreen || el.webkitRequestFullscreen;
-    if (f) { const r = f.call(el); r && r.catch && r.catch(() => {}); }
-  } catch {}
-}
+function goFull() { try { const el = document.documentElement; if (document.fullscreenElement) return; const f = el.requestFullscreen || el.webkitRequestFullscreen; if (f) { const r = f.call(el); r && r.catch && r.catch(() => {}); } } catch {} }
 
-// ---------- 雜訊畫面 ----------
+// ---------- 雜訊 ----------
 const nz = $('#noise'), nctx = nz.getContext('2d'), nimg = nctx.createImageData(160, 90);
 let noiseTimer = null;
-function noiseOn(on) {
-  clearInterval(noiseTimer);
-  document.body.classList.toggle('fx', on);
-  if (on) noiseTimer = setInterval(() => {
-    const d = nimg.data;
-    for (let i = 0; i < d.length; i += 4) { const v = Math.random() < 0.5 ? 0 : rnd(40, 255); d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; }
-    nctx.putImageData(nimg, 0, 0);
-  }, 90);
-}
+function noiseOn(on) { clearInterval(noiseTimer); document.body.classList.toggle('fx', on);
+  if (on) noiseTimer = setInterval(() => { const d = nimg.data; for (let i = 0; i < d.length; i += 4) { const v = Math.random() < 0.5 ? 0 : rnd(40, 255); d[i] = d[i + 1] = d[i + 2] = v; d[i + 3] = 255; } nctx.putImageData(nimg, 0, 0); }, 90); }
 function tearOnce() { document.body.classList.remove('tear'); void document.body.offsetWidth; document.body.classList.add('tear'); }
 
-// ---------- 流程 ----------
-$('#baitBtn').onclick = () => {
-  ac(); goFull();
-  $('#chk').classList.add('ok'); $('#baitBtn').textContent = '驗證中…'; $('#baitBtn').disabled = true;
-  beep(700, 0.05, 'sine', 0.05);
-  setTimeout(hack, 1400);
-};
+// ---------- 假游標 ----------
+const cur = $('#cur'); let cx = innerWidth * 0.5, cy = innerHeight * 0.5;
+function curShow() { cur.style.display = 'block'; cur.style.transition = 'none'; cur.style.transform = `translate(${cx}px,${cy}px)`; void cur.offsetWidth; cur.style.transition = ''; }
+async function curTo(x, y, ms = 750) { cx = x; cy = y; cur.style.transform = `translate(${x}px,${y}px)`; await sleep(ms); }
+async function curClick() { cur.classList.add('click'); clickSnd(); await sleep(130); cur.classList.remove('click'); await sleep(120); }
+const centerOf = (el) => { const r = el.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2]; };
 
-function hack() {
+// ---------- 桌面 ----------
+const ICONS = [['🗑️', '資源回收筒'], ['📁', '我的文件'], ['🖼️', '相簿'], ['🌐', '瀏覽器'], ['💬', '聊天'], ['📄', '期末報告.docx'], ['🎵', '音樂'], ['📊', '密碼清單.xlsx'], ['🎬', '畢業典禮.mp4'], ['📔', '日記.txt']];
+const iconsBox = $('#icons');
+ICONS.forEach(([e, n]) => { const d = document.createElement('div'); d.className = 'ico'; d.innerHTML = '<b></b><span></span>'; d.querySelector('b').textContent = e; d.querySelector('span').textContent = n; iconsBox.appendChild(d); });
+function tickClock() { $('#clock').innerHTML = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) + '<br>' + new Date().toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' }); }
+setInterval(tickClock, 1000); tickClock();
+function toast(t, b) { $('#toastT').textContent = t; $('#toastB').textContent = b; $('#toast').classList.add('on'); ding(); }
+function termLine(cls, text) { const d = document.createElement('div'); d.className = cls; d.textContent = text; const t = $('#term'); t.appendChild(d); while (t.children.length > 14) t.removeChild(t.firstChild); beep(rnd(900, 1500), 0.02, 'square', 0.035); }
+
+$('#baitBtn').onclick = () => { ac(); goFull(); $('#baitBtn').textContent = '正在開啟…'; $('#baitBtn').disabled = true; clickSnd(); setTimeout(run, 1500); };
+
+async function run() {
   startScare = Date.now();
-  show('hack');
   document.body.classList.add('nocursor');
-  const now = new Date();
-  const clock = setInterval(() => { $('#hackClock').textContent = new Date().toLocaleTimeString('zh-TW', { hour12: false }); }, 500);
-  const L = [
-    ['d', '[' + now.toLocaleString('zh-TW', { hour12: false }) + '] session opened'],
-    ['', '> 連線到 ' + OS + ' 裝置 ' + FAKE_IP + ' … OK'],
-    ['', '> 瀏覽器:' + BROWSER + '  螢幕:' + RES],
-    ['', '> 繞過安全防護 … 成功'],
-    ['w', '> 取得管理員權限 [root] … 成功'],
-    ['', '> 掃描儲存空間 … ' + rnd(8000, 24000).toLocaleString() + ' 個檔案'],
-    ['', '> 讀取 /DCIM/Camera … ' + rnd(900, 4800) + ' 張照片'],
-    ['', '> 讀取 /Documents … ' + rnd(120, 900) + ' 個文件'],
-    ['w', '> 擷取通訊錄 … ' + rnd(80, 600) + ' 筆'],
-    ['w', '> 擷取已儲存的密碼 … 完成'],
-    ['', '> 上傳資料到 185.' + rnd(10, 250) + '.' + rnd(10, 250) + '.' + rnd(2, 250) + ' … 34%'],
-    ['', '> 上傳資料 … 71%'],
-    ['', '> 上傳資料 … 100%'],
-    ['w', '> 產生加密金鑰 AES-256 … ' + hex(24)],
-    ['r', '> 開始加密所有檔案 …'],
-    ['r', '> 加密中 …………'],
+  show('desk');
+  await sleep(1800);
+
+  // 1) 系統防護通知
+  toast('系統防護', '偵測到可疑程式正在執行');
+  await sleep(2000);
+
+  // 2) 終端機自己跳出來
+  $('#termWin').classList.add('on'); noiseOn(true); tearOnce();
+  const lines = [
+    ['d', '系統終端機 [版本 10.0.' + rnd(19000, 26000) + ']'],
+    ['', 'C:\\> whoami'], ['', 'nt authority\\system'],
+    ['', 'C:\\> 連線到 ' + OS + ' 裝置 ' + FAKE_IP + ' ... OK'],
+    ['w', 'C:\\> disable-protection --force ... 成功'],
+    ['', 'C:\\> scan --path / ... ' + rnd(8000, 24000).toLocaleString() + ' 個檔案'],
+    ['', 'C:\\> copy \\DCIM\\Camera ... ' + rnd(900, 4800) + ' 張照片'],
+    ['w', 'C:\\> dump contacts ... ' + rnd(80, 600) + ' 筆'],
+    ['w', 'C:\\> dump saved-passwords ... 完成'],
+    ['', 'C:\\> upload 185.' + rnd(10, 250) + '.' + rnd(10, 250) + '.' + rnd(2, 250) + ' ... 100%'],
+    ['r', 'C:\\> keygen AES-256 ... ' + hex(24)],
   ];
-  const box = $('#hackLog'); let i = 0;
-  noiseOn(true);
-  const t = setInterval(() => {
-    if (i >= L.length) {
-      clearInterval(t); clearInterval(clock);
-      $('#alertBar').style.display = 'block';
-      document.body.classList.add('flick'); alarm(true); buzz([300, 100, 300, 100, 500]);
-      setTimeout(ransom, 2600);
-      return;
-    }
-    const [cls, text] = L[i++];
-    const d = document.createElement('div'); d.className = cls; d.textContent = text;
-    box.appendChild(d); while (box.children.length > 22) box.removeChild(box.firstChild);
-    beep(rnd(900, 1500), 0.025, 'square', 0.04);
-    if (i === 5 || i === 11) tearOnce();
-  }, 520);
+  for (const [c, t] of lines) { termLine(c, t); await sleep(c === 'd' ? 400 : 480); }
+
+  // 3) 游標自己動,去點系統防護
+  curShow(); await sleep(300);
+  await curTo(innerWidth * 0.62, innerHeight * 0.35); tearOnce();
+  const [sx, sy] = centerOf($('#sh')); await curTo(sx, sy, 900); await curClick();
+  $('#avWin').classList.add('on'); ding(); await sleep(900);
+  const [bx, by] = centerOf($('#avBig')); await curTo(bx + 60, by + 30, 800);
+  await sleep(500);
+  $('#avBig').classList.add('bad'); $('#avBig').textContent = '✕'; $('#avH').textContent = '防護已被停用'; $('#avP').textContent = '即時防護:關閉';
+  $('#sh').classList.add('bad'); beep(300, 0.4, 'sawtooth', 0.15); buzz([200, 80, 200]); await sleep(1500);
+  $('#avWin').classList.remove('on'); $('#termWin').classList.remove('on');
+
+  // 4) 桌面檔案被一個個鎖住
+  $('#desk').classList.add('dead'); document.body.classList.add('flick'); alarm(true);
+  for (const ic of [...iconsBox.children]) {
+    const [ix, iy] = centerOf(ic); await curTo(ix + 14, iy + 8, 330); await curClick();
+    ic.classList.add('locked'); const s = ic.querySelector('span'); s.textContent = s.textContent.replace(/\.[a-z0-9]+$/i, '') + '.locked';
+    beep(220, 0.08, 'square', 0.08); if (Math.random() < 0.3) tearOnce();
+  }
+  $('#toast').classList.remove('on');
+  await sleep(500); cur.style.display = 'none';
+
+  // 5) 勒索視窗
+  ransom();
 }
 
 let timerInt = null, encInt = null, chaosDone = false;
-const FILES = ['IMG_2041.jpg','IMG_2042.jpg','全家福.jpg','期末報告_final.docx','LINE聊天備份.zip','日記.txt','畢業典禮.mp4','存摺掃描.pdf','密碼清單.xlsx','自拍精選.png','作業_數學.pdf','家教課表.xlsx'];
 function ransom() {
-  show('ransom');
-  document.body.classList.remove('nocursor');
+  $('#rwin').classList.add('on'); buzz([300, 100, 300, 100, 500]); tearOnce();
   let total = 60;
   const render = () => { $('#timer').textContent = pad(Math.floor(total / 60)) + ':' + pad(total % 60); };
   render();
-  timerInt = setInterval(() => {
-    total--; if (total <= 15) $('#timer').classList.add('low');
-    if (total <= 0) { total = 0; render(); clearInterval(timerInt); return bluescreen(); }
-    render(); beep(260, 0.05, 'square', 0.07);
-  }, 1000);
-  // 加密檔案清單 + 計數
-  let n = 0, i = 0; const box = $('#files');
-  encInt = setInterval(() => {
-    n += rnd(80, 260); $('#vcount').textContent = n.toLocaleString();
-    const d = document.createElement('div'); d.innerHTML = '<span></span><b>.locked</b>'; d.firstChild.textContent = FILES[i++ % FILES.length];
-    box.appendChild(d); while (box.children.length > 6) box.removeChild(box.firstChild);
-    $('#encBar i').style.width = Math.min(97, Math.round(((60 - total) / 60) * 97)) + '%';
-    if (Math.random() < 0.15) tearOnce();
-  }, 450);
+  timerInt = setInterval(() => { total--; if (total <= 15) $('#timer').classList.add('low');
+    if (total <= 0) { total = 0; render(); clearInterval(timerInt); return bluescreen(); } render(); beep(260, 0.05, 'square', 0.07); }, 1000);
+  let n = 0;
+  encInt = setInterval(() => { n += rnd(80, 260); $('#vcount').textContent = n.toLocaleString(); $('#encBar i').style.width = Math.min(97, Math.round(((60 - total) / 60) * 97)) + '%'; if (Math.random() < 0.12) tearOnce(); }, 450);
+  // 想關掉?關不掉
+  const stuck = () => { const w = $('#rwin'); w.classList.remove('shake'); void w.offsetWidth; w.classList.add('shake'); beep(180, 0.2, 'sawtooth', 0.15); buzz(120); };
+  $('#rx').onclick = stuck; $('#rwin .tb').onclick = stuck;
+  document.body.classList.remove('nocursor');
   $('#payBtn').onclick = () => { goFull(); payChaos(); };
 }
 
 function payChaos() {
-  if (chaosDone) return; chaosDone = true;
-  clearInterval(timerInt); clearInterval(encInt);
-  buzz([200, 80, 200, 80, 400]);
-  const titles = ['系統錯誤', '存取被拒', '嚴重錯誤', 'virus.exe', '警告', '正在刪除…'];
-  let n = 0;
+  if (chaosDone) return; chaosDone = true; clearInterval(timerInt); clearInterval(encInt); buzz([200, 80, 200, 80, 400]);
+  const titles = ['系統錯誤', '存取被拒', '嚴重錯誤', 'virus.exe', '警告', '正在刪除…']; let n = 0;
   const pop = setInterval(() => {
     const p = document.createElement('div'); p.className = 'fx-pop';
     p.style.left = rnd(0, Math.max(0, innerWidth - 230)) + 'px'; p.style.top = rnd(40, Math.max(60, innerHeight - 120)) + 'px';
@@ -320,38 +352,23 @@ function drawQR() {
   const finder = (ox, oy) => { c.fillStyle = '#fff'; c.fillRect(ox - 1, oy - 1, 9, 9); c.fillStyle = '#000'; c.fillRect(ox, oy, 7, 7); c.fillStyle = '#fff'; c.fillRect(ox + 1, oy + 1, 5, 5); c.fillStyle = '#000'; c.fillRect(ox + 2, oy + 2, 3, 3); };
   finder(0, 0); finder(16, 0); finder(0, 16);
 }
-
 function bluescreen() {
   clearInterval(timerInt); clearInterval(encInt); alarm(false); noiseOn(false);
-  document.body.classList.remove('flick', 'tear', 'nocursor');
-  document.querySelectorAll('.fx-pop').forEach(p => p.remove());
-  drawQR(); show('bsod');
-  let pct = 0;
-  const t = setInterval(() => {
-    pct += rnd(4, 14);
+  document.body.classList.remove('flick', 'tear', 'nocursor'); document.querySelectorAll('.fx-pop').forEach(p => p.remove());
+  drawQR(); show('bsod'); let pct = 0;
+  const t = setInterval(() => { pct += rnd(4, 14);
     if (pct >= 100) { clearInterval(t); $('#bsodPct').textContent = '100% 完成'; return setTimeout(blackout, 700); }
-    $('#bsodPct').textContent = pct + '% 完成';
-  }, 380);
+    $('#bsodPct').textContent = pct + '% 完成'; }, 380);
 }
-
-function blackout() {
-  show('black');
-  beep(140, 0.5, 'sine', 0.2);
-  setTimeout(() => beep(90, 0.6, 'sine', 0.2), 400);
-  setTimeout(reveal, 2400);
-}
-
+function blackout() { show('black'); beep(140, 0.5, 'sine', 0.2); setTimeout(() => beep(90, 0.6, 'sine', 0.2), 400); setTimeout(reveal, 2400); }
 function reveal() {
-  show('reveal');
-  const sec = startScare ? Math.round((Date.now() - startScare) / 1000) : 0;
+  show('reveal'); const sec = startScare ? Math.round((Date.now() - startScare) / 1000) : 0;
   $('#scaredTime').textContent = sec ? `你剛剛緊張了整整 ${sec} 秒 🤣` : '';
-  jingle(); buzz(200);
+  [523, 659, 784, 1047, 784, 1047].forEach((f, i) => setTimeout(() => beep(f, 0.18, 'triangle', 0.18), i * 150)); buzz(200);
   const ic = ['🎉', '🎊', '😂', '🤣', '✨', '🎈', '💚'];
-  for (let i = 0; i < 60; i++) {
-    const c = document.createElement('div'); c.className = 'confetti'; c.textContent = ic[i % ic.length];
+  for (let i = 0; i < 60; i++) { const c = document.createElement('div'); c.className = 'confetti'; c.textContent = ic[i % ic.length];
     c.style.left = Math.random() * 100 + 'vw'; c.style.animationDuration = (2 + Math.random() * 2.5) + 's'; c.style.animationDelay = (Math.random() * 1.2) + 's';
-    document.body.appendChild(c); setTimeout(() => c.remove(), 6000);
-  }
+    document.body.appendChild(c); setTimeout(() => c.remove(), 6000); }
 }
 $('#again').onclick = () => location.reload();
 </script>
