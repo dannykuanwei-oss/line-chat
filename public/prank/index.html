@@ -124,6 +124,53 @@
   #reveal button { background:#fff; color:#06c755; border:0; border-radius:50px; padding:14px 28px; font-size:17px; font-weight:bold; cursor:pointer; margin-top:8px; }
   .confetti { position:fixed; top:-30px; z-index:999; pointer-events:none; font-size:24px; animation:fall linear forwards; }
   @keyframes fall { to { transform:translateY(110vh) rotate(720deg); } }
+
+  /* ---------- 假手機畫面(手機專用) ---------- */
+  #phone { background:#000; flex-direction:column; overflow:hidden; }
+  #pwall { position:absolute; inset:0; background:linear-gradient(160deg,#243b6b,#5b3a8c 55%,#1a2a52); transition:background 1.2s; }
+  #pwall.dead { background:linear-gradient(160deg,#2b0000,#120000 60%,#000); }
+  body.flick #phone { animation:flick .12s steps(2) infinite; }
+  body.tear #phone { animation:tear .35s steps(1) 1; }
+  #sbar { position:relative; z-index:6; height:32px; padding:8px 16px 0; display:flex; justify-content:space-between; font-size:12.5px; font-weight:600; text-shadow:0 1px 2px rgba(0,0,0,.5); }
+  #sbar .r { display:flex; gap:7px; align-items:center; }
+  .pdot { width:8px; height:8px; border-radius:50%; display:none; }
+  #camdot { background:#3ddc84; } #micdot { background:#ff9f1c; }
+  #batt { display:inline-flex; align-items:center; gap:4px; }
+  #batt i { display:inline-block; width:22px; height:11px; border:1.5px solid #fff; border-radius:3px; position:relative; padding:1px; }
+  #batt i::after { content:''; position:absolute; right:-4px; top:2.5px; width:2px; height:4px; background:#fff; border-radius:0 1px 1px 0; }
+  #batt i u { display:block; height:100%; width:80%; background:#fff; border-radius:1px; text-decoration:none; transition:width .4s, background .4s; }
+  #batt.low i u { background:#ff4d4d; }
+  #papps { position:relative; z-index:2; display:grid; grid-template-columns:repeat(4,1fr); gap:22px 4px; padding:30px 12px 0; }
+  .papp { text-align:center; font-size:11px; text-shadow:0 1px 2px rgba(0,0,0,.6); position:relative; }
+  .papp b { display:flex; width:54px; height:54px; margin:0 auto 5px; border-radius:15px; align-items:center; justify-content:center; font-size:28px; background:rgba(255,255,255,.2); transition:background .3s; }
+  .papp.locked b { background:rgba(220,0,0,.45); }
+  .papp.locked b::after { content:'🔒'; position:absolute; top:-4px; right:6px; font-size:17px; }
+  #pdock { position:absolute; bottom:20px; left:14px; right:14px; height:76px; border-radius:26px; background:rgba(255,255,255,.14); display:flex; justify-content:space-around; align-items:center; z-index:2; }
+  #pdock b { display:flex; width:54px; height:54px; border-radius:15px; align-items:center; justify-content:center; font-size:28px; background:rgba(255,255,255,.2); }
+  #pnotes { position:absolute; top:36px; left:10px; right:10px; z-index:9; display:flex; flex-direction:column; gap:8px; pointer-events:none; }
+  .pnote { background:rgba(28,32,44,.97); border-radius:18px; padding:11px 14px; font-size:13px; line-height:1.4; box-shadow:0 6px 20px rgba(0,0,0,.5); animation:slidedown .25s; }
+  .pnote b { color:#ffcf5c; font-size:12px; display:block; margin-bottom:2px; }
+  @keyframes slidedown { from { transform:translateY(-24px); opacity:0; } }
+  .ptap { position:fixed; width:50px; height:50px; border-radius:50%; background:rgba(255,255,255,.5); z-index:60; pointer-events:none; transform:translate(-50%,-50%); animation:ptap .5s forwards; }
+  @keyframes ptap { from { transform:translate(-50%,-50%) scale(.3); opacity:1; } to { transform:translate(-50%,-50%) scale(1.3); opacity:0; } }
+  #palert { position:absolute; left:50%; top:50%; transform:translate(-50%,-50%); width:min(300px,86vw); background:#f2f2f4; color:#111; border-radius:22px; z-index:20; display:none; text-align:center; padding:22px 18px 0; box-shadow:0 12px 40px rgba(0,0,0,.6); }
+  #palert.on { display:block; animation:pop .15s; }
+  @keyframes pop { from { transform:translate(-50%,-50%) scale(.9); opacity:0; } }
+  #palert.shake { animation:wshake2 .35s; }
+  @keyframes wshake2 { 20%{margin-left:-10px} 40%{margin-left:10px} 60%{margin-left:-6px} 80%{margin-left:6px} }
+  #palert .em { font-size:44px; } #palert h3 { margin:6px 0; font-size:18px; } #palert p { margin:0 0 16px; font-size:14px; color:#555; line-height:1.45; }
+  #palert button { width:calc(100% + 36px); margin:0 -18px; border:0; border-top:1px solid #d6d6da; background:none; padding:14px; font-size:16px; color:#0a64d6; font-weight:600; }
+  #plock { position:absolute; inset:0; z-index:30; background:#0a0000; display:none; flex-direction:column; padding:44px 22px 26px; }
+  #plock.on { display:flex; }
+  #plock .lk { font-size:56px; text-align:center; }
+  #plock h1 { font-size:24px; margin:8px 0 4px; text-align:center; color:#fff; }
+  #plock .sub { text-align:center; font-size:13px; color:#c88; margin-bottom:10px; }
+  #plock .bd { font-size:13px; color:#ffd0d0; }
+  #ptimer { text-align:center; font-size:min(18vw,70px); font-weight:800; color:#ff3b3b; margin:8px 0 2px; text-shadow:0 0 18px rgba(255,0,0,.55); }
+  #ptimer.low { animation:blinkbar .5s steps(1) infinite; }
+  #pbar { height:7px; background:#2a0606; border-radius:4px; overflow:hidden; margin:6px 0 10px; }
+  #pbar i { display:block; height:100%; width:0; background:#ff3b3b; transition:width .3s; }
+  #pPay { margin-top:auto; background:#e11; color:#fff; border:0; border-radius:14px; padding:16px; font-size:17px; font-weight:700; }
 </style>
 </head>
 <body>
@@ -185,6 +232,33 @@
   </div>
 </div>
 
+<!-- 假手機畫面 -->
+<div class="screen" id="phone">
+  <div id="pwall"></div>
+  <div id="sbar"><span id="pclock"></span>
+    <span class="r"><span class="pdot" id="camdot"></span><span class="pdot" id="micdot"></span><span>📶</span><span id="batt"><span id="battn">83%</span><i><u id="battu"></u></i></span></span></div>
+  <div id="pnotes"></div>
+  <div id="papps"></div>
+  <div id="pdock"><b>📞</b><b>💬</b><b>🌐</b><b>📷</b></div>
+  <div id="palert"><div class="em">🌡️</div><h3 id="paT">手機溫度過高</h3><p id="paP">手機因為溫度過高即將關閉部分功能,請停止使用並讓手機降溫。</p><button id="paBtn">確定</button></div>
+  <div id="plock">
+    <div class="lk">🔒</div>
+    <h1>你的手機已被鎖定</h1>
+    <div class="sub">所有照片、聊天紀錄與檔案都已加密</div>
+    <div class="bd mono">
+      <div class="kv"><span>受害者 ID</span><span id="pvid"></span></div>
+      <div class="kv"><span>裝置</span><span id="pvdev"></span></div>
+      <div class="kv"><span>加密檔案數</span><span id="pcount">0</span></div>
+      <div class="kv"><span>贖金</span><span>0.0085 BTC(約 NT$30,000)</span></div>
+      <div class="wallet">bc1qhahaprankedyoufake7x9k2m4vq8dz3tn5</div>
+      <div class="lbl" style="margin-top:8px">距離金鑰永久銷毀</div>
+      <div id="ptimer">01:00</div>
+      <div id="pbar"><i></i></div>
+    </div>
+    <button id="pPay">解鎖手機</button>
+  </div>
+</div>
+
 <svg id="cur" viewBox="0 0 24 24"><path d="M3 2 L3 19 L7.5 15 L10.5 22 L13.2 20.8 L10.2 14 L16 14 Z" fill="#fff" stroke="#000" stroke-width="1.3" stroke-linejoin="round"/></svg>
 
 <div class="screen" id="bsod">
@@ -214,6 +288,8 @@ const hex = (n) => Array.from({ length: n }, () => '0123456789ABCDEF'[rnd(0, 15)
 const pad = (n) => String(n).padStart(2, '0');
 const sleep = (ms) => new Promise(r => setTimeout(r, ms));
 let startScare = 0;
+const _q = new URLSearchParams(location.search).get('mode');
+const IS_PHONE = _q ? _q === 'phone' : (/Android|iPhone|iPad|iPod|Mobile/i.test(navigator.userAgent) || (matchMedia('(pointer:coarse)').matches && Math.min(screen.width, screen.height) < 820));
 
 // ---------- 裝置資訊(只在本機畫面顯示,不會傳出去) ----------
 const ua = navigator.userAgent;
@@ -267,6 +343,7 @@ $('#baitBtn').onclick = () => { ac(); goFull(); $('#baitBtn').textContent = '正
 
 async function run() {
   startScare = Date.now();
+  if (IS_PHONE) return runPhone();
   document.body.classList.add('nocursor');
   show('desk');
   await sleep(1800);
@@ -323,7 +400,7 @@ function ransom() {
   const render = () => { $('#timer').textContent = pad(Math.floor(total / 60)) + ':' + pad(total % 60); };
   render();
   timerInt = setInterval(() => { total--; if (total <= 15) $('#timer').classList.add('low');
-    if (total <= 0) { total = 0; render(); clearInterval(timerInt); return bluescreen(); } render(); beep(260, 0.05, 'square', 0.07); }, 1000);
+    if (total <= 0) { total = 0; render(); clearInterval(timerInt); return endScare(); } render(); beep(260, 0.05, 'square', 0.07); }, 1000);
   let n = 0;
   encInt = setInterval(() => { n += rnd(80, 260); $('#vcount').textContent = n.toLocaleString(); $('#encBar i').style.width = Math.min(97, Math.round(((60 - total) / 60) * 97)) + '%'; if (Math.random() < 0.12) tearOnce(); }, 450);
   // 想關掉?關不掉
@@ -342,8 +419,80 @@ function payChaos() {
     p.innerHTML = '<div class="bar"><span></span><span>✕</span></div><div class="body">無法取消此操作。<br>錯誤碼 0x' + hex(8) + '</div>';
     p.querySelector('.bar span').textContent = titles[n % titles.length];
     document.body.appendChild(p); beep(900, 0.07, 'sawtooth', 0.1); tearOnce();
-    if (++n >= 14) { clearInterval(pop); setTimeout(bluescreen, 500); }
+    if (++n >= 14) { clearInterval(pop); setTimeout(endScare, 500); }
   }, 170);
+}
+
+
+// ---------- 手機版流程 ----------
+const PAPPS = [['📞', '電話'], ['💬', '訊息'], ['📷', '相機'], ['🖼️', '相簿'], ['🗺️', '地圖'], ['💳', '錢包'], ['🏦', '網路銀行'], ['👥', '通訊錄'], ['🎵', '音樂'], ['📧', '郵件'], ['📁', '檔案'], ['⚙️', '設定']];
+const papps = $('#papps');
+PAPPS.forEach(([e, n]) => { const d = document.createElement('div'); d.className = 'papp'; d.innerHTML = '<b></b><span></span>'; d.querySelector('b').textContent = e; d.querySelector('span').textContent = n; papps.appendChild(d); });
+$('#pvid').textContent = $('#vid').textContent; $('#pvdev').textContent = OS + ' / ' + BROWSER;
+const ptick = () => { $('#pclock').textContent = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }); };
+setInterval(ptick, 1000); ptick();
+function pnote(title, body) {
+  const d = document.createElement('div'); d.className = 'pnote'; d.innerHTML = '<b></b><span></span>'; d.querySelector('b').textContent = title; d.querySelector('span').textContent = body;
+  const box = $('#pnotes'); box.appendChild(d); while (box.children.length > 3) box.removeChild(box.firstChild);
+  ding(); buzz(120); setTimeout(() => d.remove(), 4200);
+}
+function ptap(x, y) { const t = document.createElement('div'); t.className = 'ptap'; t.style.left = x + 'px'; t.style.top = y + 'px'; document.body.appendChild(t); clickSnd(); setTimeout(() => t.remove(), 600); }
+function setBatt(v) { $('#battn').textContent = v + '%'; $('#battu').style.width = v + '%'; $('#batt').classList.toggle('low', v <= 20); }
+
+async function runPhone() {
+  document.body.classList.add('nocursor');
+  show('phone');
+  let batt = 83; setBatt(batt);
+  await sleep(1800);
+
+  pnote('系統安全', '偵測到可疑的應用程式正在背景執行');
+  await sleep(2400);
+
+  $('#camdot').style.display = 'inline-block'; pnote('相機', '有程式正在使用你的相機'); noiseOn(true); tearOnce();
+  await sleep(2200);
+  $('#micdot').style.display = 'inline-block'; pnote('麥克風', '有程式正在錄音'); buzz([150, 80, 150]);
+  await sleep(2200);
+  pnote('訊息', '正在傳送簡訊給 ' + rnd(60, 240) + ' 位聯絡人…');
+  const bat = setInterval(() => { batt = Math.max(9, batt - rnd(3, 7)); setBatt(batt); }, 400);
+  await sleep(2600);
+  pnote('網路銀行', '偵測到異常登入,已被登出');
+  await sleep(2000);
+
+  // 手機自己被點
+  document.getElementById('pnotes').innerHTML = '';
+  for (const el of [...papps.children]) {
+    const [x, y] = centerOf(el); ptap(x, y); await sleep(260);
+    el.classList.add('locked'); beep(220, 0.08, 'square', 0.08); buzz(40); if (Math.random() < 0.3) tearOnce(); await sleep(150);
+  }
+  clearInterval(bat); setBatt(7);
+
+  $('#pwall').classList.add('dead'); document.body.classList.add('flick'); alarm(true);
+  $('#palert').classList.add('on'); buzz([300, 100, 300, 100, 300]);
+  await sleep(1700);
+  const stuckA = () => { const a = $('#palert'); a.classList.remove('shake'); void a.offsetWidth; a.classList.add('shake'); beep(180, 0.2, 'sawtooth', 0.15); buzz(120); };
+  $('#paBtn').onclick = stuckA;
+  // 想按「確定」?沒用,過幾秒就被鎖定
+  await sleep(2200);
+  $('#palert').classList.remove('on');
+  phoneLock();
+}
+
+function phoneLock() {
+  $('#plock').classList.add('on'); buzz([300, 100, 300, 100, 500]); tearOnce();
+  document.body.classList.remove('nocursor');
+  let total = 60; const render = () => { $('#ptimer').textContent = pad(Math.floor(total / 60)) + ':' + pad(total % 60); }; render();
+  timerInt = setInterval(() => { total--; if (total <= 15) $('#ptimer').classList.add('low');
+    if (total <= 0) { total = 0; render(); clearInterval(timerInt); return endScare(); } render(); beep(260, 0.05, 'square', 0.07); }, 1000);
+  let n = 0;
+  encInt = setInterval(() => { n += rnd(80, 260); $('#pcount').textContent = n.toLocaleString(); $('#pbar i').style.width = Math.min(97, Math.round(((60 - total) / 60) * 97)) + '%'; if (Math.random() < 0.12) tearOnce(); }, 450);
+  $('#pPay').onclick = () => { goFull(); payChaos(); };
+}
+
+function endScare() {
+  if (!IS_PHONE) return bluescreen();
+  clearInterval(timerInt); clearInterval(encInt); alarm(false); noiseOn(false);
+  document.body.classList.remove('flick', 'tear', 'nocursor'); document.querySelectorAll('.fx-pop').forEach(p => p.remove());
+  blackout();
 }
 
 function drawQR() {
