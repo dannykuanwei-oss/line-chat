@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>隨時網 App</title>
-<meta name="claude:search" content="隨時網手機 App 的練習版樣子。可以選高雄我家、東京或洛杉磯，按大大的發光按鈕假裝連線，看台灣地圖上從台北到高雄的連線動畫，還有一個酷炫的我的基地台頁面。深藍色背景加上發光的藍色和黃色，像科幻風格的連線 App。">
+<meta name="claude:search" content="隨時網手機 App 的練習版樣子。可以選高雄我家、東京或洛杉磯，按大大的發光按鈕假裝連線，看台灣地圖上從台北到高雄的連線動畫，還有一個酷炫的我的基地台頁面，以及用練習點數儲值、購買每日吃到飽的儲值頁。深藍色背景加上發光的藍色和黃色，像科幻風格的連線 App。">
 <link href="https://fonts.googleapis.com/css2?family=Chiron+GoRound+TC:wght@500;800&display=swap" rel="stylesheet">
 <style>
 /* VOICE occasion: a child's own app, cool and glowing, still easy to tap
@@ -55,10 +55,27 @@ h2{font-size:18px;margin:16px 0 10px}
 .list div{display:flex;justify-content:space-between;gap:10px;padding:10px 0;border-bottom:1px solid var(--line)}
 .list div:last-child{border-bottom:0}
 .list b{color:var(--cyan);white-space:nowrap}
-.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));border-top:1px solid var(--line);background:#081230;padding:6px 6px 14px}
+.tabs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:1px solid var(--line);background:#081230;padding:6px 6px 14px}
 .tab{background:none;border:0;color:var(--mute);font-family:inherit;font-size:13px;display:grid;justify-items:center;gap:2px;padding:6px;cursor:pointer;min-height:52px;border-radius:14px}
 .tab svg{width:26px;height:26px}
 .tab.on{color:var(--cyan)}
+.wallet{border-radius:24px;padding:18px;background:linear-gradient(135deg,#2f7bff,#1238a8);box-shadow:0 10px 30px rgba(47,123,255,.4);position:relative;overflow:hidden}
+.wallet::after{content:"";position:absolute;right:-40px;top:-40px;width:160px;height:160px;border-radius:50%;border:18px solid rgba(255,255,255,.12)}
+.wallet span{font-size:14px;color:#d6e4ff}
+.wallet b{display:block;font-size:40px;line-height:1.1;white-space:nowrap}
+.top{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-top:10px}
+.top button,.buy{font-family:inherit;font-weight:800;font-size:16px;border-radius:14px;border:2px solid var(--line);background:var(--panel);color:var(--ink);min-height:48px;cursor:pointer}
+.top button:active,.buy:active{transform:scale(.97)}
+.pass{display:flex;align-items:center;gap:12px;padding:12px 14px;margin-bottom:8px;border-radius:18px;border:2px solid var(--line);background:var(--panel)}
+.pass div{flex:1}
+.pass small{display:block;color:var(--mute);font-size:13px}
+.pass .buy{min-width:84px;padding:0 10px;border-color:var(--sun);color:var(--sun);white-space:nowrap}
+.pass .buy:disabled{opacity:.4;cursor:default}
+.active{border-color:var(--sun);box-shadow:0 0 22px rgba(255,197,49,.35)}
+.count{font-size:22px;font-weight:800;color:var(--sun);white-space:nowrap}
+.toast{position:absolute;left:50%;bottom:90px;transform:translateX(-50%);background:var(--sun);color:#0b1b3a;font-weight:800;padding:10px 18px;border-radius:999px;white-space:nowrap;opacity:0;transition:opacity .3s;pointer-events:none}
+.toast.show{opacity:1}
+.tab:focus-visible,.top button:focus-visible,.buy:focus-visible{outline:3px solid var(--cyan);outline-offset:2px}
 @media(prefers-reduced-motion:no-preference){.beam{animation:dash 1s linear infinite}.wave{animation:wave 2.4s ease-out infinite;transform-origin:center;transform-box:fill-box}.wave:nth-of-type(2){animation-delay:.8s}.wave:nth-of-type(3){animation-delay:1.6s}.spin{animation:spin 1s linear infinite;transform-origin:center;transform-box:fill-box}}
 @keyframes dash{to{stroke-dashoffset:-24}}
 @keyframes wave{from{opacity:1;transform:scale(.25)}to{opacity:0;transform:scale(1)}}
@@ -123,6 +140,16 @@ h2{font-size:18px;margin:16px 0 10px}
       <p class="note" style="margin-top:12px">真的做法：高雄家放一支舊手機，裝 Tailscale 打開「當作出口」，插電一直開著。</p>
     </section>
 
+    <section class="view" id="v-wallet" hidden>
+      <div class="wallet" style="margin-top:6px"><span>我的點數</span><b id="bal">0 點</b><span>1 點 = 1 元（練習用的點數）</span></div>
+      <h2>儲值</h2>
+      <div class="top"><button type="button" data-add="100">+100</button><button type="button" data-add="300">+300</button><button type="button" data-add="500">+500</button></div>
+      <div id="activeBox"></div>
+      <h2>買吃到飽</h2>
+      <div id="passes"></div>
+      <p class="note">練習版：點數是假的，不會花到真的錢。真的「吃到飽」通常每天用超過一定的量後會變慢。</p>
+    </section>
+
     <section class="view" id="v-me" hidden>
       <h2 style="margin-top:6px">我的帳號</h2>
       <div class="list">
@@ -134,10 +161,12 @@ h2{font-size:18px;margin:16px 0 10px}
       <p class="note" style="margin-top:12px">畫面上的數字都是範例。</p>
     </section>
   </main>
+  <div class="toast" id="toast"></div>
   <nav class="tabs">
     <button class="tab on" type="button" data-v="home"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M8 9a7 7 0 1 0 10 0M13 3v10" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linecap="round"/></svg>連線</button>
-    <button class="tab" type="button" data-v="tower"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M8 24 L13 6 L18 24M10 17h6" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linejoin="round"/><circle cx="13" cy="5" r="2.6" fill="currentColor"/></svg>我的基地台</button>
-    <button class="tab" type="button" data-v="me"><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="9" r="5" stroke="currentColor" stroke-width="2.6" fill="none"/><path d="M4 24c1-5 5-7 9-7s8 2 9 7" stroke="currentColor" stroke-width="2.6" fill="none"/></svg>我的帳號</button>
+    <button class="tab" type="button" data-v="tower"><svg viewBox="0 0 26 26" aria-hidden="true"><path d="M8 24 L13 6 L18 24M10 17h6" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linejoin="round"/><circle cx="13" cy="5" r="2.6" fill="currentColor"/></svg>基地台</button>
+    <button class="tab" type="button" data-v="wallet"><svg viewBox="0 0 26 26" aria-hidden="true"><rect x="3" y="7" width="20" height="15" rx="3" stroke="currentColor" stroke-width="2.6" fill="none"/><path d="M6 7l11-4 2 4" stroke="currentColor" stroke-width="2.6" fill="none" stroke-linejoin="round"/><circle cx="18" cy="15" r="2" fill="currentColor"/></svg>儲值</button>
+    <button class="tab" type="button" data-v="me"><svg viewBox="0 0 26 26" aria-hidden="true"><circle cx="13" cy="9" r="5" stroke="currentColor" stroke-width="2.6" fill="none"/><path d="M4 24c1-5 5-7 9-7s8 2 9 7" stroke="currentColor" stroke-width="2.6" fill="none"/></svg>帳號</button>
   </nav>
 </div>
 </div>
@@ -162,6 +191,41 @@ const ICON = {
   globe: '<svg viewBox="0 0 38 38" aria-hidden="true"><circle cx="19" cy="19" r="19" fill="#13265a"/><circle cx="19" cy="19" r="11" stroke="#3fe0ff" stroke-width="2.4" fill="none"/><path d="M8 19h22M19 8c-6 7-6 15 0 22M19 8c6 7 6 15 0 22" stroke="#3fe0ff" stroke-width="2" fill="none"/></svg>',
 };
 let st = { region: 'khh', on: false, busy: false, since: 0 };
+const PASSES = [
+  { id: 'tw', name: '台灣 吃到飽', days: 1, price: 50, place: '台灣' },
+  { id: 'jp', name: '日本 吃到飽', days: 1, price: 99, place: '日本' },
+  { id: 'us', name: '美國 吃到飽', days: 1, price: 129, place: '美國' },
+  { id: 'jp5', name: '日本 吃到飽 5 天', days: 5, price: 399, place: '日本' },
+];
+let wallet = { bal: 300, pass: null, until: 0 };
+try { const w = JSON.parse(localStorage.getItem('ssw-wallet') || 'null'); if (w && typeof w.bal === 'number') wallet = w; } catch (e) {}
+const saveW = () => { try { localStorage.setItem('ssw-wallet', JSON.stringify(wallet)); } catch (e) {} };
+const passOn = () => wallet.pass && wallet.until > Date.now();
+let toastT = null;
+function toast(t) { const el = $('toast'); el.textContent = t; el.classList.add('show'); clearTimeout(toastT); toastT = setTimeout(() => el.classList.remove('show'), 1800); }
+function left() {
+  const s = Math.max(0, Math.floor((wallet.until - Date.now()) / 1000));
+  const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return (d ? d + ' 天 ' : '') + String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0') + ':' + String(x).padStart(2, '0');
+}
+function renderWallet() {
+  $('bal').textContent = wallet.bal.toLocaleString('zh-TW') + ' 點';
+  const p = PASSES.find((x) => x.id === wallet.pass);
+  $('activeBox').innerHTML = passOn() && p ? `<h2>使用中</h2><div class="pass active"><div>${p.name}<small>無限用，還剩</small></div><span class="count" id="cd">${left()}</span></div>` : '';
+  $('passes').innerHTML = PASSES.map((x) => `<div class="pass"><div>${x.name}<small>${x.days} 天・無限用</small></div><button class="buy" type="button" data-buy="${x.id}" ${wallet.bal < x.price ? 'disabled' : ''}>${x.price} 點</button></div>`).join('');
+  $('passes').querySelectorAll('[data-buy]').forEach((b) => b.addEventListener('click', () => {
+    const x = PASSES.find((y) => y.id === b.dataset.buy);
+    if (wallet.bal < x.price) return;
+    wallet.bal -= x.price;
+    const base = passOn() && wallet.pass === x.id ? wallet.until : Date.now();
+    wallet.pass = x.id; wallet.until = base + x.days * 86400000;
+    saveW(); renderWallet(); paint();
+    toast('買好了！' + x.name + '開始囉');
+  }));
+}
+document.querySelectorAll('[data-add]').forEach((b) => b.addEventListener('click', () => {
+  wallet.bal += Number(b.dataset.add); saveW(); renderWallet(); toast('儲值成功 +' + b.dataset.add + ' 點');
+}));
 
 function drawMap() {
   const r = PLACES[st.region], from = PLACES.taipei;
@@ -199,7 +263,8 @@ function paint() {
   p.setAttribute('aria-pressed', String(st.on));
   $('powerTxt').textContent = st.busy ? '連線中' : st.on ? '已連線' : '連線';
   $('state').firstChild.textContent = st.busy ? '正在連到' + r.name + '…' : st.on ? '已連到' + r.name : '還沒連線';
-  $('stateSub').textContent = st.on ? (r.id === 'khh' ? '網路從高雄家出去，像在家一樣' : '網路從' + r.name + '出去') : st.busy ? '請等一下' : '按一下大按鈕';
+  const pp = PASSES.find((x) => x.id === wallet.pass);
+  $('stateSub').textContent = st.on ? (r.id === 'khh' ? '網路從高雄家出去，像在家一樣' : '網路從' + r.name + '出去') + (passOn() && pp ? '・' + pp.name + '中' : '') : st.busy ? '請等一下' : '按一下大按鈕';
   $('sDown').textContent = st.on ? r.down : 0;
   $('sPing').textContent = st.on ? r.ms : '--';
   renderRegions();
@@ -218,14 +283,17 @@ $('power').addEventListener('click', () => {
 setInterval(() => {
   const s = st.on ? Math.floor((Date.now() - st.since) / 1000) : 0;
   $('sTime').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0');
+  if ($('cd')) $('cd').textContent = left();
+  if (wallet.pass && !passOn() && $('activeBox').innerHTML) renderWallet();
   const d = new Date();
   $('clock').textContent = d.getHours() + ':' + String(d.getMinutes()).padStart(2, '0');
 }, 1000);
 
 document.querySelectorAll('.tab').forEach((t) => t.addEventListener('click', () => {
   document.querySelectorAll('.tab').forEach((x) => x.classList.toggle('on', x === t));
-  ['home', 'tower', 'me'].forEach((v) => { $('v-' + v).hidden = v !== t.dataset.v; });
+  ['home', 'tower', 'wallet', 'me'].forEach((v) => { $('v-' + v).hidden = v !== t.dataset.v; });
 }));
+renderWallet();
 paint();
 }
 </script>
