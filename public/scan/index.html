@@ -1,0 +1,382 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="theme-color" content="#0b1a2e">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<title>手機安全檢測</title>
+<style>
+  * { box-sizing:border-box; -webkit-tap-highlight-color:transparent; user-select:none; -webkit-user-select:none; }
+  html, body { height:100%; margin:0; }
+  body { font-family:system-ui,-apple-system,"Noto Sans TC","PingFang TC",sans-serif; color:#fff; background:#0b1a2e; overflow:hidden; height:100dvh; transition:background .6s; }
+  body.danger { background:#2a0709; }
+  .screen { position:fixed; inset:0; display:none; flex-direction:column; padding:max(18px, env(safe-area-inset-top)) 18px max(18px, env(safe-area-inset-bottom)); }
+  .screen.on { display:flex; }
+  .mono { font-family:ui-monospace,"SF Mono",Menlo,Consolas,monospace; }
+  button { font:inherit; cursor:pointer; border:0; }
+  .btn { width:100%; padding:15px; border-radius:14px; font-size:17px; font-weight:700; color:#fff; background:linear-gradient(135deg,#22c58b,#0f9b6c); box-shadow:0 6px 18px rgba(34,197,139,.35); }
+  .btn.red { background:linear-gradient(135deg,#ff4d4f,#c4161c); box-shadow:0 6px 18px rgba(255,77,79,.4); }
+  .btn:active { transform:scale(.98); }
+
+  /* ---------- 首頁 ---------- */
+  header { display:flex; align-items:center; gap:10px; font-weight:700; font-size:17px; }
+  header .logo { width:32px; height:32px; border-radius:9px; background:linear-gradient(135deg,#22c58b,#1a73e8); display:flex; align-items:center; justify-content:center; font-size:18px; }
+  #home .mid { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; text-align:center; gap:14px; }
+  .shield { width:150px; height:150px; border-radius:50%; background:radial-gradient(circle at 50% 40%, #1e3a5f, #0d2238); display:flex; align-items:center; justify-content:center; font-size:68px; box-shadow:0 0 0 10px rgba(34,197,139,.08), 0 0 0 22px rgba(34,197,139,.04); }
+  #home h1 { font-size:22px; margin:6px 0 0; }
+  #home p { margin:0; color:#8fa3bd; font-size:14px; line-height:1.6; }
+  .devcard { width:100%; background:#12263f; border-radius:14px; padding:12px 14px; font-size:13px; color:#b6c6da; display:grid; grid-template-columns:auto 1fr; gap:6px 12px; text-align:left; }
+  .devcard b { color:#fff; font-weight:600; text-align:right; }
+  .warnline { color:#ffcf5c; font-size:13px; }
+
+  /* ---------- 掃描中 ---------- */
+  #scan .ringwrap { position:relative; width:220px; height:220px; margin:20px auto 10px; }
+  #scan svg { width:100%; height:100%; transform:rotate(-90deg); }
+  #scan .pct { position:absolute; inset:0; display:flex; flex-direction:column; align-items:center; justify-content:center; }
+  #scan .pct b { font-size:52px; font-weight:800; }
+  #scan .pct span { font-size:13px; color:#8fa3bd; }
+  #ringFg { transition:stroke .4s; }
+  .radar { position:absolute; inset:18px; border-radius:50%; background:conic-gradient(from 0deg, rgba(34,197,139,.35), transparent 30%); animation:spin 1.4s linear infinite; }
+  body.danger .radar { background:conic-gradient(from 0deg, rgba(255,77,79,.45), transparent 30%); }
+  @keyframes spin { to { transform:rotate(360deg); } }
+  #scanStep { text-align:center; font-weight:700; font-size:16px; }
+  #scanFile { text-align:center; font-size:11.5px; color:#6f86a3; height:16px; overflow:hidden; white-space:nowrap; text-overflow:ellipsis; margin-top:4px; }
+  .stats { display:flex; gap:10px; margin:16px 0 10px; }
+  .stats div { flex:1; background:#12263f; border-radius:12px; padding:10px 6px; text-align:center; font-size:12px; color:#8fa3bd; }
+  body.danger .stats div, body.danger .devcard, body.danger #threats li { background:#3a1014; }
+  .stats b { display:block; font-size:20px; color:#fff; }
+  .stats .bad b { color:#ff5a5f; }
+  #threats { list-style:none; margin:0; padding:0; flex:1; overflow:hidden; display:flex; flex-direction:column; gap:7px; }
+  #threats li { background:#12263f; border-radius:11px; padding:9px 12px; font-size:13px; display:flex; gap:10px; align-items:center; animation:pop .3s; }
+  #threats li i { font-style:normal; font-size:20px; }
+  #threats li div { flex:1; min-width:0; }
+  #threats li small { display:block; color:#ff8a8d; font-size:11px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis; }
+  #threats li em { font-style:normal; font-size:11px; font-weight:700; padding:3px 7px; border-radius:6px; background:#ff4d4f; }
+  #threats li em.mid { background:#f59e0b; }
+  @keyframes pop { from { transform:translateY(10px); opacity:0; } }
+
+  /* ---------- 結果 ---------- */
+  #result { text-align:center; }
+  #result .mid { flex:1; display:flex; flex-direction:column; align-items:center; justify-content:center; gap:12px; }
+  .bigx { width:120px; height:120px; border-radius:50%; background:#ff4d4f; display:flex; align-items:center; justify-content:center; font-size:62px; animation:pulse 1s infinite; }
+  @keyframes pulse { 50% { box-shadow:0 0 0 18px rgba(255,77,79,.15); } }
+  #result h1 { margin:0; font-size:24px; color:#ff6b6e; }
+  #result p { margin:0; color:#e6b8ba; font-size:14px; line-height:1.6; }
+  .meters { width:100%; display:grid; grid-template-columns:1fr 1fr; gap:10px; margin:6px 0; }
+  .meters div { background:#3a1014; border-radius:12px; padding:10px; font-size:12px; color:#e6b8ba; }
+  .meters b { display:block; font-size:22px; color:#fff; }
+
+  /* ---------- 清除中 / 鎖定 ---------- */
+  #clean .mid, #lock .mid { flex:1; display:flex; flex-direction:column; justify-content:center; gap:14px; }
+  .bar { height:12px; background:#3a1014; border-radius:6px; overflow:hidden; }
+  .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#ff4d4f,#ffb020); transition:width .25s; }
+  #log { font-size:12px; line-height:1.55; color:#ffd2d3; height:44vh; overflow:hidden; display:flex; flex-direction:column; justify-content:flex-end; background:#140304; border-radius:10px; padding:10px; }
+  #log .ok { color:#7ee2b0; } #log .er { color:#ff6b6e; } #log .w { color:#ffcf5c; }
+  #lock { background:#000; text-align:center; align-items:center; justify-content:center; }
+  #lock .mid { align-items:center; }
+  #lock .pad { font-size:76px; animation:pulse2 1.2s infinite; }
+  @keyframes pulse2 { 50% { transform:scale(1.08); } }
+  #lock h1 { color:#ff4d4f; margin:0; font-size:26px; }
+  #lock p { color:#aaa; font-size:14px; margin:0; line-height:1.6; }
+  #countdown { font-size:44px; font-weight:800; color:#fff; letter-spacing:2px; }
+
+  /* ---------- 揭曉 ---------- */
+  #reveal { background:linear-gradient(160deg,#ffcf3f,#ff7ab6 55%,#7b6cff); color:#222; text-align:center; align-items:center; justify-content:center; gap:14px; }
+  #reveal .face { font-size:110px; animation:bounce .8s infinite alternate; }
+  @keyframes bounce { to { transform:translateY(-14px) rotate(-6deg); } }
+  #reveal h1 { font-size:34px; margin:0; }
+  #reveal p { margin:0; font-size:15px; line-height:1.7; max-width:340px; }
+  #reveal .row { display:flex; gap:10px; width:min(340px,100%); margin-top:10px; }
+  #reveal .row button { flex:1; padding:14px; border-radius:14px; font-size:15px; font-weight:700; background:#fff; color:#333; box-shadow:0 4px 14px rgba(0,0,0,.15); }
+  #reveal .row button.pri { background:#222; color:#fff; }
+  .confetti { position:fixed; top:-20px; width:10px; height:14px; z-index:5; pointer-events:none; animation:fall linear forwards; }
+  @keyframes fall { to { transform:translateY(110vh) rotate(720deg); } }
+
+  /* 逃生口:連點右上角 5 下直接揭曉 */
+  #escape { position:fixed; top:0; right:0; width:60px; height:60px; z-index:99; }
+  #shake.on { animation:shake .4s; }
+  @keyframes shake { 20%{transform:translateX(-8px)} 40%{transform:translateX(8px)} 60%{transform:translateX(-5px)} 80%{transform:translateX(5px)} }
+</style>
+</head>
+<body>
+<div id="shake">
+
+<!-- 首頁 -->
+<section id="home" class="screen on">
+  <header><div class="logo">🛡️</div>手機安全檢測</header>
+  <div class="mid">
+    <div class="shield">📱</div>
+    <h1>偵測到您的手機可能有風險</h1>
+    <p>建議立即進行完整掃描,<br>檢查病毒、木馬與隱私外洩。</p>
+    <div class="devcard" id="devcard"></div>
+    <div class="warnline">⚠️ 已 <span id="daysAgo">47</span> 天未掃描</div>
+  </div>
+  <button class="btn" id="startBtn">立即掃描</button>
+</section>
+
+<!-- 掃描中 -->
+<section id="scan" class="screen">
+  <header><div class="logo">🛡️</div>正在掃描…</header>
+  <div class="ringwrap">
+    <div class="radar"></div>
+    <svg viewBox="0 0 100 100"><circle cx="50" cy="50" r="44" fill="none" stroke="#1b3352" stroke-width="7"/>
+      <circle id="ringFg" cx="50" cy="50" r="44" fill="none" stroke="#22c58b" stroke-width="7" stroke-linecap="round" stroke-dasharray="276.5" stroke-dashoffset="276.5"/></svg>
+    <div class="pct"><b id="pct">0%</b><span id="pctSub">掃描中</span></div>
+  </div>
+  <div id="scanStep">正在掃描 相簿…</div>
+  <div id="scanFile" class="mono"></div>
+  <div class="stats">
+    <div><b id="nFiles">0</b>已掃描檔案</div>
+    <div class="bad"><b id="nThreats">0</b>發現威脅</div>
+    <div><b id="nTemp">--</b>手機溫度</div>
+  </div>
+  <ul id="threats"></ul>
+</section>
+
+<!-- 結果 -->
+<section id="result" class="screen">
+  <div class="mid">
+    <div class="bigx">⚠️</div>
+    <h1>發現 <span id="rCount">0</span> 個嚴重威脅!</h1>
+    <p>您的照片、聊天紀錄與帳號密碼<br>正在被上傳到不明伺服器。</p>
+    <div class="meters">
+      <div><b id="mBatt">--</b>電池</div>
+      <div><b id="mUp">0 MB</b>已外洩資料</div>
+      <div><b id="mCam">開啟中</b>相機狀態</div>
+      <div><b id="mMic">錄音中</b>麥克風</div>
+    </div>
+  </div>
+  <button class="btn red" id="cleanBtn">立即清除病毒</button>
+</section>
+
+<!-- 清除中 -->
+<section id="clean" class="screen">
+  <header><div class="logo">🧹</div>正在清除威脅…</header>
+  <div class="mid">
+    <div class="bar"><i id="cleanBar"></i></div>
+    <div id="log" class="mono"></div>
+  </div>
+</section>
+
+<!-- 鎖定 -->
+<section id="lock" class="screen">
+  <div class="mid">
+    <div class="pad">🔒</div>
+    <h1>手機已被鎖定</h1>
+    <p>病毒已取得系統控制權。<br>所有照片將在倒數結束後刪除。</p>
+    <div id="countdown" class="mono">00:10</div>
+    <p id="lockDev"></p>
+  </div>
+</section>
+
+<!-- 揭曉 -->
+<section id="reveal" class="screen">
+  <div class="face">😜</div>
+  <h1>你被整了!</h1>
+  <p>放心,你的手機什麼事都沒有 😂<br>這只是一個網頁,沒有掃描、沒有病毒、<br>也沒有讀取或上傳任何東西。</p>
+  <div class="row">
+    <button class="pri" id="shareBtn">📤 拿去整朋友</button>
+    <button id="againBtn">🔁 再看一次</button>
+  </div>
+</section>
+
+</div>
+<div id="escape"></div>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const sleep = (ms) => new Promise(r => setTimeout(r, ms));
+const rand = (a, b) => a + Math.random() * (b - a);
+const pick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+const buzz = (p) => { try { navigator.vibrate && navigator.vibrate(p); } catch {} };
+function show(id) { document.querySelectorAll('.screen').forEach(s => s.classList.toggle('on', s.id === id)); }
+function shake() { const s = $('shake'); s.classList.remove('on'); void s.offsetWidth; s.classList.add('on'); }
+
+// ---------- 裝置偵測(只在本機讀,不送出) ----------
+const ua = navigator.userAgent;
+const IS_IOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+const IS_ANDROID = /Android/.test(ua);
+let MODEL = '您的裝置', OSNAME = '未知系統';
+if (IS_IOS) {
+  MODEL = /iPad/.test(ua) ? 'iPad' : 'iPhone';
+  const v = ua.match(/OS (\d+)[_.](\d+)/); OSNAME = 'iOS' + (v ? ' ' + v[1] + '.' + v[2] : '');
+} else if (IS_ANDROID) {
+  const m = ua.match(/Android ([\d.]+); ([^;)]+)/);
+  const mm = m && m[2].replace(/ Build.*/, '').trim();
+  MODEL = (mm && mm !== 'K' && mm.length < 30) ? mm : 'Android 手機';
+  OSNAME = 'Android' + (m ? ' ' + m[1] : '');
+} else {
+  MODEL = /Windows/.test(ua) ? 'Windows 電腦' : /Mac/.test(ua) ? 'Mac 電腦' : '電腦';
+  OSNAME = /Windows/.test(ua) ? 'Windows' : /Mac/.test(ua) ? 'macOS' : 'Linux';
+}
+const conn = navigator.connection && navigator.connection.effectiveType ? navigator.connection.effectiveType.toUpperCase() : (navigator.onLine ? '已連線' : '離線');
+let battery = null;
+(navigator.getBattery ? navigator.getBattery() : Promise.reject()).then(b => { battery = b; renderDev(); }).catch(() => {});
+function battPct() { return battery ? Math.round(battery.level * 100) : null; }
+function renderDev() {
+  const b = battPct();
+  $('devcard').innerHTML =
+    `<span>裝置</span><b>${MODEL}</b><span>系統</span><b>${OSNAME}</b>` +
+    `<span>螢幕</span><b>${screen.width}×${screen.height}</b><span>網路</span><b>${conn}</b>` +
+    (b !== null ? `<span>電池</span><b>${b}%</b>` : '') +
+    `<span>安全狀態</span><b style="color:#ffcf5c">未知</b>`;
+}
+renderDev();
+$('daysAgo').textContent = Math.floor(rand(23, 120));
+$('lockDev').textContent = MODEL + ' · ' + OSNAME;
+
+// ---------- 假資料 ----------
+const AREAS = ['相簿', '聯絡人', '簡訊', '通話紀錄', '下載資料夾', '瀏覽器紀錄', '已安裝 App', '聊天紀錄', '系統檔案', '密碼與帳號'];
+const PATHS = ['/DCIM/Camera/IMG_', '/Download/', '/Documents/', '/Pictures/Screenshots/Screenshot_', '/data/app/', '/Android/media/', '/var/mobile/Media/', '/cache/tmp_'];
+const EXTS = ['.jpg', '.png', '.mp4', '.apk', '.db', '.pdf', '.dat', '.heic'];
+const THREATS = [
+  ['🦠', 'Trojan.SpyPhoto', '正在偷看你的相簿', 'hi'],
+  ['🐛', 'Worm.ChatLeak', '複製你的聊天紀錄', 'hi'],
+  ['👁️', 'Spy.CamWatch', '相機在背景被開啟', 'hi'],
+  ['🎙️', 'Spy.MicRecorder', '麥克風持續錄音中', 'hi'],
+  ['💸', 'Adware.PopupKing', '每分鐘彈出 200 個廣告', 'mid'],
+  ['🔑', 'Stealer.Password', '讀取已儲存的密碼', 'hi'],
+  ['📍', 'Tracker.GPS', '每 5 秒回報你的位置', 'mid'],
+  ['🔋', 'Miner.BatteryEater', '偷偷用手機挖礦', 'mid'],
+  ['🤳', 'Fake.SelfieBot', '把你的自拍傳給前任', 'hi'],
+  ['🍜', 'Virus.NoodleHunger', '讓你半夜一直想吃泡麵', 'mid'],
+  ['📞', 'Dialer.CallMom', '自動打給媽媽說你沒吃飯', 'mid'],
+  ['🎵', 'Rick.Roller', '偷偷把鬧鐘改成怪歌', 'mid'],
+];
+const fakeFile = () => pick(PATHS) + Math.floor(rand(10000000, 99999999)) + pick(EXTS);
+
+function addThreat([ic, name, desc, lv]) {
+  const li = document.createElement('li');
+  li.innerHTML = `<i>${ic}</i><div><b class="mono">${name}</b><small>${desc}</small></div><em class="${lv}">${lv === 'hi' ? '高危' : '中危'}</em>`;
+  $('threats').prepend(li);
+  while ($('threats').children.length > 6) $('threats').lastChild.remove();
+}
+
+// ---------- 掃描流程 ----------
+let running = false;
+async function startScan() {
+  if (running) return; running = true;
+  try { const el = document.documentElement; (el.requestFullscreen || el.webkitRequestFullscreen)?.call(el); } catch {}
+  document.body.classList.remove('danger');
+  $('threats').innerHTML = ''; $('nThreats').textContent = '0'; $('nFiles').textContent = '0';
+  $('ringFg').style.stroke = '#22c58b';
+  show('scan');
+
+  const order = THREATS.slice().sort(() => Math.random() - .5);
+  let files = 0, found = 0, temp = rand(31, 34);
+  const total = 220; // 約 22 秒
+  for (let i = 0; i <= total; i++) {
+    const p = Math.min(100, Math.round(i / total * 100));
+    $('pct').textContent = p + '%';
+    $('ringFg').style.strokeDashoffset = 276.5 * (1 - p / 100);
+    $('scanStep').textContent = '正在掃描 ' + AREAS[Math.min(AREAS.length - 1, Math.floor(i / total * AREAS.length))] + '…';
+    files += Math.floor(rand(8, 60)); $('nFiles').textContent = files.toLocaleString();
+    $('scanFile').textContent = fakeFile();
+    if (found > 0) temp += rand(.02, .12);
+    $('nTemp').textContent = temp.toFixed(1) + '°';
+
+    // 前 15% 一片祥和,之後開始「發現」病毒,越後面越多
+    if (i > total * .15 && found < order.length && Math.random() < .02 + i / total * .06) {
+      addThreat(order[found++]);
+      $('nThreats').textContent = found;
+      buzz(found > 3 ? [120, 60, 120] : 80);
+      if (found === 3) { document.body.classList.add('danger'); $('ringFg').style.stroke = '#ff4d4f'; $('pctSub').textContent = '發現威脅!'; shake(); }
+    }
+    await sleep(found > 5 ? 120 : 90);
+  }
+  // 保底:至少 7 個
+  while (found < 7) { addThreat(order[found++]); $('nThreats').textContent = found; buzz(80); await sleep(250); }
+  await sleep(500);
+  showResult(found, temp);
+}
+
+async function showResult(found, temp) {
+  $('rCount').textContent = found;
+  const b = battPct();
+  $('mBatt').textContent = b !== null ? b + '% ↓' : '快速下降';
+  show('result'); buzz([300, 100, 300]); shake();
+  let mb = 0;
+  const t = setInterval(() => {
+    if (!$('result').classList.contains('on')) return clearInterval(t);
+    mb += rand(1.2, 6.8); $('mUp').textContent = mb.toFixed(1) + ' MB';
+    if (b !== null) $('mBatt').textContent = Math.max(1, b - Math.floor(mb / 15)) + '% ↓';
+  }, 300);
+  running = false;
+}
+
+async function startClean() {
+  show('clean');
+  const log = $('log'); log.innerHTML = '';
+  const line = (t, c = '') => { const d = document.createElement('div'); d.className = c; d.textContent = t; log.append(d); while (log.children.length > 40) log.firstChild.remove(); };
+  const steps = [
+    ['> 初始化清除引擎…', ''], ['[OK] 載入病毒碼 v2026.12', 'ok'],
+    ['> 隔離 Trojan.SpyPhoto…', ''], ['[OK] 已隔離', 'ok'],
+    ['> 隔離 Worm.ChatLeak…', ''], ['[OK] 已隔離', 'ok'],
+    ['> 隔離 Stealer.Password…', ''], ['[!] 檔案正在使用中,重試…', 'w'], ['[!] 重試 2/3…', 'w'],
+    ['[ERR] 存取被拒:病毒已取得系統權限', 'er'],
+    ['[ERR] 清除引擎被停用', 'er'], ['[ERR] 偵測到反制行為', 'er'],
+    ['!!! 系統控制權轉移中 !!!', 'er'],
+  ];
+  let w = 0;
+  for (const [t, c] of steps) {
+    line(t, c);
+    w = Math.min(c === 'er' ? w : w + rand(7, 14), 78);
+    $('cleanBar').style.width = w + '%';
+    for (let k = 0; k < 3 && c !== 'er'; k++) { await sleep(110); line('  ' + fakeFile(), ''); }
+    if (c === 'er') { buzz(200); shake(); }
+    await sleep(c === 'er' ? 650 : 420);
+  }
+  await sleep(600);
+  lockScreen();
+}
+
+async function lockScreen() {
+  show('lock'); buzz([500, 200, 500, 200, 500]);
+  for (let s = 10; s >= 0; s--) {
+    $('countdown').textContent = '00:' + String(s).padStart(2, '0');
+    if (s <= 3) buzz(150);
+    await sleep(1000);
+  }
+  reveal();
+}
+
+function reveal() {
+  if ($('reveal').classList.contains('on')) return;
+  running = false;
+  document.body.classList.remove('danger');
+  try { (document.exitFullscreen || document.webkitExitFullscreen)?.call(document); } catch {}
+  show('reveal'); buzz(0);
+  const colors = ['#ff4d4f', '#22c58b', '#1a73e8', '#ffcf3f', '#ff7ab6', '#7b6cff', '#fff'];
+  for (let i = 0; i < 90; i++) {
+    const c = document.createElement('div');
+    c.className = 'confetti';
+    c.style.left = rand(0, 100) + 'vw';
+    c.style.background = pick(colors);
+    c.style.animationDuration = rand(2, 4.5) + 's';
+    c.style.animationDelay = rand(0, 1.2) + 's';
+    document.body.append(c);
+    setTimeout(() => c.remove(), 6000);
+  }
+}
+
+$('startBtn').onclick = startScan;
+$('cleanBtn').onclick = startClean;
+$('againBtn').onclick = () => { show('home'); renderDev(); };
+$('shareBtn').onclick = async () => {
+  const url = location.origin + location.pathname;
+  const data = { title: '手機安全檢測', text: '你的手機好像怪怪的,快掃一下 👇', url };
+  try {
+    if (navigator.share) await navigator.share(data);
+    else { await navigator.clipboard.writeText(url); $('shareBtn').textContent = '✅ 已複製網址'; }
+  } catch {}
+};
+
+// 逃生口:連點右上角 5 下直接揭曉
+let taps = 0, tapT;
+$('escape').addEventListener('click', () => { taps++; clearTimeout(tapT); tapT = setTimeout(() => taps = 0, 1500); if (taps >= 5) { taps = 0; reveal(); } });
+</script>
+</body>
+</html>
