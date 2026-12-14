@@ -21,3 +21,20 @@ services:
         generateValue: true
       - key: SESSION_SECRET
         generateValue: true
+  - type: web
+    name: duo-ai
+    runtime: node
+    plan: free
+    rootDir: ai
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: ANTHROPIC_API_KEY
+        sync: false
+      - key: OPENAI_API_KEY
+        sync: false
+      - key: TWA_PACKAGE
+        sync: false
+      - key: TWA_SHA256
+        sync: false

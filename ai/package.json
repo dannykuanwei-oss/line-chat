@@ -1,0 +1,18 @@
+{
+  "name": "duo-ai-server",
+  "version": "1.0.0",
+  "description": "雙 AI 助理 App 的後端：同時串接 Claude 與 ChatGPT，API 金鑰只放在伺服器",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "license": "ISC",
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.21.0",
+    "openai": "^7.74.1"
+  }
+}
