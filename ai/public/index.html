@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, interactive-widget=resizes-content">
-<title>雙 AI 助理</title>
-<meta name="description" content="同時問 Claude 和 ChatGPT，比較兩個 AI 的回答">
+<title>三合一 AI 助理</title>
+<meta name="description" content="一個 AI、三種專長：聊天陪伴、知識問答、寫程式，自動交給最擅長的 AI">
 <meta name="theme-color" content="#1f2933">
 <link rel="manifest" href="/manifest.webmanifest">
 <link rel="icon" href="/icon-192.png">
@@ -12,7 +12,7 @@
 <style>
   :root {
     --bg: #f7f7f5; --fg: #1f2933; --muted: #6b7280; --card: #ecebe7; --line: #dddcd7;
-    --me: #1f2933; --me-fg: #fff; --claude: #d97757; --gpt: #10a37f; --err: #c0392b;
+    --me: #1f2933; --me-fg: #fff; --chat: #10a37f; --ask: #4285f4; --code: #d97757; --err: #c0392b;
   }
   @media (prefers-color-scheme: dark) {
     :root { --bg: #15181c; --fg: #e8eaed; --muted: #9aa0a6; --card: #23272d; --line: #33383f; --me: #7fd4b8; --me-fg: #10241d; }
@@ -28,13 +28,6 @@
   header h1 { font-size: 19px; margin: 0; flex: 1; }
   .icon-btn { background: none; border: 0; color: var(--fg); font-size: 20px; padding: 6px 10px; border-radius: 10px; cursor: pointer; }
   .icon-btn:active { background: var(--card); }
-  .modes { display: flex; margin: 0 12px 6px; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; }
-  .modes button {
-    flex: 1; border: 0; background: none; color: var(--fg); padding: 9px 4px; font-size: 15px; cursor: pointer;
-  }
-  .modes button + button { border-left: 1px solid var(--line); }
-  .modes button.on { background: var(--me); color: var(--me-fg); font-weight: 600; }
-  .modes button:disabled { opacity: .5; }
   #list { flex: 1; overflow-y: auto; padding: 8px 12px 12px; display: flex; flex-direction: column; gap: 10px; }
   .welcome { text-align: center; margin-top: 18vh; color: var(--muted); line-height: 1.8; }
   .welcome b { display: block; font-size: 28px; color: var(--fg); margin-bottom: 8px; }
@@ -44,12 +37,15 @@
   }
   .a { background: var(--card); padding: 10px 14px; border-radius: 4px 18px 18px 18px; position: relative; }
   .a .who { display: flex; align-items: center; gap: 6px; font-size: 13px; font-weight: 700; margin-bottom: 4px; }
+  .a .engine { font-weight: 400; color: var(--muted); }
+  .a pre { background: rgba(0,0,0,.06); padding: 10px; border-radius: 8px; overflow-x: auto; font-size: 13px; white-space: pre; margin: 6px 0; }
+  .welcome .skills { display: inline-block; text-align: left; margin-top: 12px; }
   .a .dot { width: 10px; height: 10px; border-radius: 50%; }
   .a .more { margin-left: auto; font-size: 18px; color: var(--muted); padding: 0 4px; line-height: 1; }
   .a .text { white-space: pre-wrap; word-break: break-word; line-height: 1.65; font-size: 16px; }
   .a .note { font-size: 13px; color: var(--muted); margin-top: 4px; }
   .a.error .note { color: var(--err); }
-  .a .retry { background: none; border: 0; color: var(--gpt); padding: 6px 0 0; font-size: 14px; cursor: pointer; }
+  .a .retry { background: none; border: 0; color: var(--chat); padding: 6px 0 0; font-size: 14px; cursor: pointer; }
   .spin { width: 12px; height: 12px; border: 2px solid currentColor; border-right-color: transparent; border-radius: 50%; animation: s .8s linear infinite; }
   @keyframes s { to { transform: rotate(360deg); } }
   .hint { font-size: 11px; color: var(--muted); padding: 0 16px; }
@@ -84,10 +80,9 @@
 </head>
 <body>
 <header>
-  <h1>雙 AI 助理</h1>
+  <h1>三合一 AI 助理</h1>
   <button class="icon-btn" id="menuBtn" aria-label="更多">⋮</button>
 </header>
-<div class="modes" id="modes"></div>
 <div id="list"></div>
 <div class="hint">AI 可能會出錯，重要資訊請再次查證。點回答右上角「⋯」可以複製或檢舉。</div>
 <form id="form">
@@ -108,17 +103,15 @@
 </dialog>
 
 <script>
-const PROVIDERS = {
-  claude: { label: 'Claude', color: 'var(--claude)' },
-  chatgpt: { label: 'ChatGPT', color: 'var(--gpt)' },
+// 三種專長（由伺服器自動判斷要交給誰）
+const SKILLS = {
+  chat: { label: '聊天陪伴', icon: '💬', color: 'var(--chat)' },
+  ask: { label: '知識問答', icon: '🔍', color: 'var(--ask)' },
+  code: { label: '寫程式', icon: '💻', color: 'var(--code)' },
 };
-const MODES = [
-  { id: 'claude', label: 'Claude', providers: ['claude'] },
-  { id: 'chatgpt', label: 'ChatGPT', providers: ['chatgpt'] },
-  { id: 'both', label: '一起問', providers: ['claude', 'chatgpt'] },
-];
+const PENDING = { label: 'AI', icon: '🤖', color: 'var(--muted)' };
 const REASONS = ['有害或危險的內容', '仇恨、騷擾或歧視', '色情或不雅內容', '錯誤或誤導的資訊', '其他'];
-const STORE = 'duoai.turns';
+const STORE = 'duoai.turns.v2';
 
 const $ = (id) => document.getElementById(id);
 const list = $('list'), input = $('input'), sendBtn = $('send');
@@ -126,56 +119,53 @@ const list = $('list'), input = $('input'), sendBtn = $('send');
 // 對話只存在這台裝置
 let turns = [];
 try { turns = JSON.parse(localStorage.getItem(STORE) || '[]'); } catch {}
-for (const t of turns) for (const a of t.answers) if (a.status === 'streaming') { a.status = 'stopped'; a.note = '已停止'; }
-let mode = localStorage.getItem('duoai.mode') || 'both';
-let controllers = []; // 進行中的請求，按停止時一起中斷
+for (const t of turns) if (t.answer.status === 'streaming') { t.answer.status = 'stopped'; t.answer.note = '已停止'; }
+let controller = null; // 進行中的請求，按停止時中斷
 
-const busy = () => controllers.length > 0;
+const busy = () => !!controller;
 function save() { localStorage.setItem(STORE, JSON.stringify(turns)); }
-
-// ---------- 模式切換 ----------
-function renderModes() {
-  $('modes').innerHTML = '';
-  for (const m of MODES) {
-    const b = document.createElement('button');
-    b.textContent = m.label;
-    b.className = m.id === mode ? 'on' : '';
-    b.disabled = busy();
-    b.onclick = () => { mode = m.id; localStorage.setItem('duoai.mode', mode); renderModes(); };
-    $('modes').append(b);
-  }
-}
 
 // ---------- 畫面 ----------
 function render() {
   const atBottom = list.scrollHeight - list.scrollTop - list.clientHeight < 80;
   list.innerHTML = '';
   if (!turns.length) {
-    list.innerHTML = '<div class="welcome"><b>👋 你好！</b>選擇要問 Claude、ChatGPT，<br>或「一起問」同時比較兩個 AI 的回答。</div>';
+    list.innerHTML = '<div class="welcome"><b>👋 你好！</b>想聊什麼都可以，我會自動找最適合的 AI 回答你：' +
+      '<div class="skills">💬 聊天、心情 → ChatGPT 陪你聊<br>🔍 問問題、查資料 → Gemini 幫你找答案<br>💻 寫程式、除錯 → Claude 幫你寫</div></div>';
   }
   for (const t of turns) {
     const q = document.createElement('div');
     q.className = 'q';
     q.textContent = t.question;
     list.append(q);
-    for (const a of t.answers) list.append(answerEl(t, a));
+    list.append(answerEl(t));
   }
   if (atBottom || busy()) list.scrollTop = list.scrollHeight;
   sendBtn.textContent = busy() ? '■' : '➤';
   sendBtn.setAttribute('aria-label', busy() ? '停止' : '送出');
   sendBtn.disabled = !busy() && !input.value.trim();
-  renderModes();
 }
 
-function answerEl(t, a) {
-  const p = PROVIDERS[a.provider];
+// 把 ``` 程式碼區塊顯示成等寬字，其他維持純文字
+function fillText(el, text) {
+  const parts = text.split(/```[^\n]*\n?/);
+  parts.forEach((part, i) => {
+    if (!part) return;
+    if (i % 2) { const pre = document.createElement('pre'); pre.textContent = part.replace(/\n$/, ''); el.append(pre); }
+    else el.append(document.createTextNode(part));
+  });
+}
+
+function answerEl(t) {
+  const a = t.answer;
+  const skill = SKILLS[a.skill] || PENDING;
   const el = document.createElement('div');
   el.className = 'a' + (a.status === 'error' ? ' error' : '');
   const who = document.createElement('div');
   who.className = 'who';
-  who.style.color = p.color;
-  who.innerHTML = `<span class="dot" style="background:${p.color}"></span>`;
-  who.append(p.label);
+  who.style.color = skill.color;
+  who.append(`${skill.icon} ${skill.label}`);
+  if (a.engine) { const e = document.createElement('span'); e.className = 'engine'; e.textContent = `· ${a.engine}`; who.append(e); }
   if (a.status === 'streaming') { const s = document.createElement('span'); s.className = 'spin'; who.append(s); }
   if (a.text) {
     const more = document.createElement('span');
@@ -189,45 +179,42 @@ function answerEl(t, a) {
   el.append(who);
   const text = document.createElement('div');
   text.className = 'text';
-  text.textContent = a.text || (a.status === 'streaming' ? '思考中…' : '');
+  if (a.text) fillText(text, a.text);
+  else if (a.status === 'streaming') text.textContent = a.skill ? '思考中…' : '判斷誰最適合回答…';
   el.append(text);
   if (a.note) { const n = document.createElement('div'); n.className = 'note'; n.textContent = a.note; el.append(n); }
   if ((a.status === 'error' || a.status === 'stopped') && !busy()) {
     const r = document.createElement('button');
     r.className = 'retry'; r.textContent = '重新回答';
-    r.onclick = () => retry(t, a.provider);
+    r.onclick = () => retry(t);
     el.append(r);
   }
   return el;
 }
 
-// ---------- 對話上下文 ----------
-// 這家 AI 自己有回答就用自己的；只有另一家回答時，標上名字讓兩家共享同一段對話
-function buildHistory(past, question, provider, maxTurns = 20) {
+// ---------- 對話上下文：最近 20 輪已完成的問答 ----------
+function buildHistory(past, question, maxTurns = 20) {
   const out = [];
   for (const t of past.slice(-maxTurns)) {
-    const ok = (a) => a.status === 'done' && a.text.trim();
-    const own = t.answers.find((a) => a.provider === provider && ok(a));
-    const other = t.answers.find((a) => a.provider !== provider && ok(a));
-    if (!own && !other) continue;
-    out.push({ role: 'user', content: t.question });
-    out.push({ role: 'assistant', content: own ? own.text : `（以下是 ${PROVIDERS[other.provider].label} 的回答）\n${other.text}` });
+    if (t.answer.status !== 'done' || !t.answer.text.trim()) continue;
+    out.push({ role: 'user', content: t.question }, { role: 'assistant', content: t.answer.text });
   }
   out.push({ role: 'user', content: question });
   return out;
 }
 
 // ---------- 發問 ----------
-async function ask(answer, messages) {
+async function ask(t, messages) {
   const ctrl = new AbortController();
-  controllers.push(ctrl);
-  Object.assign(answer, { text: '', status: 'streaming', note: '' });
+  controller = ctrl;
+  const a = t.answer;
+  Object.assign(a, { skill: '', engine: '', text: '', status: 'streaming', note: '' });
   render();
   try {
     const res = await fetch('/api/chat', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Duo': '1' },
-      body: JSON.stringify({ provider: answer.provider, messages }),
+      body: JSON.stringify({ messages }),
       signal: ctrl.signal,
     });
     if (!res.ok) {
@@ -245,23 +232,24 @@ async function ask(answer, messages) {
         const line = buf.slice(0, i); buf = buf.slice(i + 2);
         if (!line.startsWith('data: ')) continue;
         const ev = JSON.parse(line.slice(6));
-        if (ev.t) answer.text += ev.t;
-        else if (ev.note) answer.note = ev.note;
+        if (ev.skill) { a.skill = ev.skill; a.engine = ev.engine; }
+        else if (ev.t) a.text += ev.t;
+        else if (ev.note) a.note = ev.note;
         else if (ev.error) throw new Error(ev.error);
         else if (ev.done) finished = true;
       }
       render();
     }
     if (!finished) throw new Error('連線中斷，請再試一次');
-    answer.status = 'done';
+    a.status = 'done';
   } catch (e) {
-    if (ctrl.signal.aborted) { answer.status = 'stopped'; answer.note = '已停止'; }
+    if (ctrl.signal.aborted) { a.status = 'stopped'; a.note = '已停止'; }
     else {
-      answer.status = 'error';
-      answer.note = e instanceof TypeError ? '網路連線失敗，請檢查網路' : e.message;
+      a.status = 'error';
+      a.note = e instanceof TypeError ? '網路連線失敗，請檢查網路' : e.message;
     }
   } finally {
-    controllers = controllers.filter((c) => c !== ctrl);
+    controller = null;
     save();
     render();
   }
@@ -271,23 +259,19 @@ function send() {
   const question = input.value.trim();
   if (!question || busy()) return;
   const past = turns.slice();
-  const providers = MODES.find((m) => m.id === mode).providers;
-  const t = { id: Date.now(), question, answers: providers.map((p) => ({ provider: p, text: '', status: 'streaming', note: '' })) };
+  const t = { id: Date.now(), question, answer: { skill: '', engine: '', text: '', status: 'streaming', note: '' } };
   turns.push(t);
   input.value = ''; autosize();
   list.scrollTop = list.scrollHeight;
-  // 兩家一起問的時候同時發出
-  for (const a of t.answers) ask(a, buildHistory(past, question, a.provider));
+  ask(t, buildHistory(past, question));
 }
 
-function retry(t, provider) {
+function retry(t) {
   if (busy()) return;
-  const idx = turns.indexOf(t);
-  const a = t.answers.find((x) => x.provider === provider);
-  ask(a, buildHistory(turns.slice(0, idx), t.question, provider));
+  ask(t, buildHistory(turns.slice(0, turns.indexOf(t)), t.question));
 }
 
-function stop() { for (const c of controllers) c.abort(); }
+function stop() { if (controller) controller.abort(); }
 
 // ---------- 選單、檢舉、提示 ----------
 let menuEl = null;
@@ -323,7 +307,7 @@ $('rOk').onclick = async () => {
     const res = await fetch('/api/report', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', 'X-Duo': '1' },
-      body: JSON.stringify({ provider: reporting.provider, text: reporting.text, reason }),
+      body: JSON.stringify({ skill: reporting.skill, text: reporting.text, reason }),
     });
     toast(res.ok ? '已送出檢舉，謝謝你的回報' : '檢舉送出失敗');
   } catch { toast('檢舉送出失敗'); }

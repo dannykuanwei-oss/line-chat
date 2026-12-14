@@ -1,7 +1,7 @@
 {
-  "name": "雙 AI 助理",
-  "short_name": "雙 AI",
-  "description": "同時問 Claude 和 ChatGPT，比較兩個 AI 的回答",
+  "name": "三合一 AI 助理",
+  "short_name": "三合一 AI",
+  "description": "一個 AI、三種專長：聊天陪伴、知識問答、寫程式",
   "id": "/",
   "start_url": "/",
   "scope": "/",

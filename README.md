@@ -5,7 +5,7 @@ LINE 風格的網頁聊天程式：文字訊息、語音通話、視訊通話。
 ## 其他專案
 - 🌐 [`net/`](net/README.md)：隨時網，選國家一鍵連線的會員平台
 - 🏠 [`gate/`](gate/README.md)：家裡大門遙控
-- 🤖 [`ai/`](ai/README.md)：雙 AI 助理，同時問 Claude 和 ChatGPT，可上架 Google Play
+- 🤖 [`ai/`](ai/README.md)：三合一 AI 助理：聊天找 ChatGPT、問問題找 Gemini、寫程式找 Claude，自動判斷，可上架 Google Play
 
 ## 功能
 - 暱稱 + 密碼登入（第一次登入自動註冊）
