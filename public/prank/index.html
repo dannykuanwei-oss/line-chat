@@ -215,6 +215,37 @@
   #phone.android #palert h3 { font-size:22px; font-weight:400; margin:8px 0 10px; }
   #phone.android #palert p { color:#c4c6d0; font-size:14px; margin-bottom:10px; }
   #phone.android #palert button { width:auto; margin:0 0 0 auto; display:block; border:0; color:#aeb8ff; font-weight:500; padding:10px 12px; }
+
+  /* ---------- 桌面:Windows / Mac 兩種風格 ---------- */
+  #menubar, #dock, .wc { display:none; }
+  .wc s { text-decoration:none; width:42px; text-align:center; font-size:12px; line-height:30px; display:block; }
+  /* Windows */
+  #desk.win .tb { padding:0 0 0 12px; min-height:30px; background:#202636; }
+  #desk.win .tb i { display:none; }
+  #desk.win .wc { display:flex; margin-left:auto; font-style:normal; }
+  #desk.win .win { border-radius:8px; }
+  #desk.win #rwin .tb { background:#a00000; }
+  #desk.win #taskbar { height:48px; }
+  #desk.win #taskbar .start { margin-left:auto; border-radius:6px; }
+  #desk.win #taskbar .apps { flex:0 0 auto; margin-right:auto; }
+  /* Mac */
+  #desk.mac #taskbar { display:none; }
+  #desk.mac #menubar { display:flex; position:absolute; top:0; left:0; right:0; height:28px; background:rgba(20,22,32,.5); backdrop-filter:blur(10px); align-items:center; padding:0 12px; gap:14px; font-size:13px; z-index:30; white-space:nowrap; overflow:hidden; }
+  #menubar .sp { flex:1; }
+  #menubar .sh { width:14px; height:14px; border-radius:50%; background:#2fbf5b; display:inline-block; }
+  #menubar .sh.bad { background:#e11; }
+  #desk.mac #dock { display:flex; position:absolute; bottom:10px; left:50%; transform:translateX(-50%); gap:10px; padding:8px 12px; border-radius:22px; background:rgba(255,255,255,.2); backdrop-filter:blur(14px); border:1px solid rgba(255,255,255,.25); z-index:30; }
+  #dock b { width:46px; height:46px; border-radius:12px; background:rgba(255,255,255,.28); display:flex; align-items:center; justify-content:center; font-size:26px; font-weight:normal; }
+  #desk.mac #icons { left:auto; right:12px; top:40px; }
+  #desk.mac #toast { top:38px; }
+  #desk.mac .win { border-radius:12px; }
+  #desk.mac .tb { background:#2c2f3b; justify-content:flex-start; }
+  #desk.mac .tb span { text-align:center; margin-right:42px; }
+  #desk.mac .tb i:nth-child(2) { background:#f5bf4f; } #desk.mac .tb i:nth-child(3) { background:#61c554; }
+  #desk.mac #rwin .tb { background:#a00000; }
+  #panic { background:#0d0d0f; align-items:center; justify-content:center; padding:24px; text-align:center; }
+  #panic .pt { font-size:15px; line-height:1.9; color:#e8e8e8; max-width:560px; }
+  #panic .pt small { display:block; margin-top:22px; color:#8a8a8a; font-size:11px; line-height:1.5; }
 </style>
 </head>
 <body>
@@ -239,12 +270,12 @@
   <div id="toast"><b id="toastT"></b><span id="toastB"></span></div>
 
   <div class="win" id="termWin">
-    <div class="tb"><i class="x"></i><i></i><i></i><span class="mono">終端機 — 系統管理員</span></div>
+    <div class="tb"><i class="x"></i><i></i><i></i><span class="mono">終端機 — 系統管理員</span><em class="wc"><s>—</s><s>▢</s><s>✕</s></em></div>
     <div id="term" class="mono"></div>
   </div>
 
   <div class="win" id="avWin">
-    <div class="tb"><i class="x"></i><i></i><i></i><span>系統防護</span></div>
+    <div class="tb"><i class="x"></i><i></i><i></i><span>系統防護</span><em class="wc"><s>—</s><s>▢</s><s>✕</s></em></div>
     <div class="body">
       <div class="big" id="avBig">✓</div>
       <h3 id="avH">你的裝置受到保護</h3>
@@ -253,7 +284,7 @@
   </div>
 
   <div class="win" id="rwin">
-    <div class="tb"><i class="x" id="rx"></i><i></i><i></i><span>你的檔案已被加密</span></div>
+    <div class="tb"><i class="x" id="rx"></i><i></i><i></i><span>你的檔案已被加密</span><em class="wc"><s>—</s><s>▢</s><s>✕</s></em></div>
     <div class="bd mono">
       <div class="hd">你的檔案已被加密</div>
       <div class="kv"><span>受害者 ID</span><span id="vid"></span></div>
@@ -269,6 +300,8 @@
     <div id="rwinWrap"><button id="payBtn">查看付款方式</button></div>
   </div>
 
+  <div id="menubar"><span>●</span><b id="mbApp">終端機</b><span>檔案</span><span>編輯</span><span>顯示</span><span>視窗</span><span>說明</span><span class="sp"></span><span class="sh" id="sh2"></span><span>📶</span><span>🔋</span><span id="mclock"></span></div>
+  <div id="dock"><b>📁</b><b>🌐</b><b>💬</b><b>🖼️</b><b>🎵</b><b>⚙️</b></div>
   <div id="taskbar">
     <div class="start"></div>
     <div class="apps"><span>📁</span><span>🌐</span><span>💬</span></div>
@@ -317,6 +350,10 @@
     <div class="code mono">停止代碼:CRITICAL_PROCESS_DIED<br>失敗的檔案:haha_gotcha.sys</div>
   </div>
 </div>
+<div class="screen" id="panic">
+  <div class="pt mono">你的電腦因發生問題而重新啟動。<br>請按任意鍵或稍候幾秒鐘以繼續。<br><br>Your computer was restarted because of a problem.<br>Press a key or wait a few seconds to continue.
+    <small id="panicCode"></small></div>
+</div>
 <div class="screen" id="black"><i></i></div>
 <div class="screen" id="reveal">
   <div class="face">😂</div>
@@ -350,7 +387,11 @@ const PLAT = (new URLSearchParams(location.search).get('plat')) || (IS_IOS ? 'io
 let MODEL = OS;
 if (IS_IOS) MODEL = /iPad/.test(ua) ? 'iPad' : 'iPhone';
 else if (/Android/.test(ua)) { const m = ua.match(/Android [\d.]+; ([^;)]+)/); const mm = m && m[1].replace(/ Build.*/, '').trim(); MODEL = (mm && mm !== 'K' && mm.length < 30) ? mm : 'Android 手機'; }
+if (!IS_IOS && !/Android/.test(ua)) MODEL = OS === 'Windows' ? 'Windows 電腦' : OS === 'macOS' ? 'Mac 電腦' : OS + ' 電腦';
 $('#vdev').textContent = MODEL + ' / ' + BROWSER;
+const DESKOS = new URLSearchParams(location.search).get('os') || ((OS === 'macOS' && !IS_IOS) ? 'mac' : 'win');
+$('#desk').classList.add(DESKOS);
+const PR = DESKOS === 'mac' ? '~ % ' : 'C:\\> ';
 
 // ---------- 音效 ----------
 let AC = null;
@@ -386,6 +427,8 @@ const centerOf = (el) => { const r = el.getBoundingClientRect(); return [r.left 
 const ICONS = [['🗑️', '資源回收筒'], ['📁', '我的文件'], ['🖼️', '相簿'], ['🌐', '瀏覽器'], ['💬', '聊天'], ['📄', '期末報告.docx'], ['🎵', '音樂'], ['📊', '密碼清單.xlsx'], ['🎬', '畢業典禮.mp4'], ['📔', '日記.txt']];
 const iconsBox = $('#icons');
 ICONS.forEach(([e, n]) => { const d = document.createElement('div'); d.className = 'ico'; d.innerHTML = '<b></b><span></span>'; d.querySelector('b').textContent = e; d.querySelector('span').textContent = n; iconsBox.appendChild(d); });
+function tickMac() { $('#mclock').textContent = new Date().toLocaleString('zh-TW', { weekday: 'short', month: 'numeric', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }); }
+setInterval(tickMac, 1000); tickMac();
 function tickClock() { $('#clock').innerHTML = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }) + '<br>' + new Date().toLocaleDateString('zh-TW', { month: 'numeric', day: 'numeric' }); }
 setInterval(tickClock, 1000); tickClock();
 function toast(t, b) { $('#toastT').textContent = t; $('#toastB').textContent = b; $('#toast').classList.add('on'); ding(); }
@@ -406,29 +449,30 @@ async function run() {
 
   // 2) 終端機自己跳出來
   $('#termWin').classList.add('on'); noiseOn(true); tearOnce();
+  const mac = DESKOS === 'mac';
   const lines = [
-    ['d', '系統終端機 [版本 10.0.' + rnd(19000, 26000) + ']'],
-    ['', 'C:\\> whoami'], ['', 'nt authority\\system'],
-    ['', 'C:\\> 連線到 ' + OS + ' 裝置 ' + FAKE_IP + ' ... OK'],
-    ['w', 'C:\\> disable-protection --force ... 成功'],
-    ['', 'C:\\> scan --path / ... ' + rnd(8000, 24000).toLocaleString() + ' 個檔案'],
-    ['', 'C:\\> copy \\DCIM\\Camera ... ' + rnd(900, 4800) + ' 張照片'],
-    ['w', 'C:\\> dump contacts ... ' + rnd(80, 600) + ' 筆'],
-    ['w', 'C:\\> dump saved-passwords ... 完成'],
-    ['', 'C:\\> upload 185.' + rnd(10, 250) + '.' + rnd(10, 250) + '.' + rnd(2, 250) + ' ... 100%'],
-    ['r', 'C:\\> keygen AES-256 ... ' + hex(24)],
+    ['d', mac ? 'Last login: ' + new Date().toDateString() + ' on ttys001' : '系統終端機 [版本 10.0.' + rnd(19000, 26000) + ']'],
+    ['', PR + 'whoami'], ['', mac ? 'root' : 'nt authority\\system'],
+    ['', PR + '連線到 ' + MODEL + ' ' + FAKE_IP + ' ... OK'],
+    ['w', PR + 'disable-protection --force ... 成功'],
+    ['', PR + 'scan ' + (mac ? '/Users' : '\\Users') + ' ... ' + rnd(8000, 24000).toLocaleString() + ' 個檔案'],
+    ['', PR + 'copy ' + (mac ? '~/Pictures' : '\\Pictures') + ' ... ' + rnd(900, 4800) + ' 張照片'],
+    ['w', PR + 'dump contacts ... ' + rnd(80, 600) + ' 筆'],
+    ['w', PR + 'dump saved-passwords ... 完成'],
+    ['', PR + 'upload 185.' + rnd(10, 250) + '.' + rnd(10, 250) + '.' + rnd(2, 250) + ' ... 100%'],
+    ['r', PR + 'keygen AES-256 ... ' + hex(24)],
   ];
   for (const [c, t] of lines) { termLine(c, t); await sleep(c === 'd' ? 400 : 480); }
 
   // 3) 游標自己動,去點系統防護
   curShow(); await sleep(300);
   await curTo(innerWidth * 0.62, innerHeight * 0.35); tearOnce();
-  const [sx, sy] = centerOf($('#sh')); await curTo(sx, sy, 900); await curClick();
+  const [sx, sy] = centerOf(DESKOS === 'mac' ? $('#sh2') : $('#sh')); await curTo(sx, sy, 900); await curClick();
   $('#avWin').classList.add('on'); ding(); await sleep(900);
   const [bx, by] = centerOf($('#avBig')); await curTo(bx + 60, by + 30, 800);
   await sleep(500);
   $('#avBig').classList.add('bad'); $('#avBig').textContent = '✕'; $('#avH').textContent = '防護已被停用'; $('#avP').textContent = '即時防護:關閉';
-  $('#sh').classList.add('bad'); beep(300, 0.4, 'sawtooth', 0.15); buzz([200, 80, 200]); await sleep(1500);
+  $('#sh').classList.add('bad'); $('#sh2').classList.add('bad'); beep(300, 0.4, 'sawtooth', 0.15); buzz([200, 80, 200]); await sleep(1500);
   $('#avWin').classList.remove('on'); $('#termWin').classList.remove('on');
 
   // 4) 桌面檔案被一個個鎖住
@@ -542,7 +586,7 @@ function phoneLock() {
 }
 
 function endScare() {
-  if (!IS_PHONE) return bluescreen();
+  if (!IS_PHONE) return DESKOS === 'mac' ? panicscreen() : bluescreen();
   clearInterval(timerInt); clearInterval(encInt); alarm(false); noiseOn(false);
   document.body.classList.remove('flick', 'tear', 'nocursor'); document.querySelectorAll('.fx-pop').forEach(p => p.remove());
   blackout();
@@ -553,6 +597,12 @@ function drawQR() {
   for (let y = 0; y < 23; y++) for (let x = 0; x < 23; x++) if (Math.random() < 0.5) c.fillRect(x, y, 1, 1);
   const finder = (ox, oy) => { c.fillStyle = '#fff'; c.fillRect(ox - 1, oy - 1, 9, 9); c.fillStyle = '#000'; c.fillRect(ox, oy, 7, 7); c.fillStyle = '#fff'; c.fillRect(ox + 1, oy + 1, 5, 5); c.fillStyle = '#000'; c.fillRect(ox + 2, oy + 2, 3, 3); };
   finder(0, 0); finder(16, 0); finder(0, 16);
+}
+function panicscreen() {
+  clearInterval(timerInt); clearInterval(encInt); alarm(false); noiseOn(false);
+  document.body.classList.remove('flick', 'tear', 'nocursor'); document.querySelectorAll('.fx-pop').forEach(p => p.remove());
+  $('#panicCode').textContent = 'panic(cpu 0 caller 0x' + hex(12).toLowerCase() + '): CRITICAL_PROCESS_DIED — haha_gotcha.kext';
+  show('panic'); setTimeout(blackout, 4500);
 }
 function bluescreen() {
   clearInterval(timerInt); clearInterval(encInt); alarm(false); noiseOn(false);
