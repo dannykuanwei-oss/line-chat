@@ -171,6 +171,50 @@
   #pbar { height:7px; background:#2a0606; border-radius:4px; overflow:hidden; margin:6px 0 10px; }
   #pbar i { display:block; height:100%; width:0; background:#ff3b3b; transition:width .3s; }
   #pPay { margin-top:auto; background:#e11; color:#fff; border:0; border-radius:14px; padding:16px; font-size:17px; font-weight:700; }
+
+  /* ---------- 通知(共用結構) ---------- */
+  .pnote { display:flex; gap:10px; align-items:flex-start; }
+  .pnote .ni { width:30px; height:30px; border-radius:8px; background:rgba(255,255,255,.18); display:flex; align-items:center; justify-content:center; font-size:17px; flex-shrink:0; font-style:normal; }
+  .pnote .nt { flex:1; min-width:0; }
+  .pnote em { font-style:normal; font-size:11px; color:#9aa3b2; flex-shrink:0; }
+  #psearch, #pgest, #pisland { display:none; }
+
+  /* ---------- iPhone 風格 ---------- */
+  #phone.ios #pisland { display:block; position:absolute; top:9px; left:50%; transform:translateX(-50%); width:112px; height:32px; background:#000; border-radius:20px; z-index:7; }
+  #phone.ios #sbar { height:48px; padding:14px 26px 0 30px; font-size:15px; font-weight:600; }
+  #phone.ios .r span:nth-child(3) { display:none; }
+  #phone.ios #pnotes { top:52px; left:8px; right:8px; }
+  #phone.ios .pnote { border-radius:22px; background:rgba(40,40,46,.92); backdrop-filter:blur(14px); padding:11px 14px; }
+  #phone.ios .pnote .ni { border-radius:8px; }
+  #phone.ios .pnote b { color:#fff; font-size:14px; }
+  #phone.ios .pnote span { color:#ddd; font-size:13px; }
+  #phone.ios #papps { padding-top:40px; gap:24px 4px; }
+  #phone.ios .papp b { width:58px; height:58px; border-radius:22%; }
+  #phone.ios #pdock { border-radius:34px; height:84px; background:rgba(255,255,255,.22); backdrop-filter:blur(16px); }
+  #phone.ios #pdock b { width:58px; height:58px; border-radius:22%; }
+  #phone.ios #pgest { display:block; position:absolute; bottom:6px; left:50%; transform:translateX(-50%); width:130px; height:5px; border-radius:3px; background:#fff; z-index:3; }
+  #phone.ios #palert { border-radius:16px; width:min(270px,80vw); background:rgba(245,245,247,.97); }
+  #phone.ios #palert .em { font-size:34px; } #phone.ios #palert h3 { font-size:17px; }
+
+  /* ---------- 安卓風格 ---------- */
+  #phone.android #sbar { height:30px; padding:7px 14px 0 18px; font-size:12.5px; }
+  #phone.android #pnotes { top:34px; left:8px; right:8px; }
+  #phone.android .pnote { border-radius:26px; background:#2b2d36; padding:13px 16px; }
+  #phone.android .pnote .ni { border-radius:50%; width:26px; height:26px; font-size:14px; }
+  #phone.android .pnote b { color:#aeb8ff; font-size:12px; font-weight:500; margin-bottom:3px; }
+  #phone.android .pnote span { color:#e8e8ee; font-size:14px; }
+  #phone.android #psearch { display:flex; align-items:center; position:relative; z-index:2; margin:20px 16px 0; height:46px; border-radius:23px; background:rgba(255,255,255,.92); color:#555; font-size:14px; padding:0 18px; gap:10px; }
+  #phone.android #papps { padding-top:30px; gap:20px 4px; }
+  #phone.android .papp b { border-radius:50%; width:52px; height:52px; }
+  #phone.android .papp.locked b::after { right:4px; }
+  #phone.android #pdock { background:none; }
+  #phone.android #pdock b { border-radius:50%; width:52px; height:52px; }
+  #phone.android #pgest { display:block; position:absolute; bottom:8px; left:50%; transform:translateX(-50%); width:110px; height:4px; border-radius:2px; background:rgba(255,255,255,.85); z-index:3; }
+  #phone.android #palert { background:#2f3038; color:#e8e8ee; border-radius:28px; text-align:left; padding:24px 24px 14px; width:min(320px,88vw); }
+  #phone.android #palert .em { font-size:28px; text-align:left; }
+  #phone.android #palert h3 { font-size:22px; font-weight:400; margin:8px 0 10px; }
+  #phone.android #palert p { color:#c4c6d0; font-size:14px; margin-bottom:10px; }
+  #phone.android #palert button { width:auto; margin:0 0 0 auto; display:block; border:0; color:#aeb8ff; font-weight:500; padding:10px 12px; }
 </style>
 </head>
 <body>
@@ -237,9 +281,12 @@
   <div id="pwall"></div>
   <div id="sbar"><span id="pclock"></span>
     <span class="r"><span class="pdot" id="camdot"></span><span class="pdot" id="micdot"></span><span>📶</span><span id="batt"><span id="battn">83%</span><i><u id="battu"></u></i></span></span></div>
+  <div id="pisland"></div>
   <div id="pnotes"></div>
+  <div id="psearch"><span>🔍</span><span>搜尋</span></div>
   <div id="papps"></div>
   <div id="pdock"><b>📞</b><b>💬</b><b>🌐</b><b>📷</b></div>
+  <div id="pgest"></div>
   <div id="palert"><div class="em">🌡️</div><h3 id="paT">手機溫度過高</h3><p id="paP">手機因為溫度過高即將關閉部分功能,請停止使用並讓手機降溫。</p><button id="paBtn">確定</button></div>
   <div id="plock">
     <div class="lk">🔒</div>
@@ -298,7 +345,12 @@ const BROWSER = /Edg/.test(ua) ? 'Edge' : /Firefox/.test(ua) ? 'Firefox' : /Chro
 const FAKE_IP = '192.168.' + rnd(0, 3) + '.' + rnd(2, 250);
 $('#baitId').textContent = hex(8);
 $('#vid').textContent = hex(16).replace(/(.{4})/g, '$1-').slice(0, -1);
-$('#vdev').textContent = OS + ' / ' + BROWSER;
+const IS_IOS = /iPhone|iPad|iPod/.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+const PLAT = (new URLSearchParams(location.search).get('plat')) || (IS_IOS ? 'ios' : 'android');
+let MODEL = OS;
+if (IS_IOS) MODEL = /iPad/.test(ua) ? 'iPad' : 'iPhone';
+else if (/Android/.test(ua)) { const m = ua.match(/Android [\d.]+; ([^;)]+)/); const mm = m && m[1].replace(/ Build.*/, '').trim(); MODEL = (mm && mm !== 'K' && mm.length < 30) ? mm : 'Android 手機'; }
+$('#vdev').textContent = MODEL + ' / ' + BROWSER;
 
 // ---------- 音效 ----------
 let AC = null;
@@ -428,11 +480,12 @@ function payChaos() {
 const PAPPS = [['📞', '電話'], ['💬', '訊息'], ['📷', '相機'], ['🖼️', '相簿'], ['🗺️', '地圖'], ['💳', '錢包'], ['🏦', '網路銀行'], ['👥', '通訊錄'], ['🎵', '音樂'], ['📧', '郵件'], ['📁', '檔案'], ['⚙️', '設定']];
 const papps = $('#papps');
 PAPPS.forEach(([e, n]) => { const d = document.createElement('div'); d.className = 'papp'; d.innerHTML = '<b></b><span></span>'; d.querySelector('b').textContent = e; d.querySelector('span').textContent = n; papps.appendChild(d); });
-$('#pvid').textContent = $('#vid').textContent; $('#pvdev').textContent = OS + ' / ' + BROWSER;
+$('#pvid').textContent = $('#vid').textContent; $('#pvdev').textContent = MODEL + ' / ' + BROWSER; $('#phone').classList.add(PLAT === 'ios' ? 'ios' : 'android');
 const ptick = () => { $('#pclock').textContent = new Date().toLocaleTimeString('zh-TW', { hour: '2-digit', minute: '2-digit', hour12: false }); };
 setInterval(ptick, 1000); ptick();
 function pnote(title, body) {
-  const d = document.createElement('div'); d.className = 'pnote'; d.innerHTML = '<b></b><span></span>'; d.querySelector('b').textContent = title; d.querySelector('span').textContent = body;
+  const d = document.createElement('div'); d.className = 'pnote'; d.innerHTML = '<i class="ni"></i><div class="nt"><b></b><span></span></div><em>現在</em>'; d.querySelector('b').textContent = title; d.querySelector('span').textContent = body;
+  d.querySelector('.ni').textContent = ({ '系統安全': '🛡️', '相機': '📷', '麥克風': '🎙️', '訊息': '💬', '網路銀行': '🏦' })[title] || '⚠️';
   const box = $('#pnotes'); box.appendChild(d); while (box.children.length > 3) box.removeChild(box.firstChild);
   ding(); buzz(120); setTimeout(() => d.remove(), 4200);
 }
