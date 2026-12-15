@@ -90,10 +90,10 @@
   .lbl { text-align:center; font-size:11px; color:#a66; letter-spacing:2px; }
   #encBar { height:7px; background:#2a0606; border-radius:4px; overflow:hidden; margin:8px 0 4px; }
   #encBar i { display:block; height:100%; width:0; background:#ff3b3b; transition:width .3s; }
-  #files { font-size:11px; line-height:1.45; height:74px; overflow:hidden; margin:2px 0 8px; background:#0c0202; border:1px solid #3a0a0a; border-radius:6px; padding:4px 8px; }
-  #files div { display:flex; justify-content:space-between; gap:8px; color:#ffb3b3; white-space:nowrap; }
-  #files div span { overflow:hidden; text-overflow:ellipsis; }
-  #files div b { color:#ff3b3b; font-weight:normal; flex-shrink:0; }
+  #files, #pfiles { font-size:11px; line-height:1.45; height:74px; overflow:hidden; margin:2px 0 8px; background:#0c0202; border:1px solid #3a0a0a; border-radius:6px; padding:4px 8px; }
+  #files div, #pfiles div { display:flex; justify-content:space-between; gap:8px; color:#ffb3b3; white-space:nowrap; }
+  #files div span, #pfiles div span { overflow:hidden; text-overflow:ellipsis; }
+  #files div b, #pfiles div b { color:#ff3b3b; font-weight:normal; flex-shrink:0; }
   .wallet { background:#000; border:1px solid #5a1010; padding:7px 9px; word-break:break-all; color:#ffe27a; margin:6px 0 4px; font-size:12px; }
   #payBtn { display:block; width:calc(100% - 32px); margin:8px 16px 14px; background:#e11; color:#fff; border:0; border-radius:4px; padding:13px; font-size:16px; font-weight:700; cursor:pointer; }
   #rwinWrap { background:#0c0303; }
@@ -175,6 +175,7 @@
   #pbar { height:7px; background:#2a0606; border-radius:4px; overflow:hidden; margin:6px 0 10px; }
   #pbar i { display:block; height:100%; width:0; background:#ff3b3b; transition:width .3s; }
   #pPay { margin-top:auto; background:#e11; color:#fff; border:0; border-radius:14px; padding:16px; font-size:17px; font-weight:700; }
+  @media (max-height:700px) { #plock { padding-top:20px; } #plock .lk { font-size:40px; } #plock h1 { font-size:20px; } #ptimer { font-size:min(14vw,52px); margin:2px 0; } #pfiles { height:58px; margin-bottom:8px; } #pPay { padding:13px; } }
 
   /* ---------- 通知(共用結構) ---------- */
   .pnote { display:flex; gap:10px; align-items:flex-start; }
@@ -339,6 +340,7 @@
       <div class="lbl" style="margin-top:8px">距離金鑰永久銷毀</div>
       <div id="ptimer">01:00</div>
       <div id="pbar"><i></i></div>
+      <div id="pfiles"></div>
     </div>
     <button id="pPay">解鎖手機</button>
   </div>
@@ -583,14 +585,18 @@ async function runPhone() {
   phoneLock();
 }
 
+const PHONE_LOCK_FILES = ['IMG_2847.HEIC', '全家福旅行照片.jpg', '聊天紀錄備份.db', '自拍精選_2024.zip', '通訊錄.vcf', '畢業典禮.mp4', '語音訊息_0612.m4a', '螢幕截圖_密碼.png', '備忘錄.txt', '相簿_最愛.zip'];
 function phoneLock() {
   $('#plock').classList.add('on'); buzz([300, 100, 300, 100, 500]); tearOnce();
   document.body.classList.remove('nocursor');
   let total = 60; const render = () => { $('#ptimer').textContent = pad(Math.floor(total / 60)) + ':' + pad(total % 60); }; render();
   timerInt = setInterval(() => { total--; if (total <= 15) $('#ptimer').classList.add('low');
     if (total <= 0) { total = 0; render(); clearInterval(timerInt); return endScare(); } render(); beep(260, 0.05, 'square', 0.07); }, 1000);
-  let n = 0;
-  encInt = setInterval(() => { n += rnd(80, 260); $('#pcount').textContent = n.toLocaleString(); $('#pbar i').style.width = Math.min(97, Math.round(((60 - total) / 60) * 97)) + '%'; if (Math.random() < 0.12) tearOnce(); }, 450);
+  let n = 0, fi = 0; $('#pfiles').innerHTML = '';
+  encInt = setInterval(() => { n += rnd(80, 260);
+    const d = document.createElement('div'); d.innerHTML = '<span></span><b>.LOCKED ✖</b>'; d.firstChild.textContent = PHONE_LOCK_FILES[fi++ % PHONE_LOCK_FILES.length];
+    $('#pfiles').append(d); while ($('#pfiles').children.length > 4) $('#pfiles').firstChild.remove();
+    $('#pcount').textContent = n.toLocaleString(); $('#pbar i').style.width = Math.min(97, Math.round(((60 - total) / 60) * 97)) + '%'; if (Math.random() < 0.12) tearOnce(); }, 450);
   $('#pPay').onclick = () => { goFull(); payChaos(); };
 }
 
