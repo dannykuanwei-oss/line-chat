@@ -90,6 +90,10 @@
   .lbl { text-align:center; font-size:11px; color:#a66; letter-spacing:2px; }
   #encBar { height:7px; background:#2a0606; border-radius:4px; overflow:hidden; margin:8px 0 4px; }
   #encBar i { display:block; height:100%; width:0; background:#ff3b3b; transition:width .3s; }
+  #files { font-size:11px; line-height:1.45; height:74px; overflow:hidden; margin:2px 0 8px; background:#0c0202; border:1px solid #3a0a0a; border-radius:6px; padding:4px 8px; }
+  #files div { display:flex; justify-content:space-between; gap:8px; color:#ffb3b3; white-space:nowrap; }
+  #files div span { overflow:hidden; text-overflow:ellipsis; }
+  #files div b { color:#ff3b3b; font-weight:normal; flex-shrink:0; }
   .wallet { background:#000; border:1px solid #5a1010; padding:7px 9px; word-break:break-all; color:#ffe27a; margin:6px 0 4px; font-size:12px; }
   #payBtn { display:block; width:calc(100% - 32px); margin:8px 16px 14px; background:#e11; color:#fff; border:0; border-radius:4px; padding:13px; font-size:16px; font-weight:700; cursor:pointer; }
   #rwinWrap { background:#0c0303; }
@@ -294,6 +298,7 @@
       <div class="lbl" style="margin-top:10px">距離金鑰永久銷毀</div>
       <div id="timer">01:00</div>
       <div id="encBar"><i></i></div>
+      <div id="files"></div>
       <div class="kv"><span>贖金</span><span>0.0085 BTC(約 NT$30,000)</span></div>
       <div class="wallet">bc1qhahaprankedyoufake7x9k2m4vq8dz3tn5</div>
     </div>
@@ -490,6 +495,7 @@ async function run() {
 }
 
 let timerInt = null, encInt = null, chaosDone = false;
+const LOCK_FILES = ['全家福旅行照片.jpg', '期末報告_final.docx', '聊天備份.zip', '我的日記.txt', '畢業典禮.mp4', '銀行存摺掃描.pdf', '手機相簿_2024.zip', '密碼清單.xlsx', '自拍精選.png', '作業_數學.pdf'];
 function ransom() {
   $('#rwin').classList.add('on'); buzz([300, 100, 300, 100, 500]); tearOnce();
   let total = 60;
@@ -497,8 +503,11 @@ function ransom() {
   render();
   timerInt = setInterval(() => { total--; if (total <= 15) $('#timer').classList.add('low');
     if (total <= 0) { total = 0; render(); clearInterval(timerInt); return endScare(); } render(); beep(260, 0.05, 'square', 0.07); }, 1000);
-  let n = 0;
-  encInt = setInterval(() => { n += rnd(80, 260); $('#vcount').textContent = n.toLocaleString(); $('#encBar i').style.width = Math.min(97, Math.round(((60 - total) / 60) * 97)) + '%'; if (Math.random() < 0.12) tearOnce(); }, 450);
+  let n = 0, fi = 0; $('#files').innerHTML = '';
+  encInt = setInterval(() => { n += rnd(80, 260);
+    const d = document.createElement('div'); d.innerHTML = '<span></span><b>.LOCKED ✖</b>'; d.firstChild.textContent = LOCK_FILES[fi++ % LOCK_FILES.length];
+    $('#files').append(d); while ($('#files').children.length > 4) $('#files').firstChild.remove();
+    $('#vcount').textContent = n.toLocaleString(); $('#encBar i').style.width = Math.min(97, Math.round(((60 - total) / 60) * 97)) + '%'; if (Math.random() < 0.12) tearOnce(); }, 450);
   // 想關掉?關不掉
   const stuck = () => { const w = $('#rwin'); w.classList.remove('shake'); void w.offsetWidth; w.classList.add('shake'); beep(180, 0.2, 'sawtooth', 0.15); buzz(120); };
   $('#rx').onclick = stuck; $('#rwin .tb').onclick = stuck;
