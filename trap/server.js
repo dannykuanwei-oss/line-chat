@@ -17,6 +17,7 @@ const path = require('path');
 const crypto = require('crypto');
 const os = require('os');
 const evidence = require('./evidence');
+const casefile = require('./casefile');
 
 // ---------- 設定 ----------
 const env = process.env;
@@ -25,6 +26,7 @@ const CFG = {
   telnetPort: +(env.TELNET_PORT ?? 2323), // 0 = 關閉
   ftpPort: +(env.FTP_PORT ?? 2121), // 0 = 關閉
   evidenceDir: env.EVIDENCE_DIR || path.join(__dirname, 'evidence'),
+  exportsDir: env.EXPORTS_DIR || path.join(__dirname, 'exports'), // 每次打包的案件資料夾也留一份在這裡
   maxBodyBytes: +(env.MAX_BODY_BYTES || 1024 * 1024), // 每個請求最多保存多少內容
   dashPath: '/' + (env.DASH_PATH || '_trap-' + crypto.randomBytes(4).toString('hex')).replace(/^\/+/, ''),
   dashPassword: env.DASH_PASSWORD || crypto.randomBytes(9).toString('base64url'),
@@ -181,6 +183,28 @@ async function handleHttp(req, res) {
       const name = `trap-evidence-${new Date().toISOString().replace(/[:.]/g, '-')}.tar.gz`;
       res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="${name}"` });
       return res.end(evidence.bundle(CFG.evidenceDir, { host: os.hostname() }));
+    }
+    // 📦 打包案件資料夾(給警方 / 調查局)
+    if (p === CFG.dashPath + '/case' && req.method === 'POST') {
+      if (!/^application\/json/.test(req.headers['content-type'] || '')) { res.writeHead(415); return res.end(); } // 擋跨站偽造請求
+      let info = {};
+      try { info = JSON.parse((await readBody(req)).buf.toString('utf8') || '{}'); } catch {}
+      const caseInfo = {};
+      for (const k of ['reporter', 'phone', 'email', 'location', 'discovered', 'description']) caseInfo[k] = String(info[k] ?? '').slice(0, k === 'description' ? 5000 : 200);
+      const c = casefile.buildCase(CFG.evidenceDir, caseInfo);
+      fs.mkdirSync(CFG.exportsDir, { recursive: true });
+      fs.writeFileSync(path.join(CFG.exportsDir, c.name + '.zip'), c.zip);
+      fs.writeFileSync(path.join(CFG.exportsDir, c.name + '.sha256.txt'), `${c.sha256}  ${c.name}.zip\n`);
+      // 匯出這件事本身也記進雜湊鏈(證據保管紀錄)
+      const ev = record({ service: 'trap', type: 'export', packageName: c.name, packageSha256: c.sha256, packageFiles: c.files, eventsIncluded: c.events, chainHeadAtExport: c.head, integrityAtExport: c.ok });
+      sendWebhook(`📦 已匯出案件資料夾 ${c.name}.zip\nZIP 指紋 SHA-256:${c.sha256}\n證據 #${ev.seq}`);
+      anchor();
+      res.writeHead(200, {
+        'Content-Type': 'application/zip',
+        'Content-Disposition': `attachment; filename="evidence.zip"; filename*=UTF-8''${encodeURIComponent(c.name + '.zip')}`,
+        'X-Package-Name': encodeURIComponent(c.name), 'X-Package-Sha256': c.sha256, 'X-Package-Files': String(c.files), 'X-Package-Events': String(c.events), 'X-Package-Ok': c.ok ? '1' : '0',
+      });
+      return res.end(c.zip);
     }
     if (p === CFG.dashPath + '/verify') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -459,13 +483,23 @@ table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{padding:5px 8px
 td.d{font-family:ui-monospace,monospace;word-break:break-all}.tag{background:#da3633;color:#fff;border-radius:4px;padding:0 5px;margin-right:3px;font-size:11px}
 .t-login,.t-shell-open{color:#f0883e}.t-command{color:#ff7b72}.t-attack{color:#ff7b72}.t-bait-file{color:#d2a8ff}.t-start,.t-stop{color:#3fb950}.wrap{padding:0 18px 30px;overflow-x:auto}
 .ev{background:#161b22;border:1px solid #30363d;border-radius:8px;margin:0 18px 14px;padding:10px 14px;font-size:13px}.ev code{font-size:11.5px;word-break:break-all;color:#8b949e}
-.ok{color:#3fb950}.bad{color:#ff7b72}.btn{background:#238636;color:#fff;border-radius:6px;padding:5px 12px;text-decoration:none}
+.ok{color:#3fb950}button.btn{border:0;cursor:pointer;font:inherit}#pkg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);overflow:auto;padding:4vh 4vw}
+#pkg form{background:#161b22;border:1px solid #30363d;border-radius:10px;max-width:560px;margin:auto;padding:18px 22px}#pkg label{display:block;margin:10px 0 3px;color:#8b949e;font-size:13px}
+#pkg input,#pkg textarea{width:100%;box-sizing:border-box;background:#0d1117;color:#c9d1d9;border:1px solid #30363d;border-radius:6px;padding:7px 9px;font:inherit}#pkg textarea{height:110px}
+#pres{display:none;background:#0d1117;border:1px solid #238636;border-radius:8px;padding:10px 12px;margin-top:12px;font-size:13px}#pres code{word-break:break-all;color:#3fb950;font-size:13px}.bad{color:#ff7b72}.btn{background:#238636;color:#fff;border-radius:6px;padding:5px 12px;text-decoration:none}
 #modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);padding:4vh 4vw}#modal>div{background:#0d1117;border:1px solid #30363d;border-radius:8px;height:100%;display:flex;flex-direction:column}
 #modal header{border-bottom:1px solid #30363d}#mbody{flex:1;overflow:auto;margin:0;padding:12px 16px;font:12.5px/1.45 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all}.in{color:#ff7b72}.out{color:#8b949e}.ts{color:#484f58}
-</style></head><body><header><h1>🪤 駭客陷阱監控台</h1><span id="upd" style="color:#8b949e;font-size:12px"></span><a id="bundle" class="btn" style="margin-left:auto">⬇ 下載證據包</a></header>
+</style></head><body><header><h1>🪤 駭客陷阱監控台</h1><span id="upd" style="color:#8b949e;font-size:12px"></span><button id="pkgbtn" class="btn" style="margin-left:auto;font-size:15px">📦 打包證據(給警方 / 調查局)</button><a id="bundle" style="font-size:12px">技術用 tar.gz</a></header>
 <div class="ev">🔐 證據完整性:<span id="vstat">檢查中…</span> <a id="vbtn">重新驗證</a><br><code id="vhead"></code></div>
 <div class="cards" id="cards"></div><div class="grid" id="grid"></div>
 <div class="wrap"><table><thead><tr><th>#</th><th>時間</th><th>服務</th><th>IP</th><th>類型</th><th>內容</th><th>證據</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div id="pkg"><form id="pkgform">
+<h2 style="margin:0 0 4px">📦 打包證據</h2><div style="color:#8b949e;font-size:13px">會產生一個 ZIP,解開就是整理好的案件資料夾:案件報告(可列印)、事件清單(Excel)、攻擊者 IP、連線錄影、原始證據、驗證工具。可以直接交給警方或調查局。<br>下面的資料只會寫進這份報告,都可以不填。</div>
+<label>報案人姓名</label><input name="reporter"><label>聯絡電話</label><input name="phone"><label>Email</label><input name="email">
+<label>設備所在地 / 陷阱網址</label><input name="location" placeholder="例如:台北市… / http://1.2.3.4"><label>發現時間</label><input name="discovered" placeholder="例如:2026/12/15 晚上 10 點">
+<label>事件說明</label><textarea name="description" placeholder="例如:架設誘捕系統後,發現有人持續嘗試登入並下載惡意程式…"></textarea>
+<div style="display:flex;gap:10px;margin-top:14px"><button class="btn" id="pkggo" style="font-size:15px">📦 開始打包並下載</button><a id="pkgclose" style="margin-left:auto;align-self:center">關閉</a></div>
+<div id="pres"></div></form></div>
 <div id="modal"><div><header><b id="mtitle"></b><a id="mclose" style="margin-left:auto">✕ 關閉</a></header><pre id="mbody"></pre></div></div>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
@@ -485,6 +519,21 @@ async function session(id){
   const t=await (await fetch(base+'/session/'+id)).json();
   show('連線錄影 '+id,(t||[]).map(r=>r.meta?'<span class="ts">開始 '+esc(r.t)+'  '+esc(JSON.stringify(r.meta))+'</span>\\n':'<span class="ts">['+esc(r.t.slice(11,23))+'] '+(r.dir==='in'?'駭客 →':'陷阱 ←')+'</span> <span class="'+r.dir+'">'+esc(r.text.replace(/[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\xff]/g,c=>'\\\\x'+c.charCodeAt(0).toString(16).padStart(2,'0')))+'</span>\\n').join(''));
 }
+pkgbtn.onclick=()=>{pkg.style.display='block';pres.style.display='none';};
+pkgclose.onclick=()=>pkg.style.display='none';
+pkgform.onsubmit=async(ev)=>{
+  ev.preventDefault();pkggo.disabled=true;pkggo.textContent='打包中…';
+  try{
+    const r=await fetch(base+'/case',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(pkgform)))});
+    if(!r.ok)throw new Error('HTTP '+r.status);
+    const name=decodeURIComponent(r.headers.get('X-Package-Name')),h=r.headers.get('X-Package-Sha256');
+    const blob=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name+'.zip';document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(a.href);},60000);
+    pres.style.display='block';
+    pres.innerHTML='✅ 已下載 <b>'+esc(name)+'.zip</b>('+esc(r.headers.get('X-Package-Files'))+' 個檔案、'+esc(r.headers.get('X-Package-Events'))+' 筆事件,'+(r.headers.get('X-Package-Ok')==='1'?'證據完整':'<span class="bad">證據驗證有問題,請看報告</span>')+')<br><br>這個 ZIP 的指紋(SHA-256),請<b>抄下來或截圖</b>,交證據時一起附上:<br><code>'+esc(h)+'</code><br><br>伺服器的 exports 資料夾也留了一份,這次打包也已記進證據紀錄。';
+    load();
+  }catch(e){pres.style.display='block';pres.innerHTML='<span class="bad">打包失敗:'+esc(e.message)+'</span>';}
+  pkggo.disabled=false;pkggo.textContent='📦 開始打包並下載';
+};
 async function raw(h){show('請求原文 SHA-256 '+h,esc(await (await fetch(base+'/raw/'+h)).text()));}
 document.addEventListener('click',e=>{const a=e.target.closest('[data-s],[data-r]');if(!a)return;a.dataset.s?session(a.dataset.s):raw(a.dataset.r);});
 async function load(){

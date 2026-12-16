@@ -9,7 +9,7 @@ const zlib = require('zlib');
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'trap-test-'));
 const { start, detect } = require('./server');
 const { verify, readTranscript } = require('./evidence');
-const trap = start({ httpPort: 3871, telnetPort: 3872, ftpPort: 3873, evidenceDir: dir, dashPath: '/dash', dashPassword: 'pw123', tarpitSeconds: 0, quiet: true });
+const trap = start({ httpPort: 3871, telnetPort: 3872, ftpPort: 3873, evidenceDir: dir, exportsDir: dir + '-exports', dashPath: '/dash', dashPassword: 'pw123', tarpitSeconds: 0, quiet: true });
 const base = 'http://localhost:3871';
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
@@ -113,6 +113,23 @@ function tcp(port, lines, gap = 300) {
   const tar = zlib.gunzipSync(Buffer.from(await r.arrayBuffer())).toString('latin1');
   assert.ok(tar.includes('evidence/log.jsonl') && tar.includes('SHA256SUMS.txt') && tar.includes('hunter2'));
 
+  // 📦 打包案件資料夾
+  r = await fetch(base + '/dash/case', { method: 'POST', headers: { ...auth, 'Content-Type': 'text/plain' }, body: '{}' });
+  assert.strictEqual(r.status, 415); // 防跨站偽造
+  r = await fetch(base + '/dash/case', { method: 'POST', headers: { ...auth, 'Content-Type': 'application/json' }, body: JSON.stringify({ reporter: '測試人<script>', phone: '0900' }) });
+  assert.strictEqual(r.status, 200);
+  const zipBuf = Buffer.from(await r.arrayBuffer());
+  const pkgName = decodeURIComponent(r.headers.get('X-Package-Name'));
+  assert.strictEqual(zipBuf.subarray(0, 2).toString(), 'PK');
+  assert.strictEqual(require('crypto').createHash('sha256').update(zipBuf).digest('hex'), r.headers.get('X-Package-Sha256'));
+  const zipText = zipBuf.toString('utf8');
+  for (const f of ['00_請先看我_案件報告.html', '01_事件清單.csv', '02_攻擊者IP清單.csv', '03_連線錄影/', '04_原始證據/log.jsonl', '05_驗證工具/verify.js', 'SHA256SUMS.txt', '案件資訊.txt']) assert.ok(zipText.includes(pkgName + '/' + f), f);
+  assert.ok(fs.existsSync(path.join(dir, '..', path.basename(dir) + '-exports', pkgName + '.zip')));
+  assert.ok(trap.events.some((e) => e.type === 'export' && e.packageSha256 === r.headers.get('X-Package-Sha256')));
+  const { csvCell } = require('./casefile');
+  assert.strictEqual(csvCell('=cmd|calc'), `"'=cmd|calc"`);
+  assert.ok(verify(dir).ok);
+
   // 竄改偵測:改一個字、刪一行、改錄影檔,都要抓得到
   trap.close();
   const logPath = path.join(dir, 'log.jsonl');
@@ -129,5 +146,6 @@ function tcp(port, lines, gap = 300) {
 
   console.log('✅ 全部測試通過');
   fs.rmSync(dir, { recursive: true, force: true });
+  fs.rmSync(dir + '-exports', { recursive: true, force: true });
   process.exit(0);
 })().catch((e) => { console.error('❌', e); fs.rmSync(dir, { recursive: true, force: true }); process.exit(1); });
