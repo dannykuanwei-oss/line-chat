@@ -31,9 +31,9 @@ services:
     healthCheckPath: /health
     envVars:
       - key: DASH_PATH
-        sync: false
+        generateValue: true
       - key: DASH_PASSWORD
-        sync: false
+        generateValue: true
       - key: TELNET_PORT
         value: "0"
       - key: FTP_PORT
