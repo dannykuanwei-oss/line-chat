@@ -6,6 +6,7 @@
 //   Telnet 假登入 + 假 Linux 終端機,記下帳密和每一個指令(不會真的執行任何東西)
 //   FTP    假登入,記下帳密
 // 管理後台:/<DASH_PATH>  (帳號 admin,密碼 DASH_PASSWORD)
+// 證據:所有事件、完整請求原文、每條連線的完整錄影都存在 evidence/,用雜湊鏈防竄改(見 evidence.js)
 //
 // 重要:這個程式「只記錄、不反擊」。不會下載駭客給的網址、不會執行他的指令、不會攻擊對方。
 
@@ -14,6 +15,8 @@ const net = require('net');
 const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
+const os = require('os');
+const evidence = require('./evidence');
 
 // ---------- 設定 ----------
 const env = process.env;
@@ -21,7 +24,8 @@ const CFG = {
   httpPort: +(env.PORT || env.HTTP_PORT || 8080),
   telnetPort: +(env.TELNET_PORT ?? 2323), // 0 = 關閉
   ftpPort: +(env.FTP_PORT ?? 2121), // 0 = 關閉
-  logFile: env.LOG_FILE || path.join(__dirname, 'trap-log.jsonl'),
+  evidenceDir: env.EVIDENCE_DIR || path.join(__dirname, 'evidence'),
+  maxBodyBytes: +(env.MAX_BODY_BYTES || 1024 * 1024), // 每個請求最多保存多少內容
   dashPath: '/' + (env.DASH_PATH || '_trap-' + crypto.randomBytes(4).toString('hex')).replace(/^\/+/, ''),
   dashPassword: env.DASH_PASSWORD || crypto.randomBytes(9).toString('base64url'),
   tarpitSeconds: +(env.TARPIT_SECONDS ?? 60), // 0 = 不拖延
@@ -30,33 +34,42 @@ const CFG = {
   hostname: env.FAKE_HOSTNAME || 'prod-db-01',
 };
 
-// ---------- 紀錄 ----------
+// ---------- 紀錄(全部交給證據保存區) ----------
 const MAX_MEM = 5000;
-const events = [];
-try {
-  const lines = fs.readFileSync(CFG.logFile, 'utf8').trim().split('\n').slice(-MAX_MEM);
-  for (const l of lines) { try { events.push(JSON.parse(l)); } catch {} }
-} catch {}
+const events = []; // 給監控台看的(最近 5000 筆);完整的在 evidence/log.jsonl
+let store = null;
+const newId = (service) => `${service}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
 
 const lastAlert = new Map(); // ip -> time,同一個 IP 10 分鐘只通知一次
 function record(ev) {
-  ev = { time: new Date().toISOString(), ...ev };
-  for (const k of Object.keys(ev)) if (typeof ev[k] === 'string') ev[k] = ev[k].slice(0, 2000);
-  events.push(ev);
+  for (const k of Object.keys(ev)) if (typeof ev[k] === 'string' && ev[k].length > 8000) { ev[k] = ev[k].slice(0, 8000); ev.truncated = true; } // 完整內容在 raw/ 或 sessions/
+  const entry = store.append(ev);
+  events.push(entry);
   if (events.length > MAX_MEM) events.shift();
-  fs.appendFile(CFG.logFile, JSON.stringify(ev) + '\n', () => {});
-  if (!CFG.quiet) console.log(`[${ev.service}] ${ev.ip} ${ev.type}` + (ev.user != null ? ` user=${ev.user} pass=${ev.pass}` : '') + (ev.path ? ` ${ev.method || ''} ${ev.path}` : '') + (ev.cmd ? ` $ ${ev.cmd}` : '') + (ev.tags?.length ? ` [${ev.tags.join(',')}]` : ''));
-  alert(ev);
-  return ev;
+  if (!CFG.quiet) console.log(`#${entry.seq} [${ev.service}] ${ev.ip || ''} ${ev.type}` + (ev.user != null ? ` user=${ev.user}` : '') + (ev.pass != null ? ` pass=${ev.pass}` : '') + (ev.path ? ` ${ev.method || ''} ${ev.path}` : '') + (ev.cmd ? ` $ ${ev.cmd}` : '') + (ev.tags?.length ? ` [${ev.tags.join(',')}]` : ''));
+  alert(entry);
+  return entry;
+}
+
+// 把雜湊鏈的最新值送到外部(Webhook),當作「第三方時間戳記」:之後就算整台機器被改,也對不上外部那份
+function sendWebhook(text) {
+  if (!CFG.webhook) return;
+  fetch(CFG.webhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, content: text }) }).catch(() => {});
+}
+let lastAnchorSeq = 0;
+function anchor() {
+  const h = store.head();
+  if (h.seq === lastAnchorSeq) return;
+  lastAnchorSeq = h.seq;
+  sendWebhook(`🔐 證據錨點 ${new Date().toISOString()}:第 ${h.seq} 筆,雜湊 ${h.hash}`);
 }
 
 function alert(ev) {
-  if (!CFG.webhook || ev.type === 'probe') return;
+  if (!CFG.webhook || !ev.ip || ev.type === 'probe' || ev.type === 'connect' || ev.type === 'disconnect') return;
   const now = Date.now();
   if (now - (lastAlert.get(ev.ip) || 0) < 10 * 60 * 1000) return;
   lastAlert.set(ev.ip, now);
-  const text = `🪤 陷阱觸發:${ev.service} ${ev.type} 來自 ${ev.ip}` + (ev.user != null ? `(帳號 ${ev.user})` : '') + (ev.path ? ` ${ev.path}` : '');
-  fetch(CFG.webhook, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ text, content: text }) }).catch(() => {});
+  sendWebhook(`🪤 陷阱觸發:${ev.service} ${ev.type} 來自 ${ev.ip}` + (ev.user != null ? `(帳號 ${ev.user})` : '') + (ev.path ? ` ${ev.path}` : '') + `\n證據 #${ev.seq} 雜湊 ${ev.hash}`);
 }
 
 // ---------- 攻擊手法偵測 ----------
@@ -121,10 +134,17 @@ function clientIp(req) {
 
 function readBody(req) {
   return new Promise((resolve) => {
-    let b = '';
-    req.on('data', (c) => { b += c; if (b.length > 10240) { b = b.slice(0, 10240); req.destroy(); } });
-    req.on('end', () => resolve(b));
-    req.on('close', () => resolve(b));
+    const chunks = [];
+    let size = 0, truncated = false, done = false;
+    const finish = () => { if (!done) { done = true; resolve({ buf: Buffer.concat(chunks), size, truncated }); } };
+    req.on('data', (c) => {
+      size += c.length;
+      if (size > CFG.maxBodyBytes) { truncated = true; const keep = CFG.maxBodyBytes - (size - c.length); if (keep > 0) chunks.push(c.subarray(0, keep)); return req.destroy(); }
+      chunks.push(c);
+    });
+    req.on('end', finish);
+    req.on('close', finish);
+    req.on('error', finish);
   });
 }
 
@@ -157,16 +177,46 @@ async function handleHttp(req, res) {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ stats: stats(), events: events.slice(-300).reverse() }));
     }
-    if (p === CFG.dashPath + '/download') {
-      res.writeHead(200, { 'Content-Type': 'application/x-ndjson', 'Content-Disposition': 'attachment; filename="trap-log.jsonl"' });
-      return res.end(events.map((e) => JSON.stringify(e)).join('\n'));
+    if (p === CFG.dashPath + '/evidence.tar.gz') {
+      const name = `trap-evidence-${new Date().toISOString().replace(/[:.]/g, '-')}.tar.gz`;
+      res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="${name}"` });
+      return res.end(evidence.bundle(CFG.evidenceDir, { host: os.hostname() }));
+    }
+    if (p === CFG.dashPath + '/verify') {
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(evidence.verify(CFG.evidenceDir)));
+    }
+    if (p.startsWith(CFG.dashPath + '/session/')) {
+      const t = evidence.readTranscript(CFG.evidenceDir, p.slice(CFG.dashPath.length + 9));
+      res.writeHead(t ? 200 : 404, { 'Content-Type': 'application/json' });
+      return res.end(JSON.stringify(t));
+    }
+    if (p.startsWith(CFG.dashPath + '/raw/')) {
+      const h = p.slice(CFG.dashPath.length + 5);
+      if (!/^[0-9a-f]{64}$/.test(h)) { res.writeHead(404); return res.end(); }
+      return fs.readFile(path.join(CFG.evidenceDir, 'raw', h + '.bin'), (err, d) => {
+        if (err) { res.writeHead(404); return res.end(); }
+        res.writeHead(200, { 'Content-Type': 'text/plain; charset=utf-8', 'X-Content-Type-Options': 'nosniff', 'Content-Security-Policy': "default-src 'none'" });
+        res.end(d);
+      });
     }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' });
     return res.end(DASHBOARD);
   }
 
-  const body = req.method === 'POST' ? await readBody(req) : '';
-  const base = { service: 'http', ip, method: req.method, path: (p + url.search).slice(0, 500), ua: req.headers['user-agent'] || '' };
+  // 證據:把整個 HTTP 請求「原文」(請求行 + 所有標頭原樣 + 內容)存起來
+  const recvAt = new Date().toISOString();
+  const bodyInfo = await readBody(req);
+  const body = bodyInfo.buf.toString('utf8');
+  const head = `${req.method} ${req.url} HTTP/${req.httpVersion}\r\n` + req.rawHeaders.reduce((a, v, i) => a + (i % 2 ? `: ${v}\r\n` : v), '') + '\r\n';
+  const raw = store.saveRaw(Buffer.concat([Buffer.from(head, 'latin1'), bodyInfo.buf]));
+  const base = {
+    service: 'http', ip, method: req.method, path: (p + url.search).slice(0, 2000), ua: req.headers['user-agent'] || '',
+    receivedAt: recvAt,
+    socketIp: (req.socket.remoteAddress || '').replace(/^::ffff:/, ''), remotePort: req.socket.remotePort, localPort: req.socket.localPort,
+    forwardedFor: req.headers['x-forwarded-for'], httpVersion: req.httpVersion, headers: req.headers,
+    bodySize: bodyInfo.size, bodyTruncated: bodyInfo.truncated || undefined, rawSha256: raw.sha256,
+  };
   const tags = detect(req.url, body, req.headers['user-agent'], req.headers.referer, req.headers.cookie);
 
   // 假登入頁
@@ -196,7 +246,7 @@ async function handleHttp(req, res) {
 
   // 有攻擊特徵 or 掃描常見路徑 → 記下來並拖延
   if (tags.length || TARPIT_PATHS.test(p) || p.startsWith('/.')) {
-    record({ ...base, type: tags.length ? 'attack' : 'scan', tags, body: body.slice(0, 1000) });
+    record({ ...base, type: tags.length ? 'attack' : 'scan', tags, body: body.slice(0, 4000) });
     return tarpit(res, CFG.tarpitSeconds);
   }
 
@@ -235,10 +285,29 @@ function lineReader(socket, onLine) {
 function guardSocket(socket, limitCounter, max) {
   socket.setTimeout(5 * 60 * 1000, () => socket.destroy());
   socket.on('error', () => {});
-  if (limitCounter.n >= max) { socket.destroy(); return false; }
+  if (limitCounter.n >= max) {
+    record({ service: 'tcp', ip: (socket.remoteAddress || '').replace(/^::ffff:/, ''), remotePort: socket.remotePort, localPort: socket.localPort, type: 'rejected-too-many' });
+    socket.destroy();
+    return false;
+  }
   limitCounter.n++;
   socket.on('close', () => limitCounter.n--);
   return true;
+}
+
+// 證據:錄下這條連線的每一個位元組(雙向、含時間),連線結束時把錄影檔雜湊寫進雜湊鏈
+function openSession(socket, service) {
+  const ip = (socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const conn = { ip, remotePort: socket.remotePort, localIp: (socket.localAddress || '').replace(/^::ffff:/, ''), localPort: socket.localPort };
+  const rec = store.session(newId(service), { service, ...conn });
+  socket.on('data', (d) => rec.in(d));
+  const write = socket.write.bind(socket);
+  const end = socket.end.bind(socket);
+  socket.write = (d, ...a) => { if (d != null && typeof d !== 'function') rec.out(d); return write(d, ...a); };
+  socket.end = (d) => { if (d != null && typeof d !== 'function') socket.write(d); return end(); }; // 先寫(會被錄到)再關
+  socket.on('close', () => { const sum = rec.close(); if (sum) record({ service, ip, type: 'disconnect', ...sum }); });
+  record({ service, ...conn, type: 'connect', session: rec.id });
+  return { ip, id: rec.id };
 }
 
 // ---------- Telnet 陷阱:假登入 + 假終端機 ----------
@@ -281,9 +350,8 @@ function fakeShell(cmd, sess) {
 
 function handleTelnet(socket) {
   if (!guardSocket(socket, telnetCount, 50)) return;
-  const ip = (socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const { ip, id: sid } = openSession(socket, 'telnet');
   const sess = { ip, stage: 'user', tries: 0, user: '', cwd: '/', history: [] };
-  record({ service: 'telnet', ip, type: 'connect' });
   socket.write(`Ubuntu 18.04.5 LTS\r\n${CFG.hostname} login: `);
   const prompt = () => socket.write(`${sess.user}@${CFG.hostname}:${sess.cwd === '/root' || sess.cwd === '/home/' + sess.user ? '~' : sess.cwd}${sess.user === 'root' ? '#' : '$'} `);
 
@@ -298,12 +366,12 @@ function handleTelnet(socket) {
     if (sess.stage === 'pass') {
       socket.write(Buffer.from([0xff, 0xfc, 0x01]));
       sess.tries++;
-      record({ service: 'telnet', ip, type: 'login', user: sess.user, pass: line });
+      record({ service: 'telnet', ip, session: sid, type: 'login', user: sess.user, pass: line });
       // 弱密碼 or 試了 3 次 → 放他進假終端機,看他想幹嘛
       if (EASY.has(`${sess.user}:${line}`) || sess.tries >= 3) {
         sess.stage = 'shell';
         sess.cwd = sess.user === 'root' ? '/root' : '/home/' + sess.user;
-        record({ service: 'telnet', ip, type: 'shell-open', user: sess.user, pass: line });
+        record({ service: 'telnet', ip, session: sid, type: 'shell-open', user: sess.user, pass: line });
         socket.write(`\r\nWelcome to Ubuntu 18.04.5 LTS (GNU/Linux 4.15.0-112-generic x86_64)\r\n\r\nLast login: ${new Date(Date.now() - 86400000 * 3).toUTCString()} from 10.0.3.5\r\n`);
         return prompt();
       }
@@ -313,7 +381,7 @@ function handleTelnet(socket) {
     const cmd = line.slice(0, 1000);
     if (cmd.trim()) {
       sess.history.push(cmd);
-      record({ service: 'telnet', ip, type: 'command', user: sess.user, cmd, tags: detect(cmd) });
+      record({ service: 'telnet', ip, session: sid, type: 'command', user: sess.user, cmd, tags: detect(cmd) });
     }
     // 一行可能用 ; 或 && 串很多指令
     const parts = cmd.split(/;|&&|\|\|/);
@@ -336,9 +404,8 @@ function handleTelnet(socket) {
 const ftpCount = { n: 0 };
 function handleFtp(socket) {
   if (!guardSocket(socket, ftpCount, 50)) return;
-  const ip = (socket.remoteAddress || '').replace(/^::ffff:/, '');
+  const { ip, id: sid } = openSession(socket, 'ftp');
   let user = '';
-  record({ service: 'ftp', ip, type: 'connect' });
   socket.write('220 (vsFTPd 2.3.4)\r\n');
   lineReader(socket, (line) => {
     const [cmd, ...rest] = line.split(' ');
@@ -346,13 +413,13 @@ function handleFtp(socket) {
     switch (cmd.toUpperCase()) {
       case 'USER': user = arg.slice(0, 64); return socket.write('331 Please specify the password.\r\n');
       case 'PASS':
-        record({ service: 'ftp', ip, type: 'login', user, pass: arg });
+        record({ service: 'ftp', ip, session: sid, type: 'login', user, pass: arg });
         return setTimeout(() => socket.write('530 Login incorrect.\r\n'), 2000);
       case 'QUIT': return socket.end('221 Goodbye.\r\n');
       case 'SYST': return socket.write('215 UNIX Type: L8\r\n');
       case 'FEAT': return socket.write('211-Features:\r\n PASV\r\n UTF8\r\n211 End\r\n');
       default:
-        if (line.trim()) record({ service: 'ftp', ip, type: 'command', cmd: line.slice(0, 500) });
+        if (line.trim()) record({ service: 'ftp', ip, session: sid, type: 'command', cmd: line.slice(0, 500) });
         return socket.write('530 Please login with USER and PASS.\r\n');
     }
   });
@@ -368,7 +435,7 @@ function stats() {
   const logins = (e) => e.type === 'login';
   return {
     total: events.length,
-    ips: new Set(events.map((e) => e.ip)).size,
+    ips: new Set(events.filter((e) => e.ip).map((e) => e.ip)).size,
     logins: events.filter(logins).length,
     commands: events.filter((e) => e.type === 'command').length,
     attacks: events.filter((e) => e.tags?.length).length,
@@ -383,37 +450,76 @@ function stats() {
 
 const DASHBOARD = `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>陷阱監控台</title><style>
-body{margin:0;background:#0d1117;color:#c9d1d9;font:14px/1.5 -apple-system,"Noto Sans TC",sans-serif}header{padding:14px 18px;border-bottom:1px solid #30363d;display:flex;gap:12px;align-items:center}
-h1{font-size:18px;margin:0}a{color:#58a6ff}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;padding:14px 18px}
+body{margin:0;background:#0d1117;color:#c9d1d9;font:14px/1.5 -apple-system,"Noto Sans TC",sans-serif}header{padding:14px 18px;border-bottom:1px solid #30363d;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+h1{font-size:18px;margin:0}a{color:#58a6ff;cursor:pointer}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;padding:14px 18px}
 .card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:10px 14px}.card b{display:block;font-size:24px;color:#fff}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;padding:0 18px 14px}.box{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:10px 14px;overflow:hidden}
 .box h3{margin:0 0 6px;font-size:14px;color:#8b949e}.row{display:flex;justify-content:space-between;gap:8px;font-family:ui-monospace,monospace;font-size:12.5px;white-space:nowrap}.row span:first-child{overflow:hidden;text-overflow:ellipsis}
 table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{padding:5px 8px;border-bottom:1px solid #21262d;text-align:left;vertical-align:top}th{color:#8b949e;position:sticky;top:0;background:#0d1117}
 td.d{font-family:ui-monospace,monospace;word-break:break-all}.tag{background:#da3633;color:#fff;border-radius:4px;padding:0 5px;margin-right:3px;font-size:11px}
-.t-login,.t-shell-open{color:#f0883e}.t-command{color:#ff7b72}.t-attack{color:#ff7b72}.t-bait-file{color:#d2a8ff}.wrap{padding:0 18px 30px;overflow-x:auto}
-</style></head><body><header><h1>🪤 駭客陷阱監控台</h1><span id="upd" style="color:#8b949e;font-size:12px"></span><a href="download" style="margin-left:auto">下載完整紀錄</a></header>
+.t-login,.t-shell-open{color:#f0883e}.t-command{color:#ff7b72}.t-attack{color:#ff7b72}.t-bait-file{color:#d2a8ff}.t-start,.t-stop{color:#3fb950}.wrap{padding:0 18px 30px;overflow-x:auto}
+.ev{background:#161b22;border:1px solid #30363d;border-radius:8px;margin:0 18px 14px;padding:10px 14px;font-size:13px}.ev code{font-size:11.5px;word-break:break-all;color:#8b949e}
+.ok{color:#3fb950}.bad{color:#ff7b72}.btn{background:#238636;color:#fff;border-radius:6px;padding:5px 12px;text-decoration:none}
+#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);padding:4vh 4vw}#modal>div{background:#0d1117;border:1px solid #30363d;border-radius:8px;height:100%;display:flex;flex-direction:column}
+#modal header{border-bottom:1px solid #30363d}#mbody{flex:1;overflow:auto;margin:0;padding:12px 16px;font:12.5px/1.45 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all}.in{color:#ff7b72}.out{color:#8b949e}.ts{color:#484f58}
+</style></head><body><header><h1>🪤 駭客陷阱監控台</h1><span id="upd" style="color:#8b949e;font-size:12px"></span><a id="bundle" class="btn" style="margin-left:auto">⬇ 下載證據包</a></header>
+<div class="ev">🔐 證據完整性:<span id="vstat">檢查中…</span> <a id="vbtn">重新驗證</a><br><code id="vhead"></code></div>
 <div class="cards" id="cards"></div><div class="grid" id="grid"></div>
-<div class="wrap"><table><thead><tr><th>時間</th><th>服務</th><th>IP</th><th>類型</th><th>內容</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div class="wrap"><table><thead><tr><th>#</th><th>時間</th><th>服務</th><th>IP</th><th>類型</th><th>內容</th><th>證據</th></tr></thead><tbody id="tb"></tbody></table></div>
+<div id="modal"><div><header><b id="mtitle"></b><a id="mclose" style="margin-left:auto">✕ 關閉</a></header><pre id="mbody"></pre></div></div>
 <script>
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const base=location.pathname.replace(/\\/$/,'');
+bundle.href=base+'/evidence.tar.gz';
 const list=(t,a)=>'<div class="box"><h3>'+t+'</h3>'+(a.length?a.map(([k,v])=>'<div class="row"><span title="'+esc(k)+'">'+esc(k)+'</span><span>'+v+'</span></div>').join(''):'<div style="color:#6e7681">還沒有</div>')+'</div>';
+async function verify(){
+  vstat.textContent='檢查中…';
+  const v=await (await fetch(base+'/verify')).json();
+  vstat.innerHTML=v.ok?'<b class="ok">✅ 完整,沒有被竄改</b>('+v.count+' 筆事件、'+v.files+' 個原始檔/錄影檔)':'<b class="bad">❌ 發現問題</b><br>'+v.problems.map(esc).join('<br>');
+  vhead.textContent='雜湊鏈最後一筆:'+v.head;
+}
+vbtn.onclick=verify;
+function show(title,html){mtitle.textContent=title;mbody.innerHTML=html;modal.style.display='block';}
+mclose.onclick=()=>modal.style.display='none';
+async function session(id){
+  const t=await (await fetch(base+'/session/'+id)).json();
+  show('連線錄影 '+id,(t||[]).map(r=>r.meta?'<span class="ts">開始 '+esc(r.t)+'  '+esc(JSON.stringify(r.meta))+'</span>\\n':'<span class="ts">['+esc(r.t.slice(11,23))+'] '+(r.dir==='in'?'駭客 →':'陷阱 ←')+'</span> <span class="'+r.dir+'">'+esc(r.text.replace(/[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\xff]/g,c=>'\\\\x'+c.charCodeAt(0).toString(16).padStart(2,'0')))+'</span>\\n').join(''));
+}
+async function raw(h){show('請求原文 SHA-256 '+h,esc(await (await fetch(base+'/raw/'+h)).text()));}
+document.addEventListener('click',e=>{const a=e.target.closest('[data-s],[data-r]');if(!a)return;a.dataset.s?session(a.dataset.s):raw(a.dataset.r);});
 async function load(){
   const r=await fetch(base+'/api/events');if(!r.ok)return;const {stats:s,events:ev}=await r.json();
   cards.innerHTML=[['總事件',s.total],['不同 IP',s.ips],['登入嘗試',s.logins],['終端機指令',s.commands],['攻擊特徵',s.attacks]].map(([k,v])=>'<div class="card">'+k+'<b>'+v+'</b></div>').join('');
   grid.innerHTML=list('最常來的 IP',s.topIps)+list('最常試的帳號',s.topUsers)+list('最常試的密碼',s.topPasses)+list('最常掃的網址',s.topPaths)+list('駭客打的指令',s.topCmds)+list('攻擊手法',s.topTags);
   tb.innerHTML=ev.map(e=>{
-    const d=e.cmd!=null?'$ '+esc(e.cmd):e.user!=null?'帳號 <b>'+esc(e.user)+'</b> 密碼 <b>'+esc(e.pass)+'</b>':esc((e.method||'')+' '+(e.path||''));
-    return '<tr><td>'+new Date(e.time).toLocaleString()+'</td><td>'+esc(e.service)+'</td><td class="d">'+esc(e.ip)+'</td><td class="t-'+esc(e.type)+'">'+esc(e.type)+'</td><td class="d">'+(e.tags||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+d+(e.ua?'<div style="color:#6e7681">'+esc(e.ua)+'</div>':'')+'</td></tr>';
+    const d=e.cmd!=null?'$ '+esc(e.cmd):e.user!=null?'帳號 <b>'+esc(e.user)+'</b> 密碼 <b>'+esc(e.pass)+'</b>':e.type==='disconnect'?'連線 '+Math.round(e.durationMs/1000)+' 秒,收 '+e.bytesIn+' / 送 '+e.bytesOut+' bytes':esc((e.method||'')+' '+(e.path||''));
+    const links=(e.session?'<a data-s="'+esc(e.session)+'">▶ 錄影</a> ':'')+(e.rawSha256?'<a data-r="'+esc(e.rawSha256)+'">原文</a>':'');
+    return '<tr><td>'+e.seq+'</td><td>'+new Date(e.time).toLocaleString()+'</td><td>'+esc(e.service)+'</td><td class="d">'+esc(e.ip||'')+(e.remotePort?':'+e.remotePort:'')+'</td><td class="t-'+esc(e.type)+'">'+esc(e.type)+'</td><td class="d">'+(e.tags||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+d+(e.ua?'<div style="color:#6e7681">'+esc(e.ua)+'</div>':'')+'</td><td style="white-space:nowrap">'+links+'<div style="color:#484f58;font-family:monospace" title="'+esc(e.hash)+'">'+esc((e.hash||'').slice(0,10))+'…</div></td></tr>';
   }).join('');
   upd.textContent='更新於 '+new Date().toLocaleTimeString();
 }
-load();setInterval(load,5000);
+load();verify();setInterval(load,5000);
 </script></body></html>`;
 
 // ---------- 啟動 ----------
 function start(overrides = {}) {
   Object.assign(CFG, overrides);
+  // 開證據保存區,先檢查之前的證據有沒有被動過
+  const check = fs.existsSync(path.join(CFG.evidenceDir, 'log.jsonl')) ? evidence.verify(CFG.evidenceDir) : null;
+  store = evidence.createStore(CFG.evidenceDir);
+  events.length = 0;
+  events.push(...store.loaded.slice(-MAX_MEM));
+  if (check && !check.ok) console.log('⚠️ 舊的證據驗證失敗,可能被竄改:\n   ' + check.problems.join('\n   '));
+  // 開機紀錄:主機資訊 + 這次的誘餌值(之後在外面看到這些值,就能證明是從這台偷的)
+  record({
+    service: 'trap', type: 'start', host: os.hostname(), pid: process.pid, node: process.version, platform: `${os.type()} ${os.release()}`,
+    addresses: Object.values(os.networkInterfaces()).flat().filter((a) => !a.internal).map((a) => a.address),
+    ports: { http: CFG.httpPort, telnet: CFG.telnetPort, ftp: CFG.ftpPort }, canary: CANARY,
+    previousIntegrity: check ? (check.ok ? 'ok' : check.problems) : 'new',
+  });
+  const anchorTimer = setInterval(anchor, 60 * 60 * 1000);
+  anchorTimer.unref();
+  anchor();
   const servers = [];
   const httpServer = http.createServer((req, res) => handleHttp(req, res).catch(() => { try { res.writeHead(500); res.end(); } catch {} }));
   httpServer.headersTimeout = 20000;
@@ -425,8 +531,11 @@ function start(overrides = {}) {
     console.log(`   HTTP   :${CFG.httpPort}` + (CFG.telnetPort ? `   Telnet :${CFG.telnetPort}` : '') + (CFG.ftpPort ? `   FTP :${CFG.ftpPort}` : ''));
     console.log(`   監控台 http://localhost:${CFG.httpPort}${CFG.dashPath}   帳號 admin   密碼 ${env.DASH_PASSWORD ? '(你設定的 DASH_PASSWORD)' : CFG.dashPassword}`);
   }
-  return { servers, close: () => servers.forEach((s) => s.close()), events, CFG, CANARY };
+  return { servers, close: () => { clearInterval(anchorTimer); servers.forEach((s) => s.close()); }, events, CFG, CANARY, store };
 }
 
-if (require.main === module) start();
+if (require.main === module) {
+  start();
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { record({ service: 'trap', type: 'stop', signal: sig }); anchor(); setTimeout(() => process.exit(0), 300); });
+}
 module.exports = { start, detect };
