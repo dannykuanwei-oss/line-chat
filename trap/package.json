@@ -1,0 +1,14 @@
+{
+  "name": "hacker-trap",
+  "version": "1.0.0",
+  "description": "駭客陷阱(Honeypot):假後台、假 .env、假 Telnet 終端機、假 FTP,記下駭客的一舉一動",
+  "main": "server.js",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node test.js"
+  },
+  "license": "ISC",
+  "engines": {
+    "node": ">=18"
+  }
+}

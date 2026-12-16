@@ -21,3 +21,20 @@ services:
         generateValue: true
       - key: SESSION_SECRET
         generateValue: true
+  - type: web
+    name: hacker-trap
+    runtime: node
+    plan: free
+    rootDir: trap
+    buildCommand: npm install
+    startCommand: npm start
+    healthCheckPath: /health
+    envVars:
+      - key: DASH_PATH
+        sync: false
+      - key: DASH_PASSWORD
+        sync: false
+      - key: TELNET_PORT
+        value: "0"
+      - key: FTP_PORT
+        value: "0"
