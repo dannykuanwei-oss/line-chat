@@ -152,29 +152,54 @@ function readBody(req) {
 }
 
 // 監控台登入:同一個 IP 15 分鐘內錯 10 次就先鎖住,防止猜密碼
+// 監控台登入:只要輸入密碼。登入後發一張「通行證」cookie,30 天內不用再輸入
+// 同一個 IP 15 分鐘內錯 10 次就先鎖住,防止猜密碼
 const authFails = new Map(); // ip -> [時間...]
-const authOk = new Set(); // 已驗證過的登入資料(雜湊),不用每次都重算 scrypt
-function checkDashAuth(req, ip) {
-  const now = Date.now();
-  const fails = (authFails.get(ip) || []).filter((t) => now - t < 15 * 60 * 1000);
-  if (fails.length >= 10) return 'locked';
-  const m = /^Basic (.+)$/.exec(req.headers.authorization || '');
-  if (!m) return false;
-  const key = crypto.createHash('sha256').update(m[1]).digest('hex');
-  if (authOk.has(key)) return true;
-  const [user = '', pass = ''] = Buffer.from(m[1], 'base64').toString().split(/:(.*)/s);
+const sessions = new Map(); // 通行證 -> 到期時間(伺服器重開就要重新登入)
+const SESSION_DAYS = 30;
+const isLocked = (ip) => (authFails.get(ip) || []).filter((t) => Date.now() - t < 15 * 60 * 1000).length >= 10;
+function checkPassword(pass, ip) {
+  if (isLocked(ip)) return 'locked';
   let ok;
   if (CFG.owner) {
-    const got = crypto.scryptSync(pass, Buffer.from(CFG.owner.salt, 'hex'), 32);
-    ok = crypto.timingSafeEqual(got, Buffer.from(CFG.owner.scrypt, 'hex')) && (!CFG.owner.user || user === CFG.owner.user);
+    const got = crypto.scryptSync(String(pass), Buffer.from(CFG.owner.salt, 'hex'), 32);
+    ok = crypto.timingSafeEqual(got, Buffer.from(CFG.owner.scrypt, 'hex'));
   } else {
-    ok = crypto.timingSafeEqual(crypto.createHash('sha256').update(pass).digest(), crypto.createHash('sha256').update(CFG.dashPassword).digest());
+    ok = crypto.timingSafeEqual(crypto.createHash('sha256').update(String(pass)).digest(), crypto.createHash('sha256').update(CFG.dashPassword).digest());
   }
-  if (ok) { if (authOk.size > 100) authOk.clear(); authOk.add(key); authFails.delete(ip); return true; }
-  fails.push(now);
-  authFails.set(ip, fails);
+  if (ok) { authFails.delete(ip); return true; }
+  const now = Date.now();
+  authFails.set(ip, [...(authFails.get(ip) || []).filter((t) => now - t < 15 * 60 * 1000), now]);
   return false;
 }
+function getCookie(req, name) {
+  for (const part of (req.headers.cookie || '').split(';')) {
+    const i = part.indexOf('=');
+    if (i > 0 && part.slice(0, i).trim() === name) return part.slice(i + 1).trim();
+  }
+  return '';
+}
+const basicCache = new Set();
+function checkDashAuth(req, ip) {
+  const tok = getCookie(req, 'trap_session');
+  if (tok && sessions.get(tok) > Date.now()) return true;
+  // 給程式用的:Authorization: Basic(帳號隨便,只看密碼)
+  const m = /^Basic (.+)$/.exec(req.headers.authorization || '');
+  if (!m) return isLocked(ip) ? 'locked' : false;
+  const key = crypto.createHash('sha256').update(m[1]).digest('hex');
+  if (basicCache.has(key)) return true;
+  const [, pass = ''] = Buffer.from(m[1], 'base64').toString().split(/:(.*)/s);
+  const r = checkPassword(pass, ip);
+  if (r === true) { if (basicCache.size > 100) basicCache.clear(); basicCache.add(key); }
+  return r;
+}
+const LOGIN_HTML = (msg = '') => `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex">
+<title>登入</title><style>body{margin:0;background:#0d1117;color:#c9d1d9;font:16px/1.5 -apple-system,"Noto Sans TC",sans-serif;display:flex;justify-content:center;padding-top:18vh}
+form{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:26px;width:min(320px,86vw)}h1{font-size:20px;margin:0 0 14px}
+input{width:100%;box-sizing:border-box;background:#0d1117;color:#fff;border:1px solid #30363d;border-radius:8px;padding:12px;font-size:18px;margin-bottom:12px}
+button{width:100%;background:#238636;color:#fff;border:0;border-radius:8px;padding:12px;font-size:17px;cursor:pointer}.err{color:#ff7b72;font-size:14px;margin-bottom:10px}</style></head>
+<body><form method="post" action="${CFG.dashPath}/login"><h1>🪤 陷阱監控台</h1>${msg ? `<div class="err">${msg}</div>` : ''}
+<input type="password" name="password" placeholder="請輸入密碼" autocomplete="current-password" autofocus required><button>進入</button></form></body></html>`;
 
 async function handleHttp(req, res) {
   const ip = clientIp(req);
@@ -187,13 +212,34 @@ async function handleHttp(req, res) {
 
   // 管理後台
   if (p === CFG.dashPath || p.startsWith(CFG.dashPath + '/')) {
-    const auth = checkDashAuth(req, ip);
-    if (auth === 'locked') { res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('密碼錯太多次,請 15 分鐘後再試'); }
-    if (!auth) {
-      res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="trap", charset="UTF-8"' });
-      return res.end('Unauthorized');
-    }
     res.setHeader('Cache-Control', 'no-store');
+    const secure = req.headers['x-forwarded-proto'] === 'https' ? '; Secure' : '';
+    if (p === CFG.dashPath + '/login' && req.method === 'POST') {
+      const pass = new URLSearchParams((await readBody(req)).buf.toString('utf8')).get('password') || '';
+      const r = checkPassword(pass, ip);
+      if (r === true) {
+        const tok = crypto.randomBytes(32).toString('hex');
+        sessions.set(tok, Date.now() + SESSION_DAYS * 86400e3);
+        res.writeHead(303, { Location: CFG.dashPath, 'Set-Cookie': `trap_session=${tok}; Path=${CFG.dashPath}; HttpOnly; SameSite=Strict; Max-Age=${SESSION_DAYS * 86400}${secure}` });
+        return res.end();
+      }
+      res.writeHead(r === 'locked' ? 429 : 401, { 'Content-Type': 'text/html; charset=utf-8' });
+      return res.end(LOGIN_HTML(r === 'locked' ? '密碼錯太多次,請 15 分鐘後再試' : '密碼不對,再試一次'));
+    }
+    if (p === CFG.dashPath + '/logout') {
+      sessions.delete(getCookie(req, 'trap_session'));
+      res.writeHead(303, { Location: CFG.dashPath, 'Set-Cookie': `trap_session=; Path=${CFG.dashPath}; Max-Age=0; HttpOnly; SameSite=Strict${secure}` });
+      return res.end();
+    }
+    const auth = checkDashAuth(req, ip);
+    if (auth !== true) {
+      if (p === CFG.dashPath || p === CFG.dashPath + '/') {
+        res.writeHead(auth === 'locked' ? 429 : 200, { 'Content-Type': 'text/html; charset=utf-8' });
+        return res.end(LOGIN_HTML(auth === 'locked' ? '密碼錯太多次,請 15 分鐘後再試' : ''));
+      }
+      res.writeHead(auth === 'locked' ? 429 : 401, { 'Content-Type': 'text/plain; charset=utf-8' });
+      return res.end('請先登入');
+    }
     if (p === CFG.dashPath + '/api/events') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
       return res.end(JSON.stringify({ stats: stats(), events: events.slice(-300).reverse() }));
@@ -508,7 +554,7 @@ td.d{font-family:ui-monospace,monospace;word-break:break-all}.tag{background:#da
 #pres{display:none;background:#0d1117;border:1px solid #238636;border-radius:8px;padding:10px 12px;margin-top:12px;font-size:13px}#pres code{word-break:break-all;color:#3fb950;font-size:13px}.bad{color:#ff7b72}.btn{background:#238636;color:#fff;border-radius:6px;padding:5px 12px;text-decoration:none}
 #modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);padding:4vh 4vw}#modal>div{background:#0d1117;border:1px solid #30363d;border-radius:8px;height:100%;display:flex;flex-direction:column}
 #modal header{border-bottom:1px solid #30363d}#mbody{flex:1;overflow:auto;margin:0;padding:12px 16px;font:12.5px/1.45 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all}.in{color:#ff7b72}.out{color:#8b949e}.ts{color:#484f58}
-</style></head><body><header><h1>🪤 駭客陷阱監控台</h1><span id="upd" style="color:#8b949e;font-size:12px"></span><button id="pkgbtn" class="btn" style="margin-left:auto;font-size:15px">📦 打包證據(給警方 / 調查局)</button><a id="bundle" style="font-size:12px">技術用 tar.gz</a></header>
+</style></head><body><header><h1>🪤 駭客陷阱監控台</h1><span id="upd" style="color:#8b949e;font-size:12px"></span><button id="pkgbtn" class="btn" style="margin-left:auto;font-size:15px">📦 打包證據(給警方 / 調查局)</button><a id="bundle" style="font-size:12px">技術用 tar.gz</a><a id="logout" style="font-size:12px">登出</a></header>
 <div class="ev">🔐 證據完整性:<span id="vstat">檢查中…</span> <a id="vbtn">重新驗證</a><br><code id="vhead"></code></div>
 <div class="cards" id="cards"></div><div class="grid" id="grid"></div>
 <div class="wrap"><table><thead><tr><th>#</th><th>時間</th><th>服務</th><th>IP</th><th>類型</th><th>內容</th><th>證據</th></tr></thead><tbody id="tb"></tbody></table></div>
@@ -523,7 +569,7 @@ td.d{font-family:ui-monospace,monospace;word-break:break-all}.tag{background:#da
 <script>
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const base=location.pathname.replace(/\\/$/,'');
-bundle.href=base+'/evidence.tar.gz';
+bundle.href=base+'/evidence.tar.gz';logout.href=base+'/logout';
 const list=(t,a)=>'<div class="box"><h3>'+t+'</h3>'+(a.length?a.map(([k,v])=>'<div class="row"><span title="'+esc(k)+'">'+esc(k)+'</span><span>'+v+'</span></div>').join(''):'<div style="color:#6e7681">還沒有</div>')+'</div>';
 async function verify(){
   vstat.textContent='檢查中…';
@@ -604,7 +650,7 @@ function start(overrides = {}) {
   if (!CFG.quiet) {
     console.log(`🪤 駭客陷阱啟動`);
     console.log(`   HTTP   :${CFG.httpPort}` + (CFG.telnetPort ? `   Telnet :${CFG.telnetPort}` : '') + (CFG.ftpPort ? `   FTP :${CFG.ftpPort}` : ''));
-    console.log(`   監控台 http://localhost:${CFG.httpPort}${CFG.dashPath}   帳號 admin   密碼 ${CFG.owner ? '(owner.json 設定的密碼)' : env.DASH_PASSWORD ? '(你設定的 DASH_PASSWORD)' : CFG.dashPassword}`);
+    console.log(`   監控台 http://localhost:${CFG.httpPort}${CFG.dashPath}   只要輸入密碼 ${CFG.owner ? '(owner.json 設定的密碼)' : env.DASH_PASSWORD ? '(你設定的 DASH_PASSWORD)' : CFG.dashPassword}`);
   }
   return { servers, close: () => { clearInterval(anchorTimer); servers.forEach((s) => s.close()); }, events, CFG, CANARY, store };
 }

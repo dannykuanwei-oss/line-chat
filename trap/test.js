@@ -56,8 +56,23 @@ function tcp(port, lines, gap = 300) {
 
   // 監控台要密碼
   r = await fetch(base + '/dash');
+  assert.match(await r.text(), /請輸入密碼/); // 沒登入 → 只看到輸入密碼的畫面
+  r = await fetch(base + '/dash/api/events');
   assert.strictEqual(r.status, 401);
-  const auth = { Authorization: 'Basic ' + Buffer.from('admin:pw123').toString('base64') };
+  // 用密碼登入 → 拿到通行證 cookie
+  const form = { 'Content-Type': 'application/x-www-form-urlencoded' };
+  r = await fetch(base + '/dash/login', { method: 'POST', headers: form, body: 'password=wrong', redirect: 'manual' });
+  assert.strictEqual(r.status, 401);
+  r = await fetch(base + '/dash/login', { method: 'POST', headers: form, body: 'password=pw123', redirect: 'manual' });
+  assert.strictEqual(r.status, 303);
+  const cookie = r.headers.get('set-cookie').split(';')[0];
+  assert.match(cookie, /^trap_session=[0-9a-f]{64}$/);
+  r = await fetch(base + '/dash/api/events', { headers: { Cookie: cookie } });
+  assert.strictEqual(r.status, 200);
+  r = await fetch(base + '/dash/logout', { headers: { Cookie: cookie }, redirect: 'manual' });
+  r = await fetch(base + '/dash/api/events', { headers: { Cookie: cookie } });
+  assert.strictEqual(r.status, 401);
+  const auth = { Authorization: 'Basic ' + Buffer.from('x:pw123').toString('base64') }; // 程式用:帳號隨便,只看密碼
   r = await fetch(base + '/dash', { headers: auth });
   assert.strictEqual(r.status, 200);
   r = await fetch(base + '/dash/api/events', { headers: auth });
