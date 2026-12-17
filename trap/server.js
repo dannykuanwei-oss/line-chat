@@ -30,6 +30,7 @@ const CFG = {
   maxBodyBytes: +(env.MAX_BODY_BYTES || 1024 * 1024), // 每個請求最多保存多少內容
   dashPath: '/' + (env.DASH_PATH || '_trap-' + crypto.randomBytes(4).toString('hex')).replace(/^\/+/, ''),
   dashPassword: env.DASH_PASSWORD || crypto.randomBytes(9).toString('base64url'),
+  owner: null, // owner.json:固定的監控台網址 + 密碼雜湊(有這個檔案就優先用它)
   tarpitSeconds: +(env.TARPIT_SECONDS ?? 60), // 0 = 不拖延
   trustProxy: env.TRUST_PROXY === '1' || !!env.RENDER,
   webhook: env.ALERT_WEBHOOK || '', // Discord / Slack / 自己的網址,有人中陷阱就通知
@@ -150,13 +151,29 @@ function readBody(req) {
   });
 }
 
-function checkDashAuth(req) {
+// 監控台登入:同一個 IP 15 分鐘內錯 10 次就先鎖住,防止猜密碼
+const authFails = new Map(); // ip -> [時間...]
+const authOk = new Set(); // 已驗證過的登入資料(雜湊),不用每次都重算 scrypt
+function checkDashAuth(req, ip) {
+  const now = Date.now();
+  const fails = (authFails.get(ip) || []).filter((t) => now - t < 15 * 60 * 1000);
+  if (fails.length >= 10) return 'locked';
   const m = /^Basic (.+)$/.exec(req.headers.authorization || '');
   if (!m) return false;
-  const [, pass = ''] = Buffer.from(m[1], 'base64').toString().split(/:(.*)/s);
-  const a = crypto.createHash('sha256').update(pass).digest();
-  const b = crypto.createHash('sha256').update(CFG.dashPassword).digest();
-  return crypto.timingSafeEqual(a, b);
+  const key = crypto.createHash('sha256').update(m[1]).digest('hex');
+  if (authOk.has(key)) return true;
+  const [user = '', pass = ''] = Buffer.from(m[1], 'base64').toString().split(/:(.*)/s);
+  let ok;
+  if (CFG.owner) {
+    const got = crypto.scryptSync(pass, Buffer.from(CFG.owner.salt, 'hex'), 32);
+    ok = crypto.timingSafeEqual(got, Buffer.from(CFG.owner.scrypt, 'hex')) && (!CFG.owner.user || user === CFG.owner.user);
+  } else {
+    ok = crypto.timingSafeEqual(crypto.createHash('sha256').update(pass).digest(), crypto.createHash('sha256').update(CFG.dashPassword).digest());
+  }
+  if (ok) { if (authOk.size > 100) authOk.clear(); authOk.add(key); authFails.delete(ip); return true; }
+  fails.push(now);
+  authFails.set(ip, fails);
+  return false;
 }
 
 async function handleHttp(req, res) {
@@ -170,8 +187,10 @@ async function handleHttp(req, res) {
 
   // 管理後台
   if (p === CFG.dashPath || p.startsWith(CFG.dashPath + '/')) {
-    if (!checkDashAuth(req)) {
-      res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="trap"' });
+    const auth = checkDashAuth(req, ip);
+    if (auth === 'locked') { res.writeHead(429, { 'Content-Type': 'text/plain; charset=utf-8' }); return res.end('密碼錯太多次,請 15 分鐘後再試'); }
+    if (!auth) {
+      res.writeHead(401, { 'WWW-Authenticate': 'Basic realm="trap", charset="UTF-8"' });
       return res.end('Unauthorized');
     }
     res.setHeader('Cache-Control', 'no-store');
@@ -553,6 +572,13 @@ load();verify();setInterval(load,5000);
 // ---------- 啟動 ----------
 function start(overrides = {}) {
   Object.assign(CFG, overrides);
+  // owner.json:固定的監控台網址和密碼(測試時傳入 dashPassword 就不用它)
+  if (!overrides.dashPassword && !env.IGNORE_OWNER_FILE) {
+    try {
+      CFG.owner = JSON.parse(fs.readFileSync(path.join(__dirname, 'owner.json'), 'utf8'));
+      if (CFG.owner.path) CFG.dashPath = '/' + CFG.owner.path.replace(/^\/+/, '');
+    } catch { CFG.owner = null; }
+  }
   // 開證據保存區,先檢查之前的證據有沒有被動過
   const check = fs.existsSync(path.join(CFG.evidenceDir, 'log.jsonl')) ? evidence.verify(CFG.evidenceDir) : null;
   store = evidence.createStore(CFG.evidenceDir);
@@ -578,7 +604,7 @@ function start(overrides = {}) {
   if (!CFG.quiet) {
     console.log(`🪤 駭客陷阱啟動`);
     console.log(`   HTTP   :${CFG.httpPort}` + (CFG.telnetPort ? `   Telnet :${CFG.telnetPort}` : '') + (CFG.ftpPort ? `   FTP :${CFG.ftpPort}` : ''));
-    console.log(`   監控台 http://localhost:${CFG.httpPort}${CFG.dashPath}   帳號 admin   密碼 ${env.DASH_PASSWORD ? '(你設定的 DASH_PASSWORD)' : CFG.dashPassword}`);
+    console.log(`   監控台 http://localhost:${CFG.httpPort}${CFG.dashPath}   帳號 admin   密碼 ${CFG.owner ? '(owner.json 設定的密碼)' : env.DASH_PASSWORD ? '(你設定的 DASH_PASSWORD)' : CFG.dashPassword}`);
   }
   return { servers, close: () => { clearInterval(anchorTimer); servers.forEach((s) => s.close()); }, events, CFG, CANARY, store };
 }

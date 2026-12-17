@@ -1,0 +1,7 @@
+{
+  "note": "監控台登入設定。這裡只存密碼的 scrypt 雜湊,不存密碼本身。要換密碼請重新產生。",
+  "path": "/my-trap",
+  "user": "admin",
+  "salt": "654728c7ee40dcd8a17324703791eb5c",
+  "scrypt": "b3a3f85584337b42f4d0527a5080cec653508d6c25d3cf0c22f97849d380bbc6"
+}

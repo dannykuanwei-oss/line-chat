@@ -16,6 +16,10 @@
 | 偽裝 | 回應標頭假裝是 `Apache/2.4.29`、`PHP/7.2.24`(看起來很好打) | — |
 
 ## 監控台
+**固定網址:`/my-trap`**(例如 `https://hacker-trap.onrender.com/my-trap`),帳號 `admin`,密碼是設定時給你的那組。
+網址和密碼雜湊存在 `owner.json`(只存 scrypt 雜湊,不存密碼本身)。同一個 IP 密碼錯 10 次會被鎖 15 分鐘。
+沒有 `owner.json` 時才會改用下面的 `DASH_PATH` / `DASH_PASSWORD` 或隨機產生。
+
 啟動時畫面會印出監控台網址和密碼,例如:
 ```
 🪤 駭客陷阱啟動
