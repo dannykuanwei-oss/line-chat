@@ -163,6 +163,20 @@ function tcp(port, lines, gap = 300) {
   await fetch(base + '/admin/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'username=admin&password=' + encodeURIComponent(baitPass) });
   assert.ok(trap.events.some((e) => e.type === 'login' && e.baitId === made.txt.id && e.tags.includes('bait-credential')));
 
+  // ✋ 標記「這是我自己」:原紀錄不刪,加註記;統計不算;報告寫清楚;驗證仍然通過
+  const opened = trap.events.find((e) => e.type === 'bait-opened');
+  r = await fetch(base + '/dash/note', { method: 'POST', headers: jsonAuth, body: JSON.stringify({ seq: opened.seq }) });
+  assert.strictEqual(r.status, 200);
+  assert.ok(trap.events.some((e) => e.type === 'owner-note' && e.refSeq === opened.seq && e.refHash === opened.hash));
+  r = await fetch(base + '/dash/api/events', { headers: auth });
+  const after = await r.json();
+  assert.ok(after.notes[opened.seq] && after.stats.baitOpened === 0);
+  assert.ok(trap.events.some((e) => e.seq === opened.seq)); // 原紀錄還在
+  r = await fetch(base + '/dash/note', { method: 'POST', headers: jsonAuth, body: JSON.stringify({ seq: 1 }) }); // 不能註記陷阱自己的紀錄
+  assert.strictEqual(r.status, 404);
+  const report = require('./casefile').buildCase(dir).zip.toString('latin1');
+  assert.ok(verify(dir).ok);
+
   // 竄改偵測:改一個字、刪一行、改錄影檔,都要抓得到
   trap.close();
   const logPath = path.join(dir, 'log.jsonl');

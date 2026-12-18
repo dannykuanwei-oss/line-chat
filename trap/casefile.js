@@ -23,7 +23,7 @@ const tw = (iso) => { if (!iso) return ''; const d = new Date(new Date(iso).getT
 const pad = (n) => String(n).padStart(2, '0');
 const TYPE_ZH = {
   start: '陷阱啟動', stop: '陷阱關閉', connect: '連線', disconnect: '連線結束', login: '嘗試登入', 'login-page': '開啟登入頁', 'shell-open': '進入假終端機',
-  command: '執行指令', 'bait-file': '偷取誘餌機密檔', 'bait-opened': '誘餌檔案被打開', 'bait-created': '建立誘餌檔案', attack: '攻擊行為', scan: '掃描漏洞', probe: '探測', 'rejected-too-many': '連線過多被拒', export: '匯出證據',
+  command: '執行指令', 'owner-note': '報案人註記', 'bait-file': '偷取誘餌機密檔', 'bait-opened': '誘餌檔案被打開', 'bait-created': '建立誘餌檔案', attack: '攻擊行為', scan: '掃描漏洞', probe: '探測', 'rejected-too-many': '連線過多被拒', export: '匯出證據',
 };
 const TAG_ZH = {
   'sql-injection': 'SQL 注入', xss: '跨站腳本(XSS)', 'path-traversal': '路徑穿越 / 讀取系統檔', 'command-injection': '指令注入', log4shell: 'Log4Shell 漏洞利用',
@@ -35,6 +35,7 @@ function describe(e) {
   if (e.type === 'disconnect') return `連線 ${Math.round((e.durationMs || 0) / 1000)} 秒,收到 ${e.bytesIn} bytes,送出 ${e.bytesOut} bytes`;
   if (e.type === 'bait-opened') return `誘餌檔案(編號 ${e.baitId}${e.baitLabel ? ',放在:' + e.baitLabel : ''})被打開,使用 ${e.ua || '未知程式'}`;
   if (e.type === 'bait-created') return `建立誘餌檔案「${e.baitFile}」編號 ${e.baitId}${e.baitLabel ? ',放在:' + e.baitLabel : ''},誘餌密碼 ${e.baitPassword}`;
+  if (e.type === 'owner-note') return `報案人註記:證據編號 ${e.refSeq} 是報案人自己操作(${e.note}),不是攻擊`;
   if (e.type === 'export') return `匯出案件資料夾 ${e.packageName || ''}`;
   if (e.cmd != null) return `$ ${e.cmd}`;
   if (e.user != null || e.pass != null) return `帳號「${e.user ?? ''}」 密碼「${e.pass ?? ''}」` + (e.baitId ? `(這是誘餌檔案編號 ${e.baitId} 裡的密碼,證明對方偷了該檔案)` : '');
@@ -46,10 +47,13 @@ function loadEvents(dir) {
   try { return fs.readFileSync(path.join(dir, 'log.jsonl'), 'utf8').split('\n').filter(Boolean).map((l) => JSON.parse(l)); } catch { return []; }
 }
 
+const notesOf = (events) => { const m = {}; for (const e of events) if (e.type === 'owner-note') m[e.refSeq] = e.note; return m; };
+
 function ipSummary(events) {
   const m = new Map();
+  const notes = notesOf(events);
   for (const e of events) {
-    if (!e.ip) continue;
+    if (!e.ip || notes[e.seq]) continue;
     const s = m.get(e.ip) || { ip: e.ip, first: e.time, last: e.time, count: 0, services: new Set(), logins: 0, commands: 0, tags: new Set(), uas: new Set(), bait: 0 };
     s.last = e.time; s.count++; s.services.add(e.service);
     if (e.type === 'login') s.logins++;
@@ -76,7 +80,8 @@ function transcriptText(dir, id) {
 }
 
 function reportHtml({ caseInfo, events, ips, v, pkgName, now, fileList, transcripts }) {
-  const attackers = events.filter((e) => e.ip);
+  const notes = notesOf(events);
+  const attackers = events.filter((e) => e.ip && !notes[e.seq]);
   const first = attackers[0]?.time, last = attackers[attackers.length - 1]?.time;
   const logins = events.filter((e) => e.type === 'login');
   const cmds = events.filter((e) => e.type === 'command');
@@ -86,7 +91,7 @@ function reportHtml({ caseInfo, events, ips, v, pkgName, now, fileList, transcri
   const starts = events.filter((e) => e.type === 'start');
   const ci = caseInfo || {};
   const field = (k, label) => `<tr><th>${label}</th><td>${esc(ci[k]) || '<span class="blank">(未填寫)</span>'}</td></tr>`;
-  const important = events.filter((e) => ['login', 'shell-open', 'command', 'bait-file', 'attack', 'bait-opened', 'bait-created'].includes(e.type)).slice(0, 2000);
+  const important = events.filter((e) => ['login', 'shell-open', 'command', 'bait-file', 'attack', 'bait-opened', 'bait-created', 'owner-note'].includes(e.type)).slice(0, 2000);
   return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>網路攻擊證據報告 ${esc(pkgName)}</title><style>
@@ -115,7 +120,7 @@ ${starts.map((s) => `<p>陷阱主機:<code>${esc(s.host)}</code>,對外位址 <c
 <tr><th>嘗試登入</th><td>${logins.length} 次</td></tr>
 <tr><th>闖入假終端機後執行的指令</th><td>${cmds.length} 個</td></tr>
 <tr><th>偷取誘餌機密檔</th><td>${bait.length} 次</td></tr>
-<tr><th>誘餌檔案被打開</th><td>${events.filter((e) => e.type === 'bait-opened').length} 次</td></tr>
+<tr><th>誘餌檔案被打開</th><td>${events.filter((e) => e.type === 'bait-opened' && !notes[e.seq]).length} 次${Object.keys(notes).length ? `(另有 ${Object.keys(notes).length} 筆經報案人註記為自己操作,不計入)` : ''}</td></tr>
 <tr><th>偵測到的攻擊手法</th><td>${Object.entries(tagCount).map(([t, n]) => esc(TAG_ZH[t] || t) + ` ${n} 次`).join('、') || '無'}</td></tr>
 <tr><th>證據完整性</th><td>${v.ok ? `<span class="ok">✔ 驗證通過,未被竄改</span>` : `<span class="bad">✘ 驗證有問題</span><br>${v.problems.map(esc).join('<br>')}`}<br>雜湊鏈最後一筆:<code>${esc(v.head)}</code></td></tr>
 </table>
@@ -128,7 +133,7 @@ ${ips.map((s) => `<tr><td class="m">${esc(s.ip)}</td><td>${esc(tw(s.first))}</td
 <h2>五、重要事件時間軸</h2>
 <p style="font-size:13px">只列出登入、指令、偷取機密、攻擊行為(最多 2000 筆)。完整清單見「01_事件清單.csv」。「證據編號」對應原始紀錄 log.jsonl 的 seq。</p>
 <table><tr><th>證據編號</th><th>時間(台灣)</th><th>來源 IP</th><th>服務</th><th>行為</th><th>內容</th></tr>
-${important.map((e) => `<tr><td>${e.seq}</td><td>${esc(tw(e.time))}</td><td class="m">${esc(e.ip)}${e.remotePort ? ':' + e.remotePort : ''}</td><td>${esc(e.service)}</td><td>${esc(TYPE_ZH[e.type] || e.type)}${(e.tags || []).length ? '<br>' + esc(e.tags.map((t) => TAG_ZH[t] || t).join('、')) : ''}</td><td class="m">${esc(describe(e))}</td></tr>`).join('') || '<tr><td colspan="6">無</td></tr>'}</table>
+${important.map((e) => `<tr><td>${e.seq}</td><td>${esc(tw(e.time))}</td><td class="m">${esc(e.ip)}${e.remotePort ? ':' + e.remotePort : ''}</td><td>${esc(e.service)}</td><td>${esc(TYPE_ZH[e.type] || e.type)}${(e.tags || []).length ? '<br>' + esc(e.tags.map((t) => TAG_ZH[t] || t).join('、')) : ''}</td><td class="m">${esc(describe(e))}${notes[e.seq] ? '<br><b style="color:#15803d">※ 報案人註記:此筆為報案人自己操作,不是攻擊</b>' : ''}</td></tr>`).join('') || '<tr><td colspan="6">無</td></tr>'}</table>
 
 <h2>六、連線錄影</h2>
 <p>每條 Telnet / FTP 連線的完整對話在「03_連線錄影」資料夾,共 ${transcripts.length} 條。</p>

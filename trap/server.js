@@ -246,7 +246,7 @@ async function handleHttp(req, res) {
     }
     if (p === CFG.dashPath + '/api/events') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ stats: stats(), events: events.slice(-300).reverse() }));
+      return res.end(JSON.stringify({ stats: stats(), notes: ownerNotes(), events: events.slice(-300).reverse() }));
     }
     if (p === CFG.dashPath + '/evidence.tar.gz') {
       const name = `trap-evidence-${new Date().toISOString().replace(/[:.]/g, '-')}.tar.gz`;
@@ -286,6 +286,17 @@ async function handleHttp(req, res) {
       record({ service: 'trap', type: 'bait-created', baitId: b.id, baitKind: b.kind, baitFile: b.filename, baitLabel: String(info.label || '').slice(0, 60), baitUrl: b.pixelUrl, baitPassword: b.creds.pass, fileSha256: evidence.sha256(b.buf) });
       res.writeHead(200, { 'Content-Type': b.type, 'Content-Disposition': `attachment; filename="bait"; filename*=UTF-8''${encodeURIComponent(b.filename)}`, 'X-Bait-Name': encodeURIComponent(b.filename), 'X-Bait-Id': b.id });
       return res.end(b.buf);
+    }
+    // ✋ 標記「這是我自己」:不刪原紀錄,另外記一筆註記(刪掉會破壞防竄改)
+    if (p === CFG.dashPath + '/note' && req.method === 'POST') {
+      if (!/^application\/json/.test(req.headers['content-type'] || '')) { res.writeHead(415); return res.end(); }
+      let info = {};
+      try { info = JSON.parse((await readBody(req)).buf.toString('utf8') || '{}'); } catch {}
+      const target = events.find((e) => e.seq === Number(info.seq));
+      if (!target || target.service === 'trap') { res.writeHead(404); return res.end(); }
+      if (!ownerNotes()[target.seq]) record({ service: 'trap', type: 'owner-note', refSeq: target.seq, refHash: target.hash, refType: target.type, refIp: target.ip, note: String(info.note || '報案人自己操作(誤開),不是攻擊').slice(0, 200) });
+      res.writeHead(200, { 'Content-Type': 'application/json' });
+      return res.end('{"ok":true}');
     }
     if (p === CFG.dashPath + '/verify') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
@@ -539,25 +550,35 @@ function handleFtp(socket) {
 }
 
 // ---------- 統計 ----------
+// 你自己標記「這是我自己」的事件(原紀錄不刪,另外加一筆註記)
+function ownerNotes() {
+  const m = {};
+  for (const e of events) if (e.type === 'owner-note') m[e.refSeq] = e.note;
+  return m;
+}
 function top(field, filter = () => true, n = 10) {
   const c = new Map();
-  for (const e of events) if (filter(e) && e[field] != null && e[field] !== '') c.set(e[field], (c.get(e[field]) || 0) + 1);
+  const notes = ownerNotes();
+  for (const e of events) if (!notes[e.seq] && filter(e) && e[field] != null && e[field] !== '') c.set(e[field], (c.get(e[field]) || 0) + 1);
   return [...c].sort((a, b) => b[1] - a[1]).slice(0, n);
 }
 function stats() {
+  const notes = ownerNotes();
   const logins = (e) => e.type === 'login';
+  const evs = events.filter((e) => !notes[e.seq]); // 不算你自己
   return {
-    total: events.length,
-    ips: new Set(events.filter((e) => e.ip).map((e) => e.ip)).size,
-    logins: events.filter(logins).length,
-    commands: events.filter((e) => e.type === 'command').length,
-    attacks: events.filter((e) => e.tags?.length).length,
+    baitOpened: evs.filter((e) => e.type === 'bait-opened').length,
+    total: evs.length,
+    ips: new Set(evs.filter((e) => e.ip).map((e) => e.ip)).size,
+    logins: evs.filter(logins).length,
+    commands: evs.filter((e) => e.type === 'command').length,
+    attacks: evs.filter((e) => e.tags?.length).length,
     topIps: top('ip'),
     topUsers: top('user', logins),
     topPasses: top('pass', logins),
     topPaths: top('path', (e) => e.service === 'http'),
     topCmds: top('cmd', (e) => e.type === 'command'),
-    topTags: (() => { const c = new Map(); for (const e of events) for (const t of e.tags || []) c.set(t, (c.get(t) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1]); })(),
+    topTags: (() => { const c = new Map(); for (const e of evs) for (const t of e.tags || []) c.set(t, (c.get(t) || 0) + 1); return [...c].sort((a, b) => b[1] - a[1]); })(),
   };
 }
 
@@ -645,15 +666,19 @@ pkgform.onsubmit=async(ev)=>{
   pkggo.disabled=false;pkggo.textContent='📦 開始打包並下載';
 };
 async function raw(h){show('請求原文 SHA-256 '+h,esc(await (await fetch(base+'/raw/'+h)).text()));}
-document.addEventListener('click',e=>{const a=e.target.closest('[data-s],[data-r]');if(!a)return;a.dataset.s?session(a.dataset.s):raw(a.dataset.r);});
+document.addEventListener('click',async e=>{const m=e.target.closest('[data-me]');if(m){
+  if(!confirm('確定第 '+m.dataset.me+' 筆是你自己操作的嗎?\\n\\n原本的紀錄不會刪掉(刪掉會破壞防竄改),會另外加一筆註記「這是我自己」,統計和報告都不會把它算成攻擊。'))return;
+  await fetch(base+'/note',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seq:+m.dataset.me})});load();return;}
+  const a=e.target.closest('[data-s],[data-r]');if(!a)return;a.dataset.s?session(a.dataset.s):raw(a.dataset.r);});
 async function load(){
-  const r=await fetch(base+'/api/events');if(!r.ok)return;const {stats:s,events:ev}=await r.json();
-  cards.innerHTML=[['總事件',s.total],['不同 IP',s.ips],['登入嘗試',s.logins],['終端機指令',s.commands],['攻擊特徵',s.attacks]].map(([k,v])=>'<div class="card">'+k+'<b>'+v+'</b></div>').join('');
+  const r=await fetch(base+'/api/events');if(!r.ok)return;const {stats:s,events:ev,notes}=await r.json();
+  cards.innerHTML=[['總事件',s.total],['不同 IP',s.ips],['登入嘗試',s.logins],['終端機指令',s.commands],['誘餌被打開',s.baitOpened],['攻擊特徵',s.attacks]].map(([k,v])=>'<div class="card">'+k+'<b>'+v+'</b></div>').join('');
   grid.innerHTML=list('最常來的 IP',s.topIps)+list('最常試的帳號',s.topUsers)+list('最常試的密碼',s.topPasses)+list('最常掃的網址',s.topPaths)+list('駭客打的指令',s.topCmds)+list('攻擊手法',s.topTags);
   tb.innerHTML=ev.map(e=>{
-    const d=e.type==='bait-opened'?'🧀 誘餌檔案被打開!編號 '+esc(e.baitId)+(e.baitLabel?'('+esc(e.baitLabel)+')':''):e.type==='bait-created'?'建立誘餌檔案 '+esc(e.baitFile)+'(編號 '+esc(e.baitId)+(e.baitLabel?','+esc(e.baitLabel):'')+')':e.cmd!=null?'$ '+esc(e.cmd):e.user!=null?'帳號 <b>'+esc(e.user)+'</b> 密碼 <b>'+esc(e.pass)+'</b>':e.type==='disconnect'?'連線 '+Math.round(e.durationMs/1000)+' 秒,收 '+e.bytesIn+' / 送 '+e.bytesOut+' bytes':esc((e.method||'')+' '+(e.path||''));
-    const links=(e.session?'<a data-s="'+esc(e.session)+'">▶ 錄影</a> ':'')+(e.rawSha256?'<a data-r="'+esc(e.rawSha256)+'">原文</a>':'');
-    return '<tr><td>'+e.seq+'</td><td>'+new Date(e.time).toLocaleString()+'</td><td>'+esc(e.service)+'</td><td class="d">'+esc(e.ip||'')+(e.remotePort?':'+e.remotePort:'')+'</td><td class="t-'+esc(e.type)+'">'+esc(e.type)+'</td><td class="d">'+(e.tags||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+d+(e.ua?'<div style="color:#6e7681">'+esc(e.ua)+'</div>':'')+'</td><td style="white-space:nowrap">'+links+'<div style="color:#484f58;font-family:monospace" title="'+esc(e.hash)+'">'+esc((e.hash||'').slice(0,10))+'…</div></td></tr>';
+    const d=e.type==='owner-note'?'✋ 註記:第 '+e.refSeq+' 筆是你自己('+esc(e.note)+')':e.type==='bait-opened'?'🧀 誘餌檔案被打開!編號 '+esc(e.baitId)+(e.baitLabel?'('+esc(e.baitLabel)+')':''):e.type==='bait-created'?'建立誘餌檔案 '+esc(e.baitFile)+'(編號 '+esc(e.baitId)+(e.baitLabel?','+esc(e.baitLabel):'')+')':e.cmd!=null?'$ '+esc(e.cmd):e.user!=null?'帳號 <b>'+esc(e.user)+'</b> 密碼 <b>'+esc(e.pass)+'</b>':e.type==='disconnect'?'連線 '+Math.round(e.durationMs/1000)+' 秒,收 '+e.bytesIn+' / 送 '+e.bytesOut+' bytes':esc((e.method||'')+' '+(e.path||''));
+    const me=notes[e.seq];
+    const links=(me?'<div style="color:#3fb950">✔ 你自己</div>':(e.ip&&e.service!=='trap'?'<a data-me="'+e.seq+'" style="color:#d29922">✋ 這是我自己</a><br>':''))+(e.session?'<a data-s="'+esc(e.session)+'">▶ 錄影</a> ':'')+(e.rawSha256?'<a data-r="'+esc(e.rawSha256)+'">原文</a>':'');
+    return '<tr'+(me?' style="opacity:.45"':'')+'><td>'+e.seq+'</td><td>'+new Date(e.time).toLocaleString()+'</td><td>'+esc(e.service)+'</td><td class="d">'+esc(e.ip||'')+(e.remotePort?':'+e.remotePort:'')+'</td><td class="t-'+esc(e.type)+'">'+esc(e.type)+'</td><td class="d">'+(e.tags||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+d+(e.ua?'<div style="color:#6e7681">'+esc(e.ua)+'</div>':'')+'</td><td style="white-space:nowrap">'+links+'<div style="color:#484f58;font-family:monospace" title="'+esc(e.hash)+'">'+esc((e.hash||'').slice(0,10))+'…</div></td></tr>';
   }).join('');
   upd.textContent='更新於 '+new Date().toLocaleTimeString();
 }
