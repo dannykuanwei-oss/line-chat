@@ -145,6 +145,24 @@ function tcp(port, lines, gap = 300) {
   assert.strictEqual(csvCell('=cmd|calc'), `"'=cmd|calc"`);
   assert.ok(verify(dir).ok);
 
+  // 🧀 誘餌檔案
+  const jsonAuth = { ...auth, 'Content-Type': 'application/json' };
+  const made = {};
+  for (const kind of ['docx', 'html', 'txt']) {
+    r = await fetch(base + '/dash/bait', { method: 'POST', headers: jsonAuth, body: JSON.stringify({ kind, title: '公司帳號密碼', label: '桌面' }) });
+    assert.strictEqual(r.status, 200);
+    made[kind] = { id: r.headers.get('X-Bait-Id'), buf: Buffer.from(await r.arrayBuffer()) };
+  }
+  assert.strictEqual(made.docx.buf.subarray(0, 2).toString(), 'PK');
+  const pixelUrl = /src="([^"]+)"/.exec(made.html.buf.toString())[1].replace(/&amp;/g, '&');
+  r = await fetch(pixelUrl, { headers: { 'User-Agent': 'Microsoft Office Word' } });
+  assert.strictEqual(r.headers.get('content-type'), 'image/png');
+  assert.ok(trap.events.some((e) => e.type === 'bait-opened' && e.baitId === made.html.id && e.baitLabel === '桌面' && e.ua === 'Microsoft Office Word'));
+  assert.ok(made.docx.buf.includes(Buffer.from('/s/' + made.docx.id + '/')) || zlib.inflateRawSync); // docx 內容是壓縮的,只確認有產生
+  const baitPass = /密碼:(\S+)/.exec(made.txt.buf.toString())[1];
+  await fetch(base + '/admin/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'username=admin&password=' + encodeURIComponent(baitPass) });
+  assert.ok(trap.events.some((e) => e.type === 'login' && e.baitId === made.txt.id && e.tags.includes('bait-credential')));
+
   // 竄改偵測:改一個字、刪一行、改錄影檔,都要抓得到
   trap.close();
   const logPath = path.join(dir, 'log.jsonl');

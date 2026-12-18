@@ -23,19 +23,21 @@ const tw = (iso) => { if (!iso) return ''; const d = new Date(new Date(iso).getT
 const pad = (n) => String(n).padStart(2, '0');
 const TYPE_ZH = {
   start: '陷阱啟動', stop: '陷阱關閉', connect: '連線', disconnect: '連線結束', login: '嘗試登入', 'login-page': '開啟登入頁', 'shell-open': '進入假終端機',
-  command: '執行指令', 'bait-file': '偷取誘餌機密檔', attack: '攻擊行為', scan: '掃描漏洞', probe: '探測', 'rejected-too-many': '連線過多被拒', export: '匯出證據',
+  command: '執行指令', 'bait-file': '偷取誘餌機密檔', 'bait-opened': '誘餌檔案被打開', 'bait-created': '建立誘餌檔案', attack: '攻擊行為', scan: '掃描漏洞', probe: '探測', 'rejected-too-many': '連線過多被拒', export: '匯出證據',
 };
 const TAG_ZH = {
   'sql-injection': 'SQL 注入', xss: '跨站腳本(XSS)', 'path-traversal': '路徑穿越 / 讀取系統檔', 'command-injection': '指令注入', log4shell: 'Log4Shell 漏洞利用',
-  'php-exploit': 'PHP 漏洞利用', shellshock: 'Shellshock 漏洞利用',
+  'php-exploit': 'PHP 漏洞利用', shellshock: 'Shellshock 漏洞利用', 'bait-credential': '使用誘餌檔案裡偷來的帳密',
 };
 
 function describe(e) {
   if (e.type === 'start') return `主機 ${e.host},對外位址 ${(e.addresses || []).join(', ')},誘餌金鑰 ${JSON.stringify(e.canary)}`;
   if (e.type === 'disconnect') return `連線 ${Math.round((e.durationMs || 0) / 1000)} 秒,收到 ${e.bytesIn} bytes,送出 ${e.bytesOut} bytes`;
+  if (e.type === 'bait-opened') return `誘餌檔案(編號 ${e.baitId}${e.baitLabel ? ',放在:' + e.baitLabel : ''})被打開,使用 ${e.ua || '未知程式'}`;
+  if (e.type === 'bait-created') return `建立誘餌檔案「${e.baitFile}」編號 ${e.baitId}${e.baitLabel ? ',放在:' + e.baitLabel : ''},誘餌密碼 ${e.baitPassword}`;
   if (e.type === 'export') return `匯出案件資料夾 ${e.packageName || ''}`;
   if (e.cmd != null) return `$ ${e.cmd}`;
-  if (e.user != null || e.pass != null) return `帳號「${e.user ?? ''}」 密碼「${e.pass ?? ''}」`;
+  if (e.user != null || e.pass != null) return `帳號「${e.user ?? ''}」 密碼「${e.pass ?? ''}」` + (e.baitId ? `(這是誘餌檔案編號 ${e.baitId} 裡的密碼,證明對方偷了該檔案)` : '');
   if (e.path) return `${e.method || ''} ${e.path}`;
   return '';
 }
@@ -84,7 +86,7 @@ function reportHtml({ caseInfo, events, ips, v, pkgName, now, fileList, transcri
   const starts = events.filter((e) => e.type === 'start');
   const ci = caseInfo || {};
   const field = (k, label) => `<tr><th>${label}</th><td>${esc(ci[k]) || '<span class="blank">(未填寫)</span>'}</td></tr>`;
-  const important = events.filter((e) => ['login', 'shell-open', 'command', 'bait-file', 'attack'].includes(e.type)).slice(0, 2000);
+  const important = events.filter((e) => ['login', 'shell-open', 'command', 'bait-file', 'attack', 'bait-opened', 'bait-created'].includes(e.type)).slice(0, 2000);
   return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
 <title>網路攻擊證據報告 ${esc(pkgName)}</title><style>
@@ -102,7 +104,7 @@ th{background:#f1f1f1;white-space:nowrap}td.m,code{font-family:Consolas,monospac
 <h2>二、這是什麼</h2>
 <div class="note">本資料由「誘捕系統(Honeypot)」自動記錄。誘捕系統是報案人自己架設、專門用來吸引攻擊的<b>假伺服器</b>,裡面沒有真實資料,
 對外顯示的資料庫密碼、雲端金鑰等皆為<b>誘餌</b>。系統只被動記錄連入者的行為,<b>未對任何人進行反擊、下載或執行對方提供的程式</b>。
-所有連入者都是主動連線到這台伺服器,並自行輸入帳號密碼、指令或攻擊字串。</div>
+所有連入者都是主動連線到這台伺服器,並自行輸入帳號密碼、指令或攻擊字串。<br>報案人另外製作了「誘餌檔案」(看起來像重要資料的假檔案)放在自己的設備上。誘餌檔案被打開時會載入一張 1 像素的圖片,因此留下開啟者的 IP 與時間;檔案內的帳號密碼也是誘餌,有人拿去登入即可證明該檔案已被竊取。誘餌檔案內沒有任何惡意程式。</div>
 ${starts.map((s) => `<p>陷阱主機:<code>${esc(s.host)}</code>,對外位址 <code>${esc((s.addresses || []).join(', '))}</code>,開啟服務 <code>${esc(JSON.stringify(s.ports))}</code>,啟動於 ${esc(tw(s.time))}</p>`).slice(-3).join('')}
 
 <h2>三、摘要</h2>
@@ -113,6 +115,7 @@ ${starts.map((s) => `<p>陷阱主機:<code>${esc(s.host)}</code>,對外位址 <c
 <tr><th>嘗試登入</th><td>${logins.length} 次</td></tr>
 <tr><th>闖入假終端機後執行的指令</th><td>${cmds.length} 個</td></tr>
 <tr><th>偷取誘餌機密檔</th><td>${bait.length} 次</td></tr>
+<tr><th>誘餌檔案被打開</th><td>${events.filter((e) => e.type === 'bait-opened').length} 次</td></tr>
 <tr><th>偵測到的攻擊手法</th><td>${Object.entries(tagCount).map(([t, n]) => esc(TAG_ZH[t] || t) + ` ${n} 次`).join('、') || '無'}</td></tr>
 <tr><th>證據完整性</th><td>${v.ok ? `<span class="ok">✔ 驗證通過,未被竄改</span>` : `<span class="bad">✘ 驗證有問題</span><br>${v.problems.map(esc).join('<br>')}`}<br>雜湊鏈最後一筆:<code>${esc(v.head)}</code></td></tr>
 </table>
