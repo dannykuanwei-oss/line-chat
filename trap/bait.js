@@ -61,7 +61,7 @@ function fakeStaff(n) {
     if (used.has(name)) continue;
     used.add(name);
     let ext;
-    do { ext = crypto.randomInt(100, 400); } while (exts.has(ext));
+    do { ext = crypto.randomInt(200, 900); } while (exts.has(ext)); // 不用 1 開頭:110、119、165 等特殊號碼都是 1 開頭
     exts.add(ext);
     out.push({ name, title: out.length === 0 ? '總經理' : pick(TITLES.slice(1)), ext: String(ext), area: fakeArea() });
   }
