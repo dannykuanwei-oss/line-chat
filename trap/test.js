@@ -168,8 +168,8 @@ function tcp(port, lines, gap = 300) {
   // 🧀 誘餌檔案
   const jsonAuth = { ...auth, 'Content-Type': 'application/json' };
   const made = {};
-  for (const kind of ['docx', 'html', 'txt']) {
-    r = await fetch(base + '/dash/bait', { method: 'POST', headers: jsonAuth, body: JSON.stringify({ kind, title: '公司帳號密碼', label: '桌面' }) });
+  for (const kind of ['docx', 'html']) {
+    r = await fetch(base + '/dash/bait', { method: 'POST', headers: jsonAuth, body: JSON.stringify({ kind, title: '員工薪資表', label: '桌面' }) });
     assert.strictEqual(r.status, 200);
     made[kind] = { id: r.headers.get('X-Bait-Id'), buf: Buffer.from(await r.arrayBuffer()) };
   }
@@ -178,30 +178,25 @@ function tcp(port, lines, gap = 300) {
   r = await fetch(pixelUrl, { headers: { 'User-Agent': 'Microsoft Office Word' } });
   assert.strictEqual(r.headers.get('content-type'), 'image/png');
   assert.ok(trap.events.some((e) => e.type === 'bait-opened' && e.baitId === made.html.id && e.baitLabel === '桌面' && e.ua === 'Microsoft Office Word'));
-  assert.ok(made.docx.buf.includes(Buffer.from('/s/' + made.docx.id + '/')) || zlib.inflateRawSync); // docx 內容是壓縮的,只確認有產生
-  const baitPass = /密碼:(\S+)/.exec(made.txt.buf.toString())[1];
-  await fetch(base + '/admin/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'username=admin&password=' + encodeURIComponent(baitPass) });
-  assert.ok(trap.events.some((e) => e.type === 'login' && e.baitId === made.txt.id && e.tags.includes('bait-credential')));
+  assert.ok(trap.events.some((e) => e.type === 'bait-created' && e.baitId === made.docx.id && e.baitPassword === undefined));
 
-  // 誘餌密碼:像真的、認得出來、舊格式也認得、一般密碼不會誤判
+  // 誘餌內容:員工薪資表,沒有任何網址、帳號、密碼(只有那張看不見的小圖片)
   const baitMod = require('./bait');
-  assert.match(baitPass, /^[A-Z][a-z]+[A-Z][a-z]+@\d{1,5}$/);
-  assert.strictEqual(baitMod.baitIdFromPassword(baitPass), made.txt.id);
+  const html1 = made.html.buf.toString();
+  assert.match(html1, /月薪/);
+  assert.match(html1, /月薪合計/);
+  assert.strictEqual((html1.match(/https?:\/\//g) || []).length, 1, '只能有小圖片一個網址');
+  assert.ok(!/密碼|帳號|password|admin|後台/i.test(html1));
+  assert.ok(!/09\d{2}-?\d{3}-?\d{3}/.test(html1) && !/[路街]\S*號/.test(html1)); // 沒有手機號碼、沒有門牌
+  for (let i = 0; i < 300; i++) for (const p of baitMod.fakeStaff(8)) {
+    assert.ok(+p.ext >= 200 && +p.ext <= 899, p.ext); // 不會出現 110、119 等特殊號碼
+    assert.match(p.name, /^.(總經理|經理|副理|專員|會計|出納|主任|助理|工程師|課長|組長)$/); // 只有「姓 + 職稱」
+    assert.match(p.area, /^(台北市|新北市|桃園市|台中市|台南市|高雄市)\S+區$/); // 只到區
+  }
+  for (let i = 0; i < 50; i++) { const b = baitMod.makeBait({ baseUrl: 'https://x.example', kind: 'docx' }); assert.ok(!b.creds && b.id.startsWith('w')); }
+  // 舊誘餌檔案(雲端硬碟裡那份)的密碼還是認得
   assert.strictEqual(baitMod.baitIdFromPassword('Tw47kd7qmz2a!'), 'kd7qmz2a');
-  let falsePos = 0;
-  for (const w of ['LuckyPanda@123', 'SunnyTiger@40312', 'hunter2', 'Password@2024', 'admin']) if (baitMod.baitIdFromPassword(w)) falsePos++;
-  assert.ok(falsePos <= 1);
-  for (let i = 0; i < 200; i++) { const b = baitMod.makeBait({ baseUrl: 'https://x.example', kind: 'txt' }); assert.strictEqual(baitMod.baitIdFromPassword(b.creds.pass), b.id); }
-  // 每個誘餌檔案都有不同的假員工(姓名、手機、地址)
-  const txt1 = made.txt.buf.toString();
-  assert.match(txt1, /【員工通訊錄】/);
-  assert.match(txt1, /分機:[2-8]\d{2}/);
-  for (let i = 0; i < 300; i++) for (const p of baitMod.fakeStaff(5)) assert.ok(+p.ext >= 200 && +p.ext <= 899, p.ext); // 不會出現 110、119 等特殊號碼
-  assert.match(txt1, /居住地區:(台北市|新北市|桃園市|台中市|台南市|高雄市)\S+區\r?\n/);
-  assert.ok(!/09\d{2}-\d{3}-\d{3}/.test(txt1) && !/[路街]\S*號/.test(txt1)); // 沒有手機號碼、沒有門牌
-  // 姓名只有「姓 + 職稱」,不會是任何人的全名
-  const TITLE_RE = /^.(總經理|經理|副理|專員|會計|出納|主任|助理|工程師|課長|組長)$/;
-  for (let i = 0; i < 300; i++) for (const p of baitMod.fakeStaff(5)) assert.match(p.name, TITLE_RE);
+  assert.strictEqual(baitMod.baitIdFromPassword('hunter2'), null);
   const staffA = JSON.stringify(baitMod.fakeStaff(4)), staffB = JSON.stringify(baitMod.fakeStaff(4));
   assert.notStrictEqual(staffA, staffB);
   // 舊格式誘餌檔案的圖片網址還是認得

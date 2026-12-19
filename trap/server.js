@@ -298,7 +298,7 @@ async function handleHttp(req, res) {
       const proto = CFG.trustProxy && req.headers['x-forwarded-proto'] ? req.headers['x-forwarded-proto'].split(',')[0] : 'http';
       const baseUrl = /^https?:\/\/[\w.:-]+$/.test(info.baseUrl || '') ? info.baseUrl : `${proto}://${req.headers.host}`;
       const b = bait.makeBait({ baseUrl, kind: info.kind, title: info.title, label: info.label });
-      record({ service: 'trap', type: 'bait-created', baitId: b.id, baitKind: b.kind, baitFile: b.filename, baitLabel: String(info.label || '').slice(0, 60), baitUrl: b.pixelUrl, baitPassword: b.creds.pass, fileSha256: evidence.sha256(b.buf) });
+      record({ service: 'trap', type: 'bait-created', baitId: b.id, baitKind: b.kind, baitFile: b.filename, baitLabel: String(info.label || '').slice(0, 60), baitUrl: b.pixelUrl, fileSha256: evidence.sha256(b.buf) });
       res.writeHead(200, { 'Content-Type': b.type, 'Content-Disposition': `attachment; filename="bait"; filename*=UTF-8''${encodeURIComponent(b.filename)}`, 'X-Bait-Name': encodeURIComponent(b.filename), 'X-Bait-Id': b.id });
       return res.end(b.buf);
     }
