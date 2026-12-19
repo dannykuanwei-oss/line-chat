@@ -37,11 +37,12 @@ const looksReal = () => WORDS[crypto.randomInt(256)] + crypto.randomInt(1970, 20
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
 // ---------- 假的員工通訊錄:姓名、職稱、分機、居住地區全部隨機產生,每個檔案都不一樣 ----------
-// 為了不害到真人:不放手機號碼(可能剛好是別人的),改放公司分機;地址只寫到「區」,對應不到任何一戶人家
+// 為了不害到真人:姓名只寫「姓 + 職稱」(例如陳經理),不會是任何人的全名;
+// 不放手機號碼(可能剛好是別人的),改放公司分機;地址只寫到「區」,對應不到任何一戶人家
 const pick = (arr) => arr[crypto.randomInt(arr.length)];
 const SURNAMES = '陳林黃張李王吳劉蔡楊許鄭謝洪郭邱曾廖賴徐周葉蘇莊呂江何蕭羅高潘簡朱鍾彭游詹胡施沈余盧梁趙顏柯翁魏孫戴'.split('');
-const GIVEN = '家志明俊宏怡婷雅惠美淑芳建偉文佳欣柏宇庭瑋冠廷子涵思妤承恩品彥鈞詠心慧玲豪傑嘉育哲鈺琪珮宗翰書瑜雯郁凱'.split('');
-const TITLES = ['總經理', '經理', '副理', '主任', '會計', '出納', '業務', '業務專員', '行政助理', '工程師', '採購', '人資專員'];
+// 職稱 → 部門
+const TITLES = [['經理', '業務部'], ['副理', '業務部'], ['專員', '業務部'], ['會計', '財務部'], ['出納', '財務部'], ['主任', '行政部'], ['助理', '行政部'], ['工程師', '資訊部'], ['課長', '採購部'], ['組長', '倉管部']];
 const PLACES = {
   台北市: ['大安區', '信義區', '中山區', '內湖區', '士林區', '松山區', '文山區', '北投區'],
   新北市: ['板橋區', '新莊區', '中和區', '永和區', '三重區', '新店區', '土城區', '蘆洲區'],
@@ -50,20 +51,20 @@ const PLACES = {
   台南市: ['東區', '北區', '中西區', '永康區', '安南區'],
   高雄市: ['三民區', '苓雅區', '左營區', '鼓山區', '前鎮區', '鳳山區'],
 };
-function fakeName() { return pick(SURNAMES) + pick(GIVEN) + (crypto.randomInt(10) < 9 ? pick(GIVEN) : ''); }
 function fakeArea() { const city = pick(Object.keys(PLACES)); return city + pick(PLACES[city]); }
 function fakeStaff(n) {
   const used = new Set();
   const exts = new Set();
   const out = [];
   while (out.length < n) {
-    const name = fakeName();
-    if (used.has(name)) continue;
-    used.add(name);
+    const [title, dept] = out.length === 0 ? ['總經理', '總經理室'] : pick(TITLES);
+    const name = pick(SURNAMES) + title; // 例如:陳經理
+    if (used.has(name) || used.has(name[0])) continue; // 同一份通訊錄不重複姓氏
+    used.add(name); used.add(name[0]);
     let ext;
     do { ext = crypto.randomInt(200, 900); } while (exts.has(ext)); // 不用 1 開頭:110、119、165 等特殊號碼都是 1 開頭
     exts.add(ext);
-    out.push({ name, title: out.length === 0 ? '總經理' : pick(TITLES.slice(1)), ext: String(ext), area: fakeArea() });
+    out.push({ name, title, dept, ext: String(ext), area: fakeArea() });
   }
   return out;
 }
@@ -100,7 +101,7 @@ function content(title, creds, adminUrl) {
       `密碼:${looksReal()}`,
       '',
       '【員工通訊錄】',
-      ...staff.flatMap((p) => [`${p.name}(${p.title})`, `分機:${p.ext}`, `居住地區:${p.area}`, '']),
+      ...staff.flatMap((p) => [`${p.name}(${p.dept})`, `分機:${p.ext}`, `居住地區:${p.area}`, '']),
       '※ 密碼每季更換,請勿外流',
     ],
   };

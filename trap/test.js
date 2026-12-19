@@ -199,6 +199,9 @@ function tcp(port, lines, gap = 300) {
   for (let i = 0; i < 300; i++) for (const p of baitMod.fakeStaff(5)) assert.ok(+p.ext >= 200 && +p.ext <= 899, p.ext); // 不會出現 110、119 等特殊號碼
   assert.match(txt1, /居住地區:(台北市|新北市|桃園市|台中市|台南市|高雄市)\S+區\r?\n/);
   assert.ok(!/09\d{2}-\d{3}-\d{3}/.test(txt1) && !/[路街]\S*號/.test(txt1)); // 沒有手機號碼、沒有門牌
+  // 姓名只有「姓 + 職稱」,不會是任何人的全名
+  const TITLE_RE = /^.(總經理|經理|副理|專員|會計|出納|主任|助理|工程師|課長|組長)$/;
+  for (let i = 0; i < 300; i++) for (const p of baitMod.fakeStaff(5)) assert.match(p.name, TITLE_RE);
   const staffA = JSON.stringify(baitMod.fakeStaff(4)), staffB = JSON.stringify(baitMod.fakeStaff(4));
   assert.notStrictEqual(staffA, staffB);
   // 舊格式誘餌檔案的圖片網址還是認得
