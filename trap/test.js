@@ -195,8 +195,9 @@ function tcp(port, lines, gap = 300) {
   // 每個誘餌檔案都有不同的假員工(姓名、手機、地址)
   const txt1 = made.txt.buf.toString();
   assert.match(txt1, /【員工通訊錄】/);
-  assert.match(txt1, /手機:09\d{2}-\d{3}-\d{3}/);
-  assert.match(txt1, /地址:(台北市|新北市|桃園市|台中市|台南市|高雄市)/);
+  assert.match(txt1, /分機:\d{3}/);
+  assert.match(txt1, /居住地區:(台北市|新北市|桃園市|台中市|台南市|高雄市)\S+區\r?\n/);
+  assert.ok(!/09\d{2}-\d{3}-\d{3}/.test(txt1) && !/[路街]\S*號/.test(txt1)); // 沒有手機號碼、沒有門牌
   const staffA = JSON.stringify(baitMod.fakeStaff(4)), staffB = JSON.stringify(baitMod.fakeStaff(4));
   assert.notStrictEqual(staffA, staffB);
   // 舊格式誘餌檔案的圖片網址還是認得

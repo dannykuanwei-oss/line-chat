@@ -36,7 +36,8 @@ const looksReal = () => WORDS[crypto.randomInt(256)] + crypto.randomInt(1970, 20
 // 1x1 透明 PNG
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
-// ---------- 假的員工通訊錄:姓名、職稱、手機、地址全部隨機產生,每個檔案都不一樣 ----------
+// ---------- 假的員工通訊錄:姓名、職稱、分機、居住地區全部隨機產生,每個檔案都不一樣 ----------
+// 為了不害到真人:不放手機號碼(可能剛好是別人的),改放公司分機;地址只寫到「區」,對應不到任何一戶人家
 const pick = (arr) => arr[crypto.randomInt(arr.length)];
 const SURNAMES = '陳林黃張李王吳劉蔡楊許鄭謝洪郭邱曾廖賴徐周葉蘇莊呂江何蕭羅高潘簡朱鍾彭游詹胡施沈余盧梁趙顏柯翁魏孫戴'.split('');
 const GIVEN = '家志明俊宏怡婷雅惠美淑芳建偉文佳欣柏宇庭瑋冠廷子涵思妤承恩品彥鈞詠心慧玲豪傑嘉育哲鈺琪珮宗翰書瑜雯郁凱'.split('');
@@ -49,25 +50,20 @@ const PLACES = {
   台南市: ['東區', '北區', '中西區', '永康區', '安南區'],
   高雄市: ['三民區', '苓雅區', '左營區', '鼓山區', '前鎮區', '鳳山區'],
 };
-const ROADS = ['中正路', '中山路', '民生路', '民權路', '民族路', '復興路', '建國路', '和平路', '光復路', '文化路', '自由路', '成功路', '忠孝路', '仁愛路', '信義路', '公園路', '大同路', '中華路', '勝利路', '博愛路'];
-const SECTIONS = ['', '', '一段', '二段', '三段'];
 function fakeName() { return pick(SURNAMES) + pick(GIVEN) + (crypto.randomInt(10) < 9 ? pick(GIVEN) : ''); }
-function fakeMobile() { return `09${crypto.randomInt(10, 90)}-${String(crypto.randomInt(0, 1000)).padStart(3, '0')}-${String(crypto.randomInt(0, 1000)).padStart(3, '0')}`; }
-function fakeAddress() {
-  const city = pick(Object.keys(PLACES));
-  const lane = crypto.randomInt(3) === 0 ? `${crypto.randomInt(2, 300)}巷` : '';
-  const alley = lane && crypto.randomInt(3) === 0 ? `${crypto.randomInt(1, 30)}弄` : '';
-  const floor = crypto.randomInt(2) === 0 ? `${crypto.randomInt(2, 15)}樓` : '';
-  return `${city}${pick(PLACES[city])}${pick(ROADS)}${pick(SECTIONS)}${lane}${alley}${crypto.randomInt(1, 400)}號${floor}`;
-}
+function fakeArea() { const city = pick(Object.keys(PLACES)); return city + pick(PLACES[city]); }
 function fakeStaff(n) {
   const used = new Set();
+  const exts = new Set();
   const out = [];
   while (out.length < n) {
     const name = fakeName();
     if (used.has(name)) continue;
     used.add(name);
-    out.push({ name, title: out.length === 0 ? '總經理' : pick(TITLES.slice(1)), mobile: fakeMobile(), address: fakeAddress() });
+    let ext;
+    do { ext = crypto.randomInt(100, 400); } while (exts.has(ext));
+    exts.add(ext);
+    out.push({ name, title: out.length === 0 ? '總經理' : pick(TITLES.slice(1)), ext: String(ext), area: fakeArea() });
   }
   return out;
 }
@@ -104,7 +100,7 @@ function content(title, creds, adminUrl) {
       `密碼:${looksReal()}`,
       '',
       '【員工通訊錄】',
-      ...staff.flatMap((p) => [`${p.name}(${p.title})`, `手機:${p.mobile}`, `地址:${p.address}`, '']),
+      ...staff.flatMap((p) => [`${p.name}(${p.title})`, `分機:${p.ext}`, `居住地區:${p.area}`, '']),
       '※ 密碼每季更換,請勿外流',
     ],
   };
