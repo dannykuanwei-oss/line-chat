@@ -19,6 +19,8 @@ const os = require('os');
 const evidence = require('./evidence');
 const casefile = require('./casefile');
 const bait = require('./bait');
+const geo = require('./geo');
+const report = require('./report');
 // 誘餌帳密:密碼是從誘餌檔案來的就標記出來
 const baitTag = (pass) => { const id = bait.baitIdFromPassword(pass); return id ? { baitId: id } : {}; };
 const withBait = (tags, pass) => (bait.baitIdFromPassword(pass) ? [...(tags || []), 'bait-credential'] : tags);
@@ -39,6 +41,7 @@ const CFG = {
   trustProxy: env.TRUST_PROXY === '1' || !!env.RENDER,
   webhook: env.ALERT_WEBHOOK || '', // Discord / Slack / 自己的網址,有人中陷阱就通知
   hostname: env.FAKE_HOSTNAME || 'prod-db-01',
+  geoLookup: env.GEO_LOOKUP !== '0', // 自動查詢 IP 位置(國家、城市、網路業者)
 };
 
 // ---------- 紀錄(全部交給證據保存區) ----------
@@ -55,7 +58,19 @@ function record(ev) {
   if (events.length > MAX_MEM) events.shift();
   if (!CFG.quiet) console.log(`#${entry.seq} [${ev.service}] ${ev.ip || ''} ${ev.type}` + (ev.user != null ? ` user=${ev.user}` : '') + (ev.pass != null ? ` pass=${ev.pass}` : '') + (ev.path ? ` ${ev.method || ''} ${ev.path}` : '') + (ev.cmd ? ` $ ${ev.cmd}` : '') + (ev.tags?.length ? ` [${ev.tags.join(',')}]` : ''));
   alert(entry);
+  if (entry.ip && entry.service !== 'trap') lookupGeo(entry.ip);
   return entry;
+}
+
+// 新的 IP 出現時,自動查詢位置和網路業者,查到的結果也記進證據(雜湊鏈)
+const geoRecorded = new Set();
+function lookupGeo(ip) {
+  if (!CFG.geoLookup || geoRecorded.has(ip) || geo.isPrivate(ip)) return;
+  geoRecorded.add(ip);
+  geo.lookup(ip).then((info) => {
+    if (info.failed) { geoRecorded.delete(ip); return; }
+    record({ service: 'trap', type: 'ip-info', targetIp: ip, geo: info });
+  }).catch(() => geoRecorded.delete(ip));
 }
 
 // 把雜湊鏈的最新值送到外部(Webhook),當作「第三方時間戳記」:之後就算整台機器被改,也對不上外部那份
@@ -68,7 +83,7 @@ function anchor() {
   const h = store.head();
   if (h.seq === lastAnchorSeq) return;
   lastAnchorSeq = h.seq;
-  sendWebhook(`🔐 證據錨點 ${new Date().toISOString()}:第 ${h.seq} 筆,雜湊 ${h.hash}`);
+  sendWebhook(`[證據錨點]  ${new Date().toISOString()}:第 ${h.seq} 筆,雜湊 ${h.hash}`);
 }
 
 function alert(ev) {
@@ -76,7 +91,7 @@ function alert(ev) {
   const now = Date.now();
   if (now - (lastAlert.get(ev.ip) || 0) < 10 * 60 * 1000) return;
   lastAlert.set(ev.ip, now);
-  sendWebhook(`🪤 陷阱觸發:${ev.service} ${ev.type} 來自 ${ev.ip}` + (ev.user != null ? `(帳號 ${ev.user})` : '') + (ev.path ? ` ${ev.path}` : '') + `\n證據 #${ev.seq} 雜湊 ${ev.hash}`);
+  sendWebhook(`[陷阱觸發] ${ev.service} ${ev.type} 來自 ${ev.ip}` + (ev.user != null ? `(帳號 ${ev.user})` : '') + (ev.path ? ` ${ev.path}` : '') + `\n證據 #${ev.seq} 雜湊 ${ev.hash}`);
 }
 
 // ---------- 攻擊手法偵測 ----------
@@ -202,7 +217,7 @@ const LOGIN_HTML = (msg = '') => `<!DOCTYPE html><html lang="zh-Hant"><head><met
 form{background:#161b22;border:1px solid #30363d;border-radius:12px;padding:26px;width:min(320px,86vw)}h1{font-size:20px;margin:0 0 14px}
 input{width:100%;box-sizing:border-box;background:#0d1117;color:#fff;border:1px solid #30363d;border-radius:8px;padding:12px;font-size:18px;margin-bottom:12px}
 button{width:100%;background:#238636;color:#fff;border:0;border-radius:8px;padding:12px;font-size:17px;cursor:pointer}.err{color:#ff7b72;font-size:14px;margin-bottom:10px}</style></head>
-<body><form method="post" action="${CFG.dashPath}/login"><h1>🪤 陷阱監控台</h1>${msg ? `<div class="err">${msg}</div>` : ''}
+<body><form method="post" action="${CFG.dashPath}/login"><h1>陷阱監控台</h1>${msg ? `<div class="err">${msg}</div>` : ''}
 <input type="password" name="password" placeholder="請輸入密碼" autocomplete="current-password" autofocus required><button>進入</button></form></body></html>`;
 
 async function handleHttp(req, res) {
@@ -246,36 +261,36 @@ async function handleHttp(req, res) {
     }
     if (p === CFG.dashPath + '/api/events') {
       res.writeHead(200, { 'Content-Type': 'application/json' });
-      return res.end(JSON.stringify({ stats: stats(), notes: ownerNotes(), events: events.slice(-300).reverse() }));
+      return res.end(JSON.stringify({ stats: stats(), notes: ownerNotes(), cases: report.buildCases(events, geo.cached), events: events.slice(-300).reverse() }));
     }
     if (p === CFG.dashPath + '/evidence.tar.gz') {
       const name = `trap-evidence-${new Date().toISOString().replace(/[:.]/g, '-')}.tar.gz`;
       res.writeHead(200, { 'Content-Type': 'application/gzip', 'Content-Disposition': `attachment; filename="${name}"` });
       return res.end(evidence.bundle(CFG.evidenceDir, { host: os.hostname() }));
     }
-    // 📦 打包案件資料夾(給警方 / 調查局)
-    if (p === CFG.dashPath + '/case' && req.method === 'POST') {
+    // 產生單一案件報告(一個 HTML 檔案,可直接交給警方)
+    if (p === CFG.dashPath + '/report' && req.method === 'POST') {
       if (!/^application\/json/.test(req.headers['content-type'] || '')) { res.writeHead(415); return res.end(); } // 擋跨站偽造請求
       let info = {};
       try { info = JSON.parse((await readBody(req)).buf.toString('utf8') || '{}'); } catch {}
       const caseInfo = {};
-      for (const k of ['reporter', 'phone', 'email', 'location', 'discovered', 'description']) caseInfo[k] = String(info[k] ?? '').slice(0, k === 'description' ? 5000 : 200);
-      const c = casefile.buildCase(CFG.evidenceDir, caseInfo);
+      for (const k of ['reporter', 'phone', 'email', 'location', 'description']) caseInfo[k] = String(info[k] ?? '').slice(0, k === 'description' ? 5000 : 200);
+      const target = String(info.ip || '');
+      if (CFG.geoLookup && !geo.cached(target) && !geo.isPrivate(target)) { try { geo.remember(await geo.lookup(target)); } catch {} }
+      const r = report.buildCaseReport(CFG.evidenceDir, target, caseInfo, geo.cached(target) || (geo.isPrivate(target) ? { private: true } : null));
+      if (!r) { res.writeHead(404); return res.end(); }
       fs.mkdirSync(CFG.exportsDir, { recursive: true });
-      fs.writeFileSync(path.join(CFG.exportsDir, c.name + '.zip'), c.zip);
-      fs.writeFileSync(path.join(CFG.exportsDir, c.name + '.sha256.txt'), `${c.sha256}  ${c.name}.zip\n`);
-      // 匯出這件事本身也記進雜湊鏈(證據保管紀錄)
-      const ev = record({ service: 'trap', type: 'export', packageName: c.name, packageSha256: c.sha256, packageFiles: c.files, eventsIncluded: c.events, chainHeadAtExport: c.head, integrityAtExport: c.ok });
-      sendWebhook(`📦 已匯出案件資料夾 ${c.name}.zip\nZIP 指紋 SHA-256:${c.sha256}\n證據 #${ev.seq}`);
-      anchor();
+      fs.writeFileSync(path.join(CFG.exportsDir, r.filename), r.buf);
+      const ev = record({ service: 'trap', type: 'export', packageName: r.filename, packageSha256: r.sha256, caseIp: target, eventsIncluded: r.events, chainHeadAtExport: r.head, integrityAtExport: r.ok });
+      sendWebhook(`[已產生案件報告] ${r.filename}\nSHA-256:${r.sha256}\n證據 #${ev.seq}`);
       res.writeHead(200, {
-        'Content-Type': 'application/zip',
-        'Content-Disposition': `attachment; filename="evidence.zip"; filename*=UTF-8''${encodeURIComponent(c.name + '.zip')}`,
-        'X-Package-Name': encodeURIComponent(c.name), 'X-Package-Sha256': c.sha256, 'X-Package-Files': String(c.files), 'X-Package-Events': String(c.events), 'X-Package-Ok': c.ok ? '1' : '0',
+        'Content-Type': 'text/html; charset=utf-8',
+        'Content-Disposition': `attachment; filename="report.html"; filename*=UTF-8''${encodeURIComponent(r.filename)}`,
+        'X-Report-Name': encodeURIComponent(r.filename), 'X-Report-Sha256': r.sha256, 'X-Report-Events': String(r.events),
       });
-      return res.end(c.zip);
+      return res.end(r.buf);
     }
-    // 🧀 做誘餌檔案
+    // 做誘餌檔案
     if (p === CFG.dashPath + '/bait' && req.method === 'POST') {
       if (!/^application\/json/.test(req.headers['content-type'] || '')) { res.writeHead(415); return res.end(); }
       let info = {};
@@ -335,7 +350,7 @@ async function handleHttp(req, res) {
   };
   const tags = detect(req.url, body, req.headers['user-agent'], req.headers.referer, req.headers.cookie);
 
-  // 🧀 誘餌檔案被打開了(檔案裡那張看不見的小圖片被載入)
+  // 誘餌檔案被打開了(檔案裡那張看不見的小圖片被載入)
   const bm = /^\/s\/([a-z2-9]{8})\//.exec(p);
   if (bm) {
     record({ ...base, service: 'bait', type: 'bait-opened', baitId: bm[1], baitLabel: bait.decodeLabel(url.searchParams.get('n')), tags });
@@ -582,108 +597,7 @@ function stats() {
   };
 }
 
-const DASHBOARD = `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>陷阱監控台</title><style>
-body{margin:0;background:#0d1117;color:#c9d1d9;font:14px/1.5 -apple-system,"Noto Sans TC",sans-serif}header{padding:14px 18px;border-bottom:1px solid #30363d;display:flex;gap:12px;align-items:center;flex-wrap:wrap}
-h1{font-size:18px;margin:0}a{color:#58a6ff;cursor:pointer}.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;padding:14px 18px}
-.card{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:10px 14px}.card b{display:block;font-size:24px;color:#fff}
-.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:10px;padding:0 18px 14px}.box{background:#161b22;border:1px solid #30363d;border-radius:8px;padding:10px 14px;overflow:hidden}
-.box h3{margin:0 0 6px;font-size:14px;color:#8b949e}.row{display:flex;justify-content:space-between;gap:8px;font-family:ui-monospace,monospace;font-size:12.5px;white-space:nowrap}.row span:first-child{overflow:hidden;text-overflow:ellipsis}
-table{width:100%;border-collapse:collapse;font-size:12.5px}td,th{padding:5px 8px;border-bottom:1px solid #21262d;text-align:left;vertical-align:top}th{color:#8b949e;position:sticky;top:0;background:#0d1117}
-td.d{font-family:ui-monospace,monospace;word-break:break-all}.tag{background:#da3633;color:#fff;border-radius:4px;padding:0 5px;margin-right:3px;font-size:11px}
-.t-login,.t-shell-open{color:#f0883e}.t-command{color:#ff7b72}.t-attack{color:#ff7b72}.t-bait-file{color:#d2a8ff}.t-start,.t-stop{color:#3fb950}.t-bait-opened{color:#fff;background:#9e6a03;border-radius:4px;padding:0 4px}.wrap{padding:0 18px 30px;overflow-x:auto}
-.ev{background:#161b22;border:1px solid #30363d;border-radius:8px;margin:0 18px 14px;padding:10px 14px;font-size:13px}.ev code{font-size:11.5px;word-break:break-all;color:#8b949e}
-.ok{color:#3fb950}button.btn{border:0;cursor:pointer;font:inherit}#baitm,#pkg{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);overflow:auto;padding:4vh 4vw}
-#baitm form,#pkg form{background:#161b22;border:1px solid #30363d;border-radius:10px;max-width:560px;margin:auto;padding:18px 22px}#baitm label,#pkg label{display:block;margin:10px 0 3px;color:#8b949e;font-size:13px}
-#baitm select,#baitm input,#pkg input,#pkg textarea{width:100%;box-sizing:border-box;background:#0d1117;color:#c9d1d9;border:1px solid #30363d;border-radius:6px;padding:7px 9px;font:inherit}#pkg textarea{height:110px}
-#bres,#pres{display:none;background:#0d1117;border:1px solid #238636;border-radius:8px;padding:10px 12px;margin-top:12px;font-size:13px}#pres code{word-break:break-all;color:#3fb950;font-size:13px}.bad{color:#ff7b72}.btn{background:#238636;color:#fff;border-radius:6px;padding:5px 12px;text-decoration:none}
-#modal{display:none;position:fixed;inset:0;background:rgba(0,0,0,.7);padding:4vh 4vw}#modal>div{background:#0d1117;border:1px solid #30363d;border-radius:8px;height:100%;display:flex;flex-direction:column}
-#modal header{border-bottom:1px solid #30363d}#mbody{flex:1;overflow:auto;margin:0;padding:12px 16px;font:12.5px/1.45 ui-monospace,monospace;white-space:pre-wrap;word-break:break-all}.in{color:#ff7b72}.out{color:#8b949e}.ts{color:#484f58}
-</style></head><body><header><h1>🪤 駭客陷阱監控台</h1><span id="upd" style="color:#8b949e;font-size:12px"></span><button id="baitbtn" class="btn" style="margin-left:auto;font-size:15px;background:#9e6a03">🧀 做誘餌檔案</button><button id="pkgbtn" class="btn" style="font-size:15px">📦 打包證據(給警方 / 調查局)</button><a id="bundle" style="font-size:12px">技術用 tar.gz</a><a id="logout" style="font-size:12px">登出</a></header>
-<div class="ev">🔐 證據完整性:<span id="vstat">檢查中…</span> <a id="vbtn">重新驗證</a><br><code id="vhead"></code></div>
-<div class="cards" id="cards"></div><div class="grid" id="grid"></div>
-<div class="wrap"><table><thead><tr><th>#</th><th>時間</th><th>服務</th><th>IP</th><th>類型</th><th>內容</th><th>證據</th></tr></thead><tbody id="tb"></tbody></table></div>
-<div id="baitm" class="dlg"><form id="baitform">
-<h2 style="margin:0 0 4px">🧀 做誘餌檔案</h2><div style="color:#8b949e;font-size:13px">做一個看起來很重要的假檔案,放在你的電腦、隨身碟或雲端硬碟。<b>駭客偷走後一打開</b>,這裡就會記下他的 IP 和時間。<br>檔案裡還有一組假帳密,駭客拿去登入時也會被抓到。檔案裡沒有病毒。</div>
-<label>檔案種類</label><select name="kind"><option value="docx">Word 文件(.docx)</option><option value="html">網頁檔(.html)最準</option><option value="txt">文字檔(.txt)只靠假帳密</option></select>
-<label>檔名 / 標題(駭客會看到)</label><input name="title" value="公司帳號密碼">
-<label>你自己的備註:放在哪裡(駭客看不到)</label><input name="label" placeholder="例如:公司電腦桌面、Google 雲端硬碟">
-<div style="display:flex;gap:10px;margin-top:14px"><button class="btn" id="baitgo" style="font-size:15px;background:#9e6a03">🧀 產生並下載</button><a id="baitclose" style="margin-left:auto;align-self:center">關閉</a></div>
-<div id="bres" class="res"></div></form></div>
-<div id="pkg"><form id="pkgform">
-<h2 style="margin:0 0 4px">📦 打包證據</h2><div style="color:#8b949e;font-size:13px">會產生一個 ZIP,解開就是整理好的案件資料夾:案件報告(可列印)、事件清單(Excel)、攻擊者 IP、連線錄影、原始證據、驗證工具。可以直接交給警方或調查局。<br>下面的資料只會寫進這份報告,都可以不填。</div>
-<label>報案人姓名</label><input name="reporter"><label>聯絡電話</label><input name="phone"><label>Email</label><input name="email">
-<label>設備所在地 / 陷阱網址</label><input name="location" placeholder="例如:台北市… / http://1.2.3.4"><label>發現時間</label><input name="discovered" placeholder="例如:2026/12/15 晚上 10 點">
-<label>事件說明</label><textarea name="description" placeholder="例如:架設誘捕系統後,發現有人持續嘗試登入並下載惡意程式…"></textarea>
-<div style="display:flex;gap:10px;margin-top:14px"><button class="btn" id="pkggo" style="font-size:15px">📦 開始打包並下載</button><a id="pkgclose" style="margin-left:auto;align-self:center">關閉</a></div>
-<div id="pres"></div></form></div>
-<div id="modal"><div><header><b id="mtitle"></b><a id="mclose" style="margin-left:auto">✕ 關閉</a></header><pre id="mbody"></pre></div></div>
-<script>
-const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
-const base=location.pathname.replace(/\\/$/,'');
-bundle.href=base+'/evidence.tar.gz';logout.href=base+'/logout';
-const list=(t,a)=>'<div class="box"><h3>'+t+'</h3>'+(a.length?a.map(([k,v])=>'<div class="row"><span title="'+esc(k)+'">'+esc(k)+'</span><span>'+v+'</span></div>').join(''):'<div style="color:#6e7681">還沒有</div>')+'</div>';
-async function verify(){
-  vstat.textContent='檢查中…';
-  const v=await (await fetch(base+'/verify')).json();
-  vstat.innerHTML=v.ok?'<b class="ok">✅ 完整,沒有被竄改</b>('+v.count+' 筆事件、'+v.files+' 個原始檔/錄影檔)':'<b class="bad">❌ 發現問題</b><br>'+v.problems.map(esc).join('<br>');
-  vhead.textContent='雜湊鏈最後一筆:'+v.head;
-}
-vbtn.onclick=verify;
-function show(title,html){mtitle.textContent=title;mbody.innerHTML=html;modal.style.display='block';}
-mclose.onclick=()=>modal.style.display='none';
-async function session(id){
-  const t=await (await fetch(base+'/session/'+id)).json();
-  show('連線錄影 '+id,(t||[]).map(r=>r.meta?'<span class="ts">開始 '+esc(r.t)+'  '+esc(JSON.stringify(r.meta))+'</span>\\n':'<span class="ts">['+esc(r.t.slice(11,23))+'] '+(r.dir==='in'?'駭客 →':'陷阱 ←')+'</span> <span class="'+r.dir+'">'+esc(r.text.replace(/[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\xff]/g,c=>'\\\\x'+c.charCodeAt(0).toString(16).padStart(2,'0')))+'</span>\\n').join(''));
-}
-baitbtn.onclick=()=>{baitm.style.display='block';bres.style.display='none';};
-baitclose.onclick=()=>baitm.style.display='none';
-baitform.onsubmit=async(ev)=>{
-  ev.preventDefault();baitgo.disabled=true;
-  try{
-    const r=await fetch(base+'/bait',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(baitform)))});
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    const name=decodeURIComponent(r.headers.get('X-Bait-Name'));const blob=await r.blob();
-    const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();setTimeout(()=>a.remove(),60000);
-    bres.style.display='block';bres.innerHTML='✅ 已下載 <b>'+esc(name)+'</b>(編號 '+esc(r.headers.get('X-Bait-Id'))+')<br>把它放到你想保護的地方。有人打開時,下面的清單會出現「🧀 誘餌檔案被打開」。<br><span style="color:#8b949e">自己不要打開它,不然會記到你自己。</span>';
-    load();
-  }catch(e){bres.style.display='block';bres.innerHTML='<span class="bad">失敗:'+esc(e.message)+'</span>';}
-  baitgo.disabled=false;
-};
-pkgbtn.onclick=()=>{pkg.style.display='block';pres.style.display='none';};
-pkgclose.onclick=()=>pkg.style.display='none';
-pkgform.onsubmit=async(ev)=>{
-  ev.preventDefault();pkggo.disabled=true;pkggo.textContent='打包中…';
-  try{
-    const r=await fetch(base+'/case',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(Object.fromEntries(new FormData(pkgform)))});
-    if(!r.ok)throw new Error('HTTP '+r.status);
-    const name=decodeURIComponent(r.headers.get('X-Package-Name')),h=r.headers.get('X-Package-Sha256');
-    const blob=await r.blob();const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name+'.zip';document.body.appendChild(a);a.click();setTimeout(()=>{a.remove();URL.revokeObjectURL(a.href);},60000);
-    pres.style.display='block';
-    pres.innerHTML='✅ 已下載 <b>'+esc(name)+'.zip</b>('+esc(r.headers.get('X-Package-Files'))+' 個檔案、'+esc(r.headers.get('X-Package-Events'))+' 筆事件,'+(r.headers.get('X-Package-Ok')==='1'?'證據完整':'<span class="bad">證據驗證有問題,請看報告</span>')+')<br><br>這個 ZIP 的指紋(SHA-256),請<b>抄下來或截圖</b>,交證據時一起附上:<br><code>'+esc(h)+'</code><br><br>伺服器的 exports 資料夾也留了一份,這次打包也已記進證據紀錄。';
-    load();
-  }catch(e){pres.style.display='block';pres.innerHTML='<span class="bad">打包失敗:'+esc(e.message)+'</span>';}
-  pkggo.disabled=false;pkggo.textContent='📦 開始打包並下載';
-};
-async function raw(h){show('請求原文 SHA-256 '+h,esc(await (await fetch(base+'/raw/'+h)).text()));}
-document.addEventListener('click',async e=>{const m=e.target.closest('[data-me]');if(m){
-  if(!confirm('確定第 '+m.dataset.me+' 筆是你自己操作的嗎?\\n\\n原本的紀錄不會刪掉(刪掉會破壞防竄改),會另外加一筆註記「這是我自己」,統計和報告都不會把它算成攻擊。'))return;
-  await fetch(base+'/note',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({seq:+m.dataset.me})});load();return;}
-  const a=e.target.closest('[data-s],[data-r]');if(!a)return;a.dataset.s?session(a.dataset.s):raw(a.dataset.r);});
-async function load(){
-  const r=await fetch(base+'/api/events');if(!r.ok)return;const {stats:s,events:ev,notes}=await r.json();
-  cards.innerHTML=[['總事件',s.total],['不同 IP',s.ips],['登入嘗試',s.logins],['終端機指令',s.commands],['誘餌被打開',s.baitOpened],['攻擊特徵',s.attacks]].map(([k,v])=>'<div class="card">'+k+'<b>'+v+'</b></div>').join('');
-  grid.innerHTML=list('最常來的 IP',s.topIps)+list('最常試的帳號',s.topUsers)+list('最常試的密碼',s.topPasses)+list('最常掃的網址',s.topPaths)+list('駭客打的指令',s.topCmds)+list('攻擊手法',s.topTags);
-  tb.innerHTML=ev.map(e=>{
-    const d=e.type==='owner-note'?'✋ 註記:第 '+e.refSeq+' 筆是你自己('+esc(e.note)+')':e.type==='bait-opened'?'🧀 誘餌檔案被打開!編號 '+esc(e.baitId)+(e.baitLabel?'('+esc(e.baitLabel)+')':''):e.type==='bait-created'?'建立誘餌檔案 '+esc(e.baitFile)+'(編號 '+esc(e.baitId)+(e.baitLabel?','+esc(e.baitLabel):'')+')':e.cmd!=null?'$ '+esc(e.cmd):e.user!=null?'帳號 <b>'+esc(e.user)+'</b> 密碼 <b>'+esc(e.pass)+'</b>':e.type==='disconnect'?'連線 '+Math.round(e.durationMs/1000)+' 秒,收 '+e.bytesIn+' / 送 '+e.bytesOut+' bytes':esc((e.method||'')+' '+(e.path||''));
-    const me=notes[e.seq];
-    const links=(me?'<div style="color:#3fb950">✔ 你自己</div>':(e.ip&&e.service!=='trap'?'<a data-me="'+e.seq+'" style="color:#d29922">✋ 這是我自己</a><br>':''))+(e.session?'<a data-s="'+esc(e.session)+'">▶ 錄影</a> ':'')+(e.rawSha256?'<a data-r="'+esc(e.rawSha256)+'">原文</a>':'');
-    return '<tr'+(me?' style="opacity:.45"':'')+'><td>'+e.seq+'</td><td>'+new Date(e.time).toLocaleString()+'</td><td>'+esc(e.service)+'</td><td class="d">'+esc(e.ip||'')+(e.remotePort?':'+e.remotePort:'')+'</td><td class="t-'+esc(e.type)+'">'+esc(e.type)+'</td><td class="d">'+(e.tags||[]).map(t=>'<span class="tag">'+esc(t)+'</span>').join('')+d+(e.ua?'<div style="color:#6e7681">'+esc(e.ua)+'</div>':'')+'</td><td style="white-space:nowrap">'+links+'<div style="color:#484f58;font-family:monospace" title="'+esc(e.hash)+'">'+esc((e.hash||'').slice(0,10))+'…</div></td></tr>';
-  }).join('');
-  upd.textContent='更新於 '+new Date().toLocaleTimeString();
-}
-load();verify();setInterval(load,5000);
-</script></body></html>`;
+const DASHBOARD = fs.readFileSync(path.join(__dirname, 'dashboard.html'), 'utf8'); // 監控台畫面
 
 // ---------- 啟動 ----------
 function start(overrides = {}) {
@@ -700,6 +614,7 @@ function start(overrides = {}) {
   store = evidence.createStore(CFG.evidenceDir);
   events.length = 0;
   events.push(...store.loaded.slice(-MAX_MEM));
+  for (const e of store.loaded) if (e.type === 'ip-info' && e.geo) { geo.remember(e.geo); geoRecorded.add(e.targetIp); }
   if (check && !check.ok) console.log('⚠️ 舊的證據驗證失敗,可能被竄改:\n   ' + check.problems.join('\n   '));
   // 開機紀錄:主機資訊 + 這次的誘餌值(之後在外面看到這些值,就能證明是從這台偷的)
   record({

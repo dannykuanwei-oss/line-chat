@@ -255,4 +255,4 @@ function buildCase(dir, caseInfo = {}, { trapDir = __dirname } = {}) {
   return { name, zip: z, sha256: sha256(z), files: files.length, events: events.length, ok: v.ok, head: v.head };
 }
 
-module.exports = { buildCase, zip, crc32, csvCell };
+module.exports = { buildCase, zip, crc32, csvCell, esc, tw, describe, TYPE_ZH, TAG_ZH, transcriptText, loadEvents, notesOf };

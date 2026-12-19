@@ -1,0 +1,241 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="robots" content="noindex">
+<title>陷阱監控台</title>
+<style>
+  * { box-sizing: border-box; }
+  body { margin: 0; background: #f6f7f9; color: #1f2328; font: 15px/1.55 -apple-system, "Segoe UI", "PingFang TC", "Microsoft JhengHei", "Noto Sans TC", sans-serif; }
+  header { background: #fff; border-bottom: 1px solid #d8dee4; padding: 12px 20px; display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+  header h1 { font-size: 18px; margin: 0; font-weight: 600; }
+  header nav { margin-left: auto; display: flex; gap: 16px; font-size: 14px; }
+  a, .link { color: #0969da; cursor: pointer; text-decoration: none; background: none; border: 0; padding: 0; font: inherit; }
+  a:hover, .link:hover { text-decoration: underline; }
+  main { max-width: 1200px; margin: 0 auto; padding: 16px 20px 40px; }
+  .status { font-size: 14px; color: #57606a; margin-bottom: 18px; }
+  .status b.ok { color: #1a7f37; } .status b.bad { color: #cf222e; }
+  h2 { font-size: 16px; margin: 22px 0 8px; font-weight: 600; }
+  .hint { font-size: 13px; color: #57606a; margin: -4px 0 8px; }
+  .card { background: #fff; border: 1px solid #d8dee4; border-radius: 6px; overflow-x: auto; }
+  table { width: 100%; border-collapse: collapse; font-size: 14px; }
+  th, td { padding: 8px 10px; border-bottom: 1px solid #eaeef2; text-align: left; vertical-align: top; }
+  th { font-weight: 600; color: #57606a; background: #f6f8fa; white-space: nowrap; }
+  tr:last-child td { border-bottom: 0; }
+  td.m, .m { font-family: ui-monospace, Consolas, monospace; font-size: 13px; word-break: break-all; }
+  .muted { color: #6e7781; }
+  .lv3 { color: #cf222e; font-weight: 600; } .lv2 { color: #9a6700; font-weight: 600; } .lv1 { color: #6e7781; }
+  .btn { background: #1f2328; color: #fff; border: 0; border-radius: 6px; padding: 6px 12px; font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap; }
+  .btn.light { background: #fff; color: #1f2328; border: 1px solid #d0d7de; }
+  .btn:disabled { opacity: .5; }
+  tr.self td { color: #8c959f; }
+  .empty { padding: 18px; color: #6e7781; text-align: center; }
+  dialog { border: 1px solid #d0d7de; border-radius: 8px; padding: 20px 22px; width: min(520px, 94vw); }
+  dialog::backdrop { background: rgba(0,0,0,.35); }
+  dialog.wide { width: min(960px, 96vw); height: 86vh; display: none; flex-direction: column; }
+  dialog.wide[open] { display: flex; }
+  dialog h3 { margin: 0 0 6px; font-size: 17px; }
+  dialog label { display: block; font-size: 13px; color: #57606a; margin: 10px 0 3px; }
+  dialog input, dialog textarea, dialog select { width: 100%; border: 1px solid #d0d7de; border-radius: 6px; padding: 7px 9px; font: inherit; }
+  dialog textarea { height: 90px; }
+  .row { display: flex; gap: 10px; align-items: center; margin-top: 16px; }
+  .row .link { margin-left: auto; }
+  .result { margin-top: 14px; font-size: 14px; border-top: 1px solid #eaeef2; padding-top: 12px; display: none; }
+  pre { flex: 1; overflow: auto; margin: 10px 0 0; background: #f6f8fa; border: 1px solid #eaeef2; border-radius: 6px; padding: 10px 12px; font: 12.5px/1.5 ui-monospace, Consolas, monospace; white-space: pre-wrap; word-break: break-all; }
+  pre .in { color: #cf222e; } pre .ts { color: #8c959f; }
+  @media (max-width: 700px) { .hide-sm { display: none; } header nav { margin-left: 0; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>陷阱監控台</h1>
+  <span id="upd" class="muted" style="font-size:13px"></span>
+  <nav>
+    <button class="link" id="baitOpen">做誘餌檔案</button>
+    <a id="rawAll">下載全部原始紀錄</a>
+    <a id="logout">登出</a>
+  </nav>
+</header>
+
+<main>
+  <div class="status">證據完整性:<span id="vstat">檢查中</span></div>
+
+  <h2>案件</h2>
+  <div class="hint">每一個來源 IP 是一個案件。按「產生報告」會下載一份寫好的報告檔案,可以直接交給警方。</div>
+  <div class="card"><table>
+    <thead><tr><th>嚴重度</th><th>來源 IP</th><th>位置</th><th class="hide-sm">網路業者</th><th class="hide-sm">第一次出現</th><th>最後一次出現</th><th>做了什麼</th><th></th></tr></thead>
+    <tbody id="cases"></tbody>
+  </table></div>
+
+  <h2>最近紀錄</h2>
+  <div class="card"><table>
+    <thead><tr><th>編號</th><th>時間</th><th>來源 IP</th><th>行為</th><th>內容</th><th></th></tr></thead>
+    <tbody id="log"></tbody>
+  </table></div>
+</main>
+
+<dialog id="reportDlg">
+  <form id="reportForm" method="dialog">
+    <h3>產生案件報告</h3>
+    <div class="muted" style="font-size:13px">案件:<span id="reportIp" class="m"></span>。報告會自動寫好事件經過、IP 位置、時間軸和證據,下載下來是一個檔案。下面的資料會寫進報告,可以不填,填過一次下次會自動帶入。</div>
+    <label>報案人姓名</label><input name="reporter">
+    <label>聯絡電話</label><input name="phone">
+    <label>Email</label><input name="email">
+    <label>受害設備 / 網址</label><input name="location" placeholder="例如:Google 雲端硬碟、公司電腦">
+    <label>補充說明</label><textarea name="description"></textarea>
+    <div class="row"><button class="btn" id="reportGo" value="go">產生並下載報告</button><button class="link" value="cancel" formnovalidate>關閉</button></div>
+    <div class="result" id="reportRes"></div>
+  </form>
+</dialog>
+
+<dialog id="baitDlg">
+  <form id="baitForm" method="dialog">
+    <h3>做誘餌檔案</h3>
+    <div class="muted" style="font-size:13px">產生一個看起來很重要的假檔案,放在你的電腦或雲端硬碟。有人打開時,這裡會記下他的 IP 和時間。檔案裡的帳號密碼也是假的,有人拿去登入也會被記下來。檔案裡沒有病毒。做好後自己不要打開。</div>
+    <label>檔案種類</label>
+    <select name="kind"><option value="html">網頁檔(.html),最準</option><option value="docx">Word 文件(.docx)</option><option value="txt">文字檔(.txt),只靠假帳密</option></select>
+    <label>檔名(對方會看到)</label><input name="title" value="公司帳號密碼">
+    <label>放在哪裡(只有你看得到)</label><input name="label" placeholder="例如:Google 雲端硬碟">
+    <div class="row"><button class="btn" id="baitGo" value="go">產生並下載</button><button class="link" value="cancel" formnovalidate>關閉</button></div>
+    <div class="result" id="baitRes"></div>
+  </form>
+</dialog>
+
+<dialog id="viewDlg" class="wide">
+  <div style="display:flex;align-items:center"><h3 id="viewTitle" style="margin:0"></h3><button class="link" style="margin-left:auto" id="viewClose">關閉</button></div>
+  <pre id="viewBody"></pre>
+</dialog>
+
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const base = location.pathname.replace(/\/$/, '');
+const fmt = (iso) => iso ? new Date(iso).toLocaleString('zh-TW', { hour12: false }) : '';
+const LEVEL = { 3: ['高', 'lv3'], 2: ['中', 'lv2'], 1: ['低', 'lv1'] };
+const TYPE = {
+  'bait-opened': '誘餌檔案被打開', 'bait-created': '建立誘餌檔案', login: '嘗試登入', 'login-page': '開啟登入頁', 'shell-open': '進入假主機',
+  command: '執行指令', 'bait-file': '偷看機密檔', attack: '攻擊', scan: '掃描', probe: '探測', connect: '連線', disconnect: '中斷連線',
+  start: '陷阱啟動', stop: '陷阱關閉', export: '產生報告', 'owner-note': '註記', 'ip-info': '查詢 IP 位置', 'rejected-too-many': '連線過多被拒',
+};
+$('rawAll').href = base + '/evidence.tar.gz';
+$('logout').href = base + '/logout';
+
+async function verify() {
+  const v = await (await fetch(base + '/verify')).json();
+  $('vstat').innerHTML = v.ok ? '<b class="ok">完整,未被竄改</b>(' + v.count + ' 筆)' : '<b class="bad">發現問題</b> ' + v.problems.map(esc).join(';');
+}
+
+function describe(e, notes) {
+  if (e.type === 'bait-opened') return '誘餌檔案 ' + esc(e.baitId) + (e.baitLabel ? '(' + esc(e.baitLabel) + ')' : '') + ' 被打開<div class="muted">' + esc(e.ua) + '</div>';
+  if (e.type === 'bait-created') return '建立 ' + esc(e.baitFile) + '(編號 ' + esc(e.baitId) + (e.baitLabel ? ',' + esc(e.baitLabel) : '') + ')';
+  if (e.type === 'owner-note') return '第 ' + e.refSeq + ' 筆是你自己';
+  if (e.type === 'ip-info') { const g = e.geo || {}; return esc(e.targetIp) + ':' + esc([g.country, g.region, g.city].filter(Boolean).join(' ')) + (g.isp ? ',' + esc(g.isp) : ''); }
+  if (e.type === 'export') return esc(e.packageName);
+  if (e.type === 'disconnect') return '連線 ' + Math.round((e.durationMs || 0) / 1000) + ' 秒';
+  if (e.cmd != null) return '<span class="m">$ ' + esc(e.cmd) + '</span>';
+  if (e.user != null) return '帳號 <b>' + esc(e.user) + '</b> 密碼 <b>' + esc(e.pass) + '</b>' + (e.baitId ? ' <span class="lv3">(誘餌帳密)</span>' : '');
+  return '<span class="m">' + esc((e.method || '') + ' ' + (e.path || '')) + '</span>';
+}
+
+async function load() {
+  const r = await fetch(base + '/api/events');
+  if (r.status === 401) return location.reload();
+  if (!r.ok) return;
+  const { cases, events, notes } = await r.json();
+  $('cases').innerHTML = cases.length ? cases.map((c) => {
+    const [lv, cls] = LEVEL[c.level];
+    return '<tr><td class="' + cls + '">' + lv + '</td><td class="m" style="white-space:nowrap">' + esc(c.ip) + '</td><td>' + esc(c.place) + '</td><td class="hide-sm">' + esc(c.isp) + (c.asn ? ' <span class="muted">' + esc(c.asn) + '</span>' : '') +
+      '</td><td class="hide-sm">' + fmt(c.first) + '</td><td>' + fmt(c.last) + '</td><td>' + esc(c.summary) + '</td><td><button class="btn light" data-report="' + esc(c.ip) + '">產生報告</button></td></tr>';
+  }).join('') : '<tr><td colspan="8" class="empty">還沒有案件</td></tr>';
+  $('log').innerHTML = events.map((e) => {
+    const self = notes[e.seq];
+    const acts = [];
+    if (e.session) acts.push('<a data-session="' + esc(e.session) + '">錄影</a>');
+    if (e.rawSha256) acts.push('<a data-raw="' + esc(e.rawSha256) + '">原文</a>');
+    if (self) acts.push('<span class="muted">你自己</span>');
+    else if (e.ip && e.service !== 'trap') acts.push('<a data-me="' + e.seq + '">這是我自己</a>');
+    return '<tr' + (self ? ' class="self"' : '') + '><td class="muted">' + e.seq + '</td><td style="white-space:nowrap">' + fmt(e.time) + '</td><td class="m" style="white-space:nowrap">' + esc(e.ip || '') + '</td><td style="white-space:nowrap">' +
+      esc(TYPE[e.type] || e.type) + '</td><td>' + describe(e, notes) + '</td><td style="white-space:nowrap">' + acts.join(' · ') + '</td></tr>';
+  }).join('') || '<tr><td colspan="6" class="empty">還沒有紀錄</td></tr>';
+  $('upd').textContent = '更新於 ' + new Date().toLocaleTimeString('zh-TW', { hour12: false });
+}
+
+function download(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob); a.download = name;
+  document.body.appendChild(a); a.click();
+  setTimeout(() => { a.remove(); URL.revokeObjectURL(a.href); }, 60000);
+}
+
+// 報告
+const SAVED = ['reporter', 'phone', 'email', 'location'];
+function openReport(ip) {
+  $('reportIp').textContent = ip; $('reportDlg').dataset.ip = ip; $('reportRes').style.display = 'none';
+  const saved = JSON.parse(localStorage.getItem('trapReporter') || '{}');
+  for (const k of SAVED) $('reportForm').elements[k].value = saved[k] || '';
+  $('reportDlg').showModal();
+}
+$('reportForm').addEventListener('submit', async (ev) => {
+  if (ev.submitter?.value !== 'go') return;
+  ev.preventDefault();
+  const data = Object.fromEntries(new FormData($('reportForm')));
+  localStorage.setItem('trapReporter', JSON.stringify(Object.fromEntries(SAVED.map((k) => [k, data[k]]))));
+  $('reportGo').disabled = true; $('reportGo').textContent = '產生中…';
+  try {
+    const r = await fetch(base + '/report', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ ...data, ip: $('reportDlg').dataset.ip }) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const name = decodeURIComponent(r.headers.get('X-Report-Name'));
+    download(await r.blob(), name);
+    $('reportRes').innerHTML = '已下載 <b>' + esc(name) + '</b>(' + esc(r.headers.get('X-Report-Events')) + ' 筆紀錄)。<br>用瀏覽器打開就能看,也可以列印。<br><br>這份檔案的指紋(SHA-256),交給警方時一起附上:<br><span class="m">' + esc(r.headers.get('X-Report-Sha256')) + '</span>';
+    load();
+  } catch (e) { $('reportRes').textContent = '失敗:' + e.message; }
+  $('reportRes').style.display = 'block';
+  $('reportGo').disabled = false; $('reportGo').textContent = '產生並下載報告';
+});
+
+// 誘餌檔案
+$('baitOpen').onclick = () => { $('baitRes').style.display = 'none'; $('baitDlg').showModal(); };
+$('baitForm').addEventListener('submit', async (ev) => {
+  if (ev.submitter?.value !== 'go') return;
+  ev.preventDefault();
+  $('baitGo').disabled = true;
+  try {
+    const r = await fetch(base + '/bait', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(Object.fromEntries(new FormData($('baitForm')))) });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const name = decodeURIComponent(r.headers.get('X-Bait-Name'));
+    download(await r.blob(), name);
+    $('baitRes').innerHTML = '已下載 <b>' + esc(name) + '</b>(編號 ' + esc(r.headers.get('X-Bait-Id')) + ')。把它放到你想保護的地方,自己不要打開。';
+    load();
+  } catch (e) { $('baitRes').textContent = '失敗:' + e.message; }
+  $('baitRes').style.display = 'block';
+  $('baitGo').disabled = false;
+});
+
+// 錄影 / 原文
+function view(title, html) { $('viewTitle').textContent = title; $('viewBody').innerHTML = html; $('viewDlg').showModal(); }
+$('viewClose').onclick = () => $('viewDlg').close();
+const vis = (s) => s.replace(/[\x00-\x08\x0b\x0c\x0e-\x1f\x7f-\xff]/g, (c) => '\\x' + c.charCodeAt(0).toString(16).padStart(2, '0'));
+
+document.addEventListener('click', async (ev) => {
+  const t = ev.target.closest('[data-report],[data-session],[data-raw],[data-me]');
+  if (!t) return;
+  if (t.dataset.report) return openReport(t.dataset.report);
+  if (t.dataset.session) {
+    const tr = await (await fetch(base + '/session/' + t.dataset.session)).json();
+    return view('連線錄影', (tr || []).map((r) => r.meta ? '<span class="ts">開始 ' + esc(fmt(r.t)) + '</span>\n'
+      : '<span class="ts">[' + esc(r.t.slice(11, 23)) + '] ' + (r.dir === 'in' ? '對方' : '陷阱') + '</span> <span class="' + r.dir + '">' + esc(vis(r.text)) + '</span>\n').join(''));
+  }
+  if (t.dataset.raw) return view('請求原文', esc(await (await fetch(base + '/raw/' + t.dataset.raw)).text()));
+  if (t.dataset.me) {
+    if (!confirm('第 ' + t.dataset.me + ' 筆是你自己操作的嗎?\n\n原紀錄不會刪除(刪除會破壞防竄改),會另外加一筆註記。之後它不會被算成案件,也不會出現在報告裡。')) return;
+    await fetch(base + '/note', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ seq: +t.dataset.me }) });
+    load();
+  }
+});
+
+load(); verify();
+setInterval(load, 8000);
+</script>
+</body>
+</html>
