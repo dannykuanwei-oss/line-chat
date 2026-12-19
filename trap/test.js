@@ -192,6 +192,13 @@ function tcp(port, lines, gap = 300) {
   for (const w of ['LuckyPanda@123', 'SunnyTiger@40312', 'hunter2', 'Password@2024', 'admin']) if (baitMod.baitIdFromPassword(w)) falsePos++;
   assert.ok(falsePos <= 1);
   for (let i = 0; i < 200; i++) { const b = baitMod.makeBait({ baseUrl: 'https://x.example', kind: 'txt' }); assert.strictEqual(baitMod.baitIdFromPassword(b.creds.pass), b.id); }
+  // 每個誘餌檔案都有不同的假員工(姓名、手機、地址)
+  const txt1 = made.txt.buf.toString();
+  assert.match(txt1, /【員工通訊錄】/);
+  assert.match(txt1, /手機:09\d{2}-\d{3}-\d{3}/);
+  assert.match(txt1, /地址:(台北市|新北市|桃園市|台中市|台南市|高雄市)/);
+  const staffA = JSON.stringify(baitMod.fakeStaff(4)), staffB = JSON.stringify(baitMod.fakeStaff(4));
+  assert.notStrictEqual(staffA, staffB);
   // 舊格式誘餌檔案的圖片網址還是認得
   await fetch(base + '/s/kd7qmz2a/logo.png');
   assert.ok(trap.events.some((e) => e.type === 'bait-opened' && e.baitId === 'kd7qmz2a'));

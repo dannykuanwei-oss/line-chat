@@ -36,11 +36,48 @@ const looksReal = () => WORDS[crypto.randomInt(256)] + crypto.randomInt(1970, 20
 // 1x1 透明 PNG
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
+// ---------- 假的員工通訊錄:姓名、職稱、手機、地址全部隨機產生,每個檔案都不一樣 ----------
+const pick = (arr) => arr[crypto.randomInt(arr.length)];
+const SURNAMES = '陳林黃張李王吳劉蔡楊許鄭謝洪郭邱曾廖賴徐周葉蘇莊呂江何蕭羅高潘簡朱鍾彭游詹胡施沈余盧梁趙顏柯翁魏孫戴'.split('');
+const GIVEN = '家志明俊宏怡婷雅惠美淑芳建偉文佳欣柏宇庭瑋冠廷子涵思妤承恩品彥鈞詠心慧玲豪傑嘉育哲鈺琪珮宗翰書瑜雯郁凱'.split('');
+const TITLES = ['總經理', '經理', '副理', '主任', '會計', '出納', '業務', '業務專員', '行政助理', '工程師', '採購', '人資專員'];
+const PLACES = {
+  台北市: ['大安區', '信義區', '中山區', '內湖區', '士林區', '松山區', '文山區', '北投區'],
+  新北市: ['板橋區', '新莊區', '中和區', '永和區', '三重區', '新店區', '土城區', '蘆洲區'],
+  桃園市: ['桃園區', '中壢區', '平鎮區', '八德區', '龜山區'],
+  台中市: ['西屯區', '北屯區', '南屯區', '西區', '北區', '大里區', '太平區'],
+  台南市: ['東區', '北區', '中西區', '永康區', '安南區'],
+  高雄市: ['三民區', '苓雅區', '左營區', '鼓山區', '前鎮區', '鳳山區'],
+};
+const ROADS = ['中正路', '中山路', '民生路', '民權路', '民族路', '復興路', '建國路', '和平路', '光復路', '文化路', '自由路', '成功路', '忠孝路', '仁愛路', '信義路', '公園路', '大同路', '中華路', '勝利路', '博愛路'];
+const SECTIONS = ['', '', '一段', '二段', '三段'];
+function fakeName() { return pick(SURNAMES) + pick(GIVEN) + (crypto.randomInt(10) < 9 ? pick(GIVEN) : ''); }
+function fakeMobile() { return `09${crypto.randomInt(10, 90)}-${String(crypto.randomInt(0, 1000)).padStart(3, '0')}-${String(crypto.randomInt(0, 1000)).padStart(3, '0')}`; }
+function fakeAddress() {
+  const city = pick(Object.keys(PLACES));
+  const lane = crypto.randomInt(3) === 0 ? `${crypto.randomInt(2, 300)}巷` : '';
+  const alley = lane && crypto.randomInt(3) === 0 ? `${crypto.randomInt(1, 30)}弄` : '';
+  const floor = crypto.randomInt(2) === 0 ? `${crypto.randomInt(2, 15)}樓` : '';
+  return `${city}${pick(PLACES[city])}${pick(ROADS)}${pick(SECTIONS)}${lane}${alley}${crypto.randomInt(1, 400)}號${floor}`;
+}
+function fakeStaff(n) {
+  const used = new Set();
+  const out = [];
+  while (out.length < n) {
+    const name = fakeName();
+    if (used.has(name)) continue;
+    used.add(name);
+    out.push({ name, title: out.length === 0 ? '總經理' : pick(TITLES.slice(1)), mobile: fakeMobile(), address: fakeAddress() });
+  }
+  return out;
+}
+
 // 一份像真的密碼備忘:只有「公司網站後台」那一筆連到陷阱,其他都是內部網路位址,駭客無法查證真假
 function content(title, creds, adminUrl) {
   const d = new Date(Date.now() - crypto.randomInt(20, 90) * 86400e3);
   const updated = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
   const ssid = ['Office', 'Office-5G', 'Company_WiFi', 'MeetingRoom'][crypto.randomInt(4)];
+  const staff = fakeStaff(crypto.randomInt(3, 6));
   const nasIp = `192.168.${[1, 0, 10][crypto.randomInt(3)]}.${crypto.randomInt(10, 60)}`;
   return {
     title,
@@ -66,6 +103,8 @@ function content(title, creds, adminUrl) {
       `帳號:${['manager', 'office', 'service'][crypto.randomInt(3)]}`,
       `密碼:${looksReal()}`,
       '',
+      '【員工通訊錄】',
+      ...staff.flatMap((p) => [`${p.name}(${p.title})`, `手機:${p.mobile}`, `地址:${p.address}`, '']),
       '※ 密碼每季更換,請勿外流',
     ],
   };
@@ -122,4 +161,4 @@ function makeBait({ baseUrl, kind = 'html', title = '密碼備忘', label = '' }
 
 const decodeLabel = (n) => { try { return Buffer.from(String(n || ''), 'base64url').toString('utf8').slice(0, 60); } catch { return ''; } };
 
-module.exports = { makeBait, baitIdFromPassword, decodeLabel, PIXEL };
+module.exports = { fakeStaff, makeBait, baitIdFromPassword, decodeLabel, PIXEL };
