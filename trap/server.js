@@ -351,7 +351,7 @@ async function handleHttp(req, res) {
   const tags = detect(req.url, body, req.headers['user-agent'], req.headers.referer, req.headers.cookie);
 
   // 誘餌檔案被打開了(檔案裡那張看不見的小圖片被載入)
-  const bm = /^\/s\/([a-z2-9]{8})\//.exec(p);
+  const bm = /^\/s\/([a-z2-9]{8}|w[0-9a-f]{6})\//.exec(p); // 舊編號 8 碼 / 新編號 w+6 碼
   if (bm) {
     record({ ...base, service: 'bait', type: 'bait-opened', baitId: bm[1], baitLabel: bait.decodeLabel(url.searchParams.get('n')), tags });
     res.writeHead(200, { 'Content-Type': 'image/png', 'Cache-Control': 'no-store, no-cache, must-revalidate', Pragma: 'no-cache' });

@@ -183,6 +183,19 @@ function tcp(port, lines, gap = 300) {
   await fetch(base + '/admin/', { method: 'POST', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'username=admin&password=' + encodeURIComponent(baitPass) });
   assert.ok(trap.events.some((e) => e.type === 'login' && e.baitId === made.txt.id && e.tags.includes('bait-credential')));
 
+  // 誘餌密碼:像真的、認得出來、舊格式也認得、一般密碼不會誤判
+  const baitMod = require('./bait');
+  assert.match(baitPass, /^[A-Z][a-z]+[A-Z][a-z]+@\d{1,5}$/);
+  assert.strictEqual(baitMod.baitIdFromPassword(baitPass), made.txt.id);
+  assert.strictEqual(baitMod.baitIdFromPassword('Tw47kd7qmz2a!'), 'kd7qmz2a');
+  let falsePos = 0;
+  for (const w of ['LuckyPanda@123', 'SunnyTiger@40312', 'hunter2', 'Password@2024', 'admin']) if (baitMod.baitIdFromPassword(w)) falsePos++;
+  assert.ok(falsePos <= 1);
+  for (let i = 0; i < 200; i++) { const b = baitMod.makeBait({ baseUrl: 'https://x.example', kind: 'txt' }); assert.strictEqual(baitMod.baitIdFromPassword(b.creds.pass), b.id); }
+  // 舊格式誘餌檔案的圖片網址還是認得
+  await fetch(base + '/s/kd7qmz2a/logo.png');
+  assert.ok(trap.events.some((e) => e.type === 'bait-opened' && e.baitId === 'kd7qmz2a'));
+
   // ✋ 標記「這是我自己」:原紀錄不刪,加註記;統計不算;報告寫清楚;驗證仍然通過
   const opened = trap.events.find((e) => e.type === 'bait-opened');
   r = await fetch(base + '/dash/note', { method: 'POST', headers: jsonAuth, body: JSON.stringify({ seq: opened.seq }) });
@@ -190,7 +203,7 @@ function tcp(port, lines, gap = 300) {
   assert.ok(trap.events.some((e) => e.type === 'owner-note' && e.refSeq === opened.seq && e.refHash === opened.hash));
   r = await fetch(base + '/dash/api/events', { headers: auth });
   const after = await r.json();
-  assert.ok(after.notes[opened.seq] && after.stats.baitOpened === 0);
+  assert.ok(after.notes[opened.seq] && after.stats.baitOpened === trap.events.filter((e) => e.type === 'bait-opened').length - 1);
   assert.ok(trap.events.some((e) => e.seq === opened.seq)); // 原紀錄還在
   r = await fetch(base + '/dash/note', { method: 'POST', headers: jsonAuth, body: JSON.stringify({ seq: 1 }) }); // 不能註記陷阱自己的紀錄
   assert.strictEqual(r.status, 404);

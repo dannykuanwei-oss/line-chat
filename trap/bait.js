@@ -6,39 +6,75 @@
 const crypto = require('crypto');
 const { zip } = require('./casefile');
 
-const ALPHA = 'abcdefghjkmnpqrstuvwxyz23456789';
-const rand = (n) => Array.from(crypto.randomBytes(n), (b) => ALPHA[b % ALPHA.length]).join('');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const b64u = (s) => Buffer.from(String(s), 'utf8').toString('base64url');
 
-// 誘餌密碼的格式:Tw + 兩位數字 + 8 碼編號 + !(例如 Tw47kd7qmz2a!)
-// 陷阱看到這種密碼就知道是從哪個誘餌檔案偷的(編號就在密碼裡,伺服器重開也認得出來)
-const BAIT_PASS = /^Tw\d{2}([a-z2-9]{8})!$/;
-const baitIdFromPassword = (pass) => (BAIT_PASS.exec(String(pass || '')) || [])[1] || null;
+// 誘餌密碼要像「真人設的密碼」,駭客才會相信,例如 LuckyPanda@40312
+// 編號藏在裡面:兩個單字 = 編號的前兩個位元組,數字 = 第三個位元組 + 檢查碼。陷阱伺服器重開也認得出來。
+const WORDS = 'Apple Amber Angel Arrow Autumn Baby Bacon Banana Bear Berry Bird Black Blue Bonnie Brave Bread Breeze Bright Brown Bubble Bunny Butter Cake Candy Captain Card Castle Cat Cherry Chess Chicken City Cloud Clover Coco Coffee Cookie Coral Cotton Cozy Cream Crystal Cupcake Daisy Dance Dark Dawn Delta Diamond Dolphin Dragon Dream Duck Eagle Earth Echo Ember Emerald Falcon Fancy Feather Fire Fish Flash Flower Forest Fox Frog Galaxy Garden Ghost Ginger Glory Gold Golden Grace Grape Green Happy Harbor Hawk Heart Hello Hero Honey Horse Ice Island Ivory Jade Jasmine Jelly Jewel Jolly Juice Jungle Kevin Kiwi Koala Lady Lake Lemon Leo Light Lily Lion Lotus Lucky Lunar Magic Mango Maple Marble Max Melody Mercury Milk Mint Misty Monkey Moon Morning Mountain Music Nature Night Ninja Noble North Ocean Olive Onyx Orange Orchid Owl Panda Paper Peace Peach Pearl Pepper Phoenix Piano Pink Pixel Planet Plum Polar Pony Poppy Prince Puppy Purple Queen Rabbit Rain Rainbow Raven Red River Robin Rocket Rose Ruby Sailor Sakura Salt Sandy Shadow Shark Silver Simple Sky Smile Snow Soda Sonic Spark Spring Star Storm Strong Sugar Summer Sun Sunny Super Sweet Tango Tiger Toast Tokyo Tomato Tower Tulip Turtle Unicorn Valley Velvet Venus Victory Violet Wave Whale White Wild Willow Wind Winter Wolf Wonder Yellow Zebra Zen Alpha Beta Gamma Bamboo Cedar Comet Crane Dusty Eden Frost Glow Hazel Iris Jazz Kitty Lava Luna Mars Nova Oasis Pine Quartz Rover Sage Sierra Tofu Ultra Vivid Winnie Yoyo Zoom Bingo Buddy Charlie Lucy Oscar Rocky Teddy Toby Mochi Boba Kimchi'.split(' ');
+const checkByte = (t) => crypto.createHash('sha256').update('bait:' + t).digest()[0];
+function passwordFor(t) {
+  return WORDS[(t >> 16) & 255] + WORDS[(t >> 8) & 255] + '@' + (((t & 255) << 8) | checkByte(t));
+}
+const NEW_PASS = /^([A-Z][a-z]+)([A-Z][a-z]+)@(\d{1,5})$/;
+const OLD_PASS = /^Tw\d{2}([a-z2-9]{8})!$/; // 舊格式(Tw47kd7qmz2a!),之前做的誘餌檔案還是認得
+function baitIdFromPassword(pass) {
+  pass = String(pass || '');
+  const old = OLD_PASS.exec(pass);
+  if (old) return old[1];
+  const m = NEW_PASS.exec(pass);
+  if (!m) return null;
+  const a = WORDS.indexOf(m[1]), b = WORDS.indexOf(m[2]), n = Number(m[3]);
+  if (a < 0 || b < 0 || n > 65535) return null;
+  const t = (a << 16) | (b << 8) | (n >> 8);
+  if ((n & 255) !== checkByte(t)) return null;
+  return 'w' + t.toString(16).padStart(6, '0');
+}
+// 其他幾筆假資料用的「像真的」密碼(不需要被認出來)
+const looksReal = () => WORDS[crypto.randomInt(256)] + crypto.randomInt(1970, 2010) + ['!', '#', '@', '$', ''][crypto.randomInt(5)];
 
 // 1x1 透明 PNG
 const PIXEL = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg==', 'base64');
 
+// 一份像真的密碼備忘:只有「公司網站後台」那一筆連到陷阱,其他都是內部網路位址,駭客無法查證真假
 function content(title, creds, adminUrl) {
+  const d = new Date(Date.now() - crypto.randomInt(20, 90) * 86400e3);
+  const updated = `${d.getFullYear()}/${String(d.getMonth() + 1).padStart(2, '0')}/${String(d.getDate()).padStart(2, '0')}`;
+  const ssid = ['Office', 'Office-5G', 'Company_WiFi', 'MeetingRoom'][crypto.randomInt(4)];
+  const nasIp = `192.168.${[1, 0, 10][crypto.randomInt(3)]}.${crypto.randomInt(10, 60)}`;
   return {
     title,
     lines: [
-      '※ 內部資料,請勿外流 ※',
+      `最後更新:${updated}`,
       '',
-      `後台管理網址:${adminUrl}`,
+      '【公司網站後台】',
+      `網址:${adminUrl}`,
       `帳號:${creds.user}`,
       `密碼:${creds.pass}`,
       '',
-      '資料庫備份每週日 03:00 自動執行。',
-      '有問題請聯絡系統管理員。',
+      '【辦公室 Wi-Fi】',
+      `名稱:${ssid}`,
+      `密碼:${looksReal()}`,
+      '',
+      '【NAS 備份】',
+      `網址:http://${nasIp}:5000`,
+      '帳號:backup',
+      `密碼:${looksReal()}`,
+      '',
+      '【VPN】',
+      `伺服器:vpn.local`,
+      `帳號:${['manager', 'office', 'service'][crypto.randomInt(3)]}`,
+      `密碼:${looksReal()}`,
+      '',
+      '※ 密碼每季更換,請勿外流',
     ],
   };
 }
 
 function htmlFile(c, pixelUrl) {
   return `<!DOCTYPE html><html lang="zh-Hant"><head><meta charset="utf-8"><title>${esc(c.title)}</title>
-<style>body{font-family:"Microsoft JhengHei",sans-serif;max-width:640px;margin:40px auto;line-height:1.8;padding:0 16px}h1{font-size:22px}</style></head>
-<body><h1>${esc(c.title)}</h1>${c.lines.map((l) => (l ? `<p>${esc(l)}</p>` : '<br>')).join('')}
+<style>body{font-family:"Microsoft JhengHei",sans-serif;max-width:640px;margin:40px auto;line-height:1.8;padding:0 16px}h1{font-size:22px}h3{font-size:16px;margin:18px 0 4px}</style></head>
+<body><h1>${esc(c.title)}</h1>${c.lines.map((l) => (!l ? '' : l.startsWith('【') ? `<h3>${esc(l)}</h3>` : `<div>${esc(l)}</div>`)).join('')}
 <img src="${esc(pixelUrl)}" width="1" height="1" alt="" style="position:absolute;opacity:0"></body></html>`;
 }
 
@@ -69,12 +105,13 @@ ${pic}${c.lines.map(p).join('')}
 
 // 建立一個誘餌檔案
 // kind: html | docx | txt     label: 你自己的備註(例如「放在公司電腦桌面」)
-function makeBait({ baseUrl, kind = 'html', title = '帳號密碼', label = '' }) {
-  const id = rand(8);
-  const creds = { user: 'admin', pass: `Tw${String(crypto.randomInt(10, 100))}${id}!` };
+function makeBait({ baseUrl, kind = 'html', title = '密碼備忘', label = '' }) {
+  const t = crypto.randomInt(0, 1 << 24);
+  const id = 'w' + t.toString(16).padStart(6, '0');
+  const creds = { user: 'admin', pass: passwordFor(t) };
   const base = String(baseUrl).replace(/\/+$/, '');
   const pixelUrl = `${base}/s/${id}/logo.png?n=${b64u(String(label).slice(0, 60))}`;
-  const c = content(String(title).slice(0, 60) || '帳號密碼', creds, `${base}/admin/`);
+  const c = content(String(title).slice(0, 60) || '密碼備忘', creds, `${base}/admin/`);
   const safeTitle = c.title.replace(/[\\/:*?"<>|\x00-\x1f]/g, '_');
   let buf, filename, type;
   if (kind === 'docx') { buf = docxFile(c, pixelUrl); filename = safeTitle + '.docx'; type = 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'; }
