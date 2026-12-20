@@ -626,6 +626,10 @@ function start(overrides = {}) {
   const anchorTimer = setInterval(anchor, 60 * 60 * 1000);
   anchorTimer.unref();
   anchor();
+  // Render 免費方案:15 分鐘沒人連就會睡著,睡著時紀錄會被清空。每 10 分鐘自己戳一下 /health(不會被記成攻擊),讓它保持清醒
+  const selfUrl = env.KEEP_AWAKE_URL || env.RENDER_EXTERNAL_URL || '';
+  const awakeTimer = selfUrl ? setInterval(() => fetch(selfUrl.replace(/\/+$/, '') + '/health').catch(() => {}), 10 * 60 * 1000) : null;
+  if (awakeTimer) awakeTimer.unref();
   const servers = [];
   const httpServer = http.createServer((req, res) => handleHttp(req, res).catch(() => { try { res.writeHead(500); res.end(); } catch {} }));
   httpServer.headersTimeout = 20000;
@@ -637,7 +641,7 @@ function start(overrides = {}) {
     console.log(`   HTTP   :${CFG.httpPort}` + (CFG.telnetPort ? `   Telnet :${CFG.telnetPort}` : '') + (CFG.ftpPort ? `   FTP :${CFG.ftpPort}` : ''));
     console.log(`   監控台 http://localhost:${CFG.httpPort}${CFG.dashPath}   只要輸入密碼 ${CFG.owner ? '(owner.json 設定的密碼)' : env.DASH_PASSWORD ? '(你設定的 DASH_PASSWORD)' : CFG.dashPassword}`);
   }
-  return { servers, close: () => { clearInterval(anchorTimer); servers.forEach((s) => s.close()); }, events, CFG, CANARY, store };
+  return { servers, close: () => { clearInterval(anchorTimer); if (awakeTimer) clearInterval(awakeTimer); servers.forEach((s) => s.close()); }, events, CFG, CANARY, store };
 }
 
 if (require.main === module) {
