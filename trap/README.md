@@ -112,11 +112,23 @@ telnet localhost 2323     # 帳號 root 密碼 root
 | `DASH_PASSWORD` | 隨機 | 監控台密碼 |
 | `TARPIT_SECONDS` | 60 | 拖延陷阱卡多久,0 = 不拖延 |
 | `ALERT_WEBHOOK` | — | 有人中陷阱就通知(Discord / Slack 的 Webhook 網址),同一個 IP 10 分鐘只通知一次 |
+| `RESEND_API_KEY` | — | 有紀錄就寄 Email 通知你,信裡附上完整紀錄(用 [Resend](https://resend.com) 寄,金鑰 re_ 開頭)。見下面「Email 通知」 |
+| `ALERT_EMAIL` | — | 收通知的信箱(用預設寄件人時,要跟註冊 Resend 的信箱一樣) |
+| `ALERT_EMAIL_FROM` | Hacker Trap &lt;onboarding@resend.dev&gt; | 寄件人(有在 Resend 驗證自己的網域才需要改) |
+| `ALERT_TIMEZONE` | Asia/Taipei | 通知信裡的時間用哪個時區 |
 | `FAKE_HOSTNAME` | prod-db-01 | 假終端機顯示的主機名稱 |
 | `EVIDENCE_DIR` | trap/evidence | 證據資料夾位置 |
 | `EXPORTS_DIR` | trap/exports | 打包的案件資料夾留底位置 |
 | `MAX_BODY_BYTES` | 1048576 | 每個請求最多保存多少內容(1 MB) |
 | `TRUST_PROXY` | Render 上自動開 | 從 `X-Forwarded-For` 取真實 IP |
+
+## Email 通知
+有人踩到陷阱(打開誘餌檔案、在假登入頁輸入帳密、偷看假機密檔、攻擊、輸入指令),約 20 秒內就會寄信給你,信裡寫著時間、IP、位置、輸入的內容,並附上「陷阱紀錄.json」(含證據雜湊)。網站重新開機清空紀錄後,信箱裡還有一份。
+- 同一波攻擊最多每 3 分鐘合併寄一封;一天超過 80 封後改成每小時一封(Resend 免費方案一天上限 100 封)。寄失敗會自動重試。
+- 網站開機時會寄一封「陷阱已啟動」,收到就代表設定成功,也代表之前留在網站上的紀錄已清空。
+- 為什麼不用 Gmail 寄:Render 免費方案擋掉寄信用的 SMTP 連接埠,所以改用 Resend 的 HTTPS 寄信服務。
+
+設定方法:到 Resend 註冊(用你要收通知的信箱)→ API Keys → Create API Key → 到 Render 的 hacker-trap 服務 → Environment,加上 `RESEND_API_KEY` 和 `ALERT_EMAIL` → 存檔後重新部署。金鑰只放在 Render,不要寫進程式或貼到聊天裡。
 
 ## 放到網路上
 - **租一台便宜 VPS(最推薦)**:Telnet/FTP 陷阱需要能開任意 port。用 80/23/21 要 root 權限,或用 iptables 把 80→8080、23→2323、21→2121 轉過去。

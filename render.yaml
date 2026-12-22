@@ -38,3 +38,7 @@ services:
         value: "0"
       - key: FTP_PORT
         value: "0"
+      - key: RESEND_API_KEY
+        sync: false
+      - key: ALERT_EMAIL
+        sync: false

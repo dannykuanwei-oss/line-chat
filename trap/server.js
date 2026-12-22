@@ -21,6 +21,7 @@ const casefile = require('./casefile');
 const bait = require('./bait');
 const geo = require('./geo');
 const report = require('./report');
+const notify = require('./notify');
 // 誘餌帳密:密碼是從誘餌檔案來的就標記出來
 const baitTag = (pass) => { const id = bait.baitIdFromPassword(pass); return id ? { baitId: id } : {}; };
 const withBait = (tags, pass) => (bait.baitIdFromPassword(pass) ? [...(tags || []), 'bait-credential'] : tags);
@@ -42,12 +43,15 @@ const CFG = {
   webhook: env.ALERT_WEBHOOK || '', // Discord / Slack / 自己的網址,有人中陷阱就通知
   hostname: env.FAKE_HOSTNAME || 'prod-db-01',
   geoLookup: env.GEO_LOOKUP !== '0', // 自動查詢 IP 位置(國家、城市、網路業者)
+  // 有紀錄就寄 Email(見 notify.js):金鑰和信箱都在 Render 的 Environment 設定,不寫進程式
+  email: { apiKey: env.RESEND_API_KEY || '', to: env.ALERT_EMAIL || '', from: env.ALERT_EMAIL_FROM || '', apiUrl: env.RESEND_API_URL || '', timeZone: env.ALERT_TIMEZONE || '' },
 };
 
 // ---------- 紀錄(全部交給證據保存區) ----------
 const MAX_MEM = 5000;
 const events = []; // 給監控台看的(最近 5000 筆);完整的在 evidence/log.jsonl
 let store = null;
+let mailer = null; // 有設定 RESEND_API_KEY + ALERT_EMAIL 才會有
 const newId = (service) => `${service}-${Date.now()}-${crypto.randomBytes(4).toString('hex')}`;
 
 const lastAlert = new Map(); // ip -> time,同一個 IP 10 分鐘只通知一次
@@ -58,6 +62,7 @@ function record(ev) {
   if (events.length > MAX_MEM) events.shift();
   if (!CFG.quiet) console.log(`#${entry.seq} [${ev.service}] ${ev.ip || ''} ${ev.type}` + (ev.user != null ? ` user=${ev.user}` : '') + (ev.pass != null ? ` pass=${ev.pass}` : '') + (ev.path ? ` ${ev.method || ''} ${ev.path}` : '') + (ev.cmd ? ` $ ${ev.cmd}` : '') + (ev.tags?.length ? ` [${ev.tags.join(',')}]` : ''));
   alert(entry);
+  if (mailer) mailer.add(entry);
   if (entry.ip && entry.service !== 'trap') lookupGeo(entry.ip);
   return entry;
 }
@@ -623,6 +628,23 @@ function start(overrides = {}) {
     ports: { http: CFG.httpPort, telnet: CFG.telnetPort, ftp: CFG.ftpPort }, canary: CANARY,
     previousIntegrity: check ? (check.ok ? 'ok' : check.problems) : 'new',
   });
+  if (mailer) mailer.close();
+  mailer = notify.createMailer({
+    ...CFG.email,
+    describeIp: (ip) => { const g = geo.cached(ip); return g ? [geo.placeText(g), g.isp].filter(Boolean).join(',') : ''; },
+    head: () => store.head(),
+    log: (m) => { if (!CFG.quiet) console.log(m); },
+  });
+  if (mailer && !CFG.quiet) console.log(`   📧 有紀錄會寄 Email 通知到 ${CFG.email.to}`);
+  if (mailer && CFG.email.startupNotice !== false) {
+    mailer.notice('[陷阱通知] 陷阱已啟動,通知功能正常', [
+      '這是陷阱網站開機時自動寄的信,收到代表 Email 通知設定成功了。',
+      '',
+      `開機時間:${new Date().toISOString()}`,
+      '提醒:網站每次重新開機(包括你按部署),之前留在網站上的紀錄就會清空。之前寄給你的通知信還在信箱裡。',
+      '之後只要有人踩到陷阱,你就會收到「[陷阱通知]」開頭的信,裡面附上完整紀錄。',
+    ].join('\n'));
+  }
   const anchorTimer = setInterval(anchor, 60 * 60 * 1000);
   anchorTimer.unref();
   anchor();
@@ -641,11 +663,16 @@ function start(overrides = {}) {
     console.log(`   HTTP   :${CFG.httpPort}` + (CFG.telnetPort ? `   Telnet :${CFG.telnetPort}` : '') + (CFG.ftpPort ? `   FTP :${CFG.ftpPort}` : ''));
     console.log(`   監控台 http://localhost:${CFG.httpPort}${CFG.dashPath}   只要輸入密碼 ${CFG.owner ? '(owner.json 設定的密碼)' : env.DASH_PASSWORD ? '(你設定的 DASH_PASSWORD)' : CFG.dashPassword}`);
   }
-  return { servers, close: () => { clearInterval(anchorTimer); if (awakeTimer) clearInterval(awakeTimer); servers.forEach((s) => s.close()); }, events, CFG, CANARY, store };
+  return { servers, close: () => { clearInterval(anchorTimer); if (awakeTimer) clearInterval(awakeTimer); if (mailer) mailer.close(); servers.forEach((s) => s.close()); }, events, CFG, CANARY, store, mailer };
 }
 
 if (require.main === module) {
   start();
-  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => { record({ service: 'trap', type: 'stop', signal: sig }); anchor(); setTimeout(() => process.exit(0), 300); });
+  for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => {
+    record({ service: 'trap', type: 'stop', signal: sig });
+    anchor();
+    // 關機前把還沒寄出的通知先寄掉(最多等 5 秒)
+    Promise.race([mailer ? mailer.flush() : null, new Promise((r) => setTimeout(r, 5000))]).finally(() => setTimeout(() => process.exit(0), 300));
+  });
 }
 module.exports = { start, detect };
