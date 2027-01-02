@@ -977,7 +977,7 @@ fun VaultScreen() {
     fun clip(text: String, label: String) {
         val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
         cm.setPrimaryClip(android.content.ClipData.newPlainText("VirusShield", text))
-        Toast.makeText(ctx, "$label已複製", Toast.LENGTH_SHORT).show()
+        Toast.makeText(ctx, "${label}已複製", Toast.LENGTH_SHORT).show()
     }
 
     Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
