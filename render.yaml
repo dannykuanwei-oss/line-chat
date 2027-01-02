@@ -6,6 +6,9 @@ services:
     buildCommand: npm install
     startCommand: npm start
     healthCheckPath: /health
+    envVars:
+      - key: ANTHROPIC_API_KEY # AI 阿嬤用，可不填（改用內建台詞）
+        sync: false
   - type: web
     name: home-gate
     runtime: node

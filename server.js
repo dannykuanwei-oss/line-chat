@@ -4,6 +4,7 @@ const fs = require('fs');
 const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
+const { handleGranny } = require('./granny');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -39,6 +40,7 @@ const server = http.createServer((req, res) => {
     return res.end(JSON.stringify({ iceServers: iceServers() }));
   }
   if (url === '/health') { res.writeHead(200); return res.end('ok'); }
+  if (url === '/api/granny') return handleGranny(req, res);
   let p = decodeURIComponent(url);
   if (p.endsWith('/')) p += 'index.html'; // /prank/ → /prank/index.html
   const file = path.join(PUBLIC, path.normalize(p));
