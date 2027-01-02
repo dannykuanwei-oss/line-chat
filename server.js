@@ -5,6 +5,7 @@ const path = require('path');
 const crypto = require('crypto');
 const { WebSocketServer } = require('ws');
 const { handleGranny } = require('./granny');
+const { handleLineWebhook, handleTwilioVoice, handleTwilioGather } = require('./bots');
 
 const PORT = process.env.PORT || 3000;
 const PUBLIC = path.join(__dirname, 'public');
@@ -41,6 +42,9 @@ const server = http.createServer((req, res) => {
   }
   if (url === '/health') { res.writeHead(200); return res.end('ok'); }
   if (url === '/api/granny') return handleGranny(req, res);
+  if (url === '/api/line/webhook') return handleLineWebhook(req, res);
+  if (url === '/api/twilio/voice') return handleTwilioVoice(req, res);
+  if (url === '/api/twilio/gather') return handleTwilioGather(req, res);
   let p = decodeURIComponent(url);
   if (p.endsWith('/')) p += 'index.html'; // /prank/ → /prank/index.html
   const file = path.join(PUBLIC, path.normalize(p));

@@ -9,6 +9,12 @@ services:
     envVars:
       - key: ANTHROPIC_API_KEY # AI 阿嬤用，可不填（改用內建台詞）
         sync: false
+      - key: LINE_CHANNEL_SECRET # LINE 官方帳號接詐騙訊息用，可不填
+        sync: false
+      - key: LINE_CHANNEL_ACCESS_TOKEN # 同上
+        sync: false
+      - key: TWILIO_AUTH_TOKEN # Twilio 來電驗證用，可不填（不填則不驗來源）
+        sync: false
   - type: web
     name: home-gate
     runtime: node
