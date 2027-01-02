@@ -55,6 +55,8 @@ import com.guardian.app.scan.FileScanner
 import com.guardian.app.scan.RansomScanResult
 import com.guardian.app.scan.RansomwareDb
 import com.guardian.app.scan.RiskLevel
+import com.guardian.app.vault.Vault
+import com.guardian.app.vault.VaultEntry
 import com.guardian.app.scan.TestSamples
 import com.guardian.app.scam.ScamDetector
 import com.guardian.app.scam.ScamSms
@@ -133,6 +135,7 @@ fun AppRoot() {
         "詐騙防護" to Icons.Default.Warning,
         "清除" to Icons.Default.Build,
         "自動清除" to Icons.Default.CleaningServices,
+        "保險箱" to Icons.Default.Lock,
         "設定" to Icons.Default.Settings
     )
 
@@ -178,6 +181,7 @@ fun AppRoot() {
                     2 -> ScamScreen()
                     3 -> RemoveScreen()
                     4 -> AutoCleanScreen()
+                    5 -> VaultScreen()
                     else -> SettingsScreen()
                 }
             }
@@ -931,6 +935,191 @@ fun AutoCleanScreen() {
         Surface(color = Card, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth()) {
             Text("💡 若手機已被鎖住、無法正常操作,請改到「清除」分頁照步驟手動處理(斷網、進安全模式…)。",
                 color = TxtDim, fontSize = 12.sp, modifier = Modifier.padding(12.dp))
+        }
+    }
+}
+
+@Composable
+private fun VaultPwField(label: String, value: String, onChange: (String) -> Unit, reveal: Boolean, onToggle: () -> Unit) {
+    OutlinedTextField(
+        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true,
+        visualTransformation = if (reveal) androidx.compose.ui.text.input.VisualTransformation.None else PasswordVisualTransformation(),
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
+        trailingIcon = { TextButton(onClick = onToggle) { Text(if (reveal) "隱藏" else "顯示", fontSize = 12.sp, color = Cyan) } },
+        modifier = Modifier.fillMaxWidth(),
+        textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFFE8EEFC)),
+        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan, unfocusedBorderColor = Color(0xFF2A3A57), cursorColor = Cyan)
+    )
+}
+
+@Composable
+private fun VaultTextField(label: String, value: String, onChange: (String) -> Unit) {
+    OutlinedTextField(
+        value = value, onValueChange = onChange, label = { Text(label) }, singleLine = true,
+        modifier = Modifier.fillMaxWidth(),
+        textStyle = androidx.compose.ui.text.TextStyle(color = Color(0xFFE8EEFC)),
+        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Cyan, unfocusedBorderColor = Color(0xFF2A3A57), cursorColor = Cyan)
+    )
+}
+
+@Composable
+fun VaultScreen() {
+    val ctx = LocalContext.current
+    var initialized by remember { mutableStateOf(Vault.isInitialized(ctx)) }
+    var unlocked by remember { mutableStateOf(false) }
+    var master by remember { mutableStateOf("") }
+    var entries by remember { mutableStateOf<List<VaultEntry>>(emptyList()) }
+    var pw1 by remember { mutableStateOf("") }
+    var pw2 by remember { mutableStateOf("") }
+    var err by remember { mutableStateOf("") }
+    var revealMaster by remember { mutableStateOf(false) }
+
+    fun clip(text: String, label: String) {
+        val cm = ctx.getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+        cm.setPrimaryClip(android.content.ClipData.newPlainText("VirusShield", text))
+        Toast.makeText(ctx, "$label已複製", Toast.LENGTH_SHORT).show()
+    }
+
+    Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Default.Lock, null, tint = Cyan, modifier = Modifier.size(28.dp))
+            Spacer(Modifier.width(8.dp))
+            Text("密碼保險箱", color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 20.sp)
+        }
+        Spacer(Modifier.height(10.dp))
+
+        when {
+            !initialized -> {
+                Text("建立你的保險箱:設一個「主密碼」,之後用它把所有帳號密碼加密鎖住。" +
+                    "⚠️ 主密碼不會存在任何地方,忘記就打不開了,請記牢!", color = TxtDim, fontSize = 13.sp)
+                Spacer(Modifier.height(12.dp))
+                VaultPwField("設定主密碼", pw1, { pw1 = it; err = "" }, revealMaster) { revealMaster = !revealMaster }
+                Spacer(Modifier.height(8.dp))
+                VaultPwField("再輸入一次", pw2, { pw2 = it; err = "" }, revealMaster) { revealMaster = !revealMaster }
+                if (err.isNotBlank()) { Spacer(Modifier.height(6.dp)); Text(err, color = Red, fontSize = 13.sp) }
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = {
+                    when {
+                        pw1.length < 6 -> err = "主密碼至少要 6 個字"
+                        pw1 != pw2 -> err = "兩次輸入不一樣"
+                        else -> { Vault.create(ctx, pw1); master = pw1; entries = emptyList(); initialized = true; unlocked = true; pw1 = ""; pw2 = "" }
+                    }
+                }, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))) {
+                    Text("建立保險箱", fontWeight = FontWeight.Bold)
+                }
+            }
+            !unlocked -> {
+                Text("輸入主密碼解鎖保險箱。", color = TxtDim, fontSize = 13.sp)
+                Spacer(Modifier.height(12.dp))
+                VaultPwField("主密碼", pw1, { pw1 = it; err = "" }, revealMaster) { revealMaster = !revealMaster }
+                if (err.isNotBlank()) { Spacer(Modifier.height(6.dp)); Text(err, color = Red, fontSize = 13.sp) }
+                Spacer(Modifier.height(12.dp))
+                Button(onClick = {
+                    val r = Vault.unlock(ctx, pw1)
+                    if (r == null) err = "主密碼錯誤" else { entries = r; master = pw1; unlocked = true; pw1 = ""; err = "" }
+                }, modifier = Modifier.fillMaxWidth(),
+                    colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))) {
+                    Text("解鎖", fontWeight = FontWeight.Bold)
+                }
+                Spacer(Modifier.height(10.dp))
+                var confirmReset by remember { mutableStateOf(false) }
+                TextButton(onClick = { confirmReset = true }) { Text("忘記主密碼?", color = TxtDim, fontSize = 13.sp) }
+                if (confirmReset) {
+                    AlertDialog(
+                        onDismissRequest = { confirmReset = false },
+                        title = { Text("重設保險箱") },
+                        text = { Text("主密碼無法復原。重設會「刪除保險箱裡所有已存的密碼」,重新開始。確定嗎?") },
+                        confirmButton = { TextButton(onClick = { Vault.destroy(ctx); initialized = false; confirmReset = false; err = "" }) { Text("刪除並重設", color = Red) } },
+                        dismissButton = { TextButton(onClick = { confirmReset = false }) { Text("取消") } }
+                    )
+                }
+            }
+            else -> {
+                var showDlg by remember { mutableStateOf(false) }
+                var editIdx by remember { mutableStateOf(-1) }
+                var fTitle by remember { mutableStateOf("") }
+                var fUser by remember { mutableStateOf("") }
+                var fPass by remember { mutableStateOf("") }
+                var fNote by remember { mutableStateOf("") }
+                var revealRows by remember { mutableStateOf(setOf<Int>()) }
+                fun persist(list: List<VaultEntry>) { entries = list; Vault.save(ctx, master, list) }
+
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = { editIdx = -1; fTitle = ""; fUser = ""; fPass = ""; fNote = ""; showDlg = true },
+                        modifier = Modifier.weight(1f),
+                        colors = ButtonDefaults.buttonColors(containerColor = Cyan, contentColor = Color(0xFF04131A))) {
+                        Icon(Icons.Default.Add, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("新增", fontWeight = FontWeight.Bold)
+                    }
+                    OutlinedButton(onClick = { unlocked = false; master = ""; entries = emptyList(); revealRows = emptySet() },
+                        modifier = Modifier.weight(1f)) {
+                        Icon(Icons.Default.Lock, null, Modifier.size(18.dp)); Spacer(Modifier.width(6.dp)); Text("鎖定")
+                    }
+                }
+                Spacer(Modifier.height(6.dp))
+                Text("共 ${entries.size} 筆,全部用主密碼加密存在本機,不上傳。", color = TxtDim, fontSize = 12.sp)
+                Spacer(Modifier.height(10.dp))
+                if (entries.isEmpty()) {
+                    Text("還沒有存任何密碼。按「新增」加入第一筆。", color = TxtDim, fontSize = 13.sp)
+                }
+                entries.forEachIndexed { i, e ->
+                    Surface(color = Card, shape = RoundedCornerShape(12.dp), modifier = Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+                        Column(Modifier.padding(14.dp)) {
+                            Text(if (e.title.isBlank()) "(未命名)" else e.title, color = Color(0xFFE8EEFC), fontWeight = FontWeight.Bold, fontSize = 16.sp)
+                            if (e.username.isNotBlank()) {
+                                Spacer(Modifier.height(4.dp))
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Text("帳號:${e.username}", color = TxtDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                    TextButton(onClick = { clip(e.username, "帳號") }) { Text("複製", fontSize = 12.sp, color = Cyan) }
+                                }
+                            }
+                            Spacer(Modifier.height(4.dp))
+                            Row(verticalAlignment = Alignment.CenterVertically) {
+                                val shown = if (revealRows.contains(i)) e.password else "•".repeat(minOf(e.password.length, 12).coerceAtLeast(4))
+                                Text("密碼:$shown", color = TxtDim, fontSize = 13.sp, modifier = Modifier.weight(1f))
+                                TextButton(onClick = { revealRows = if (revealRows.contains(i)) revealRows - i else revealRows + i }) {
+                                    Text(if (revealRows.contains(i)) "隱藏" else "顯示", fontSize = 12.sp, color = Cyan)
+                                }
+                                TextButton(onClick = { clip(e.password, "密碼") }) { Text("複製", fontSize = 12.sp, color = Cyan) }
+                            }
+                            if (e.note.isNotBlank()) { Spacer(Modifier.height(4.dp)); Text(e.note, color = Color(0xFF5C6F94), fontSize = 12.sp) }
+                            Spacer(Modifier.height(4.dp))
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                TextButton(onClick = { editIdx = i; fTitle = e.title; fUser = e.username; fPass = e.password; fNote = e.note; showDlg = true }) {
+                                    Text("編輯", fontSize = 12.sp, color = Cyan)
+                                }
+                                TextButton(onClick = { persist(entries.filterIndexed { idx, _ -> idx != i }) }) { Text("刪除", fontSize = 12.sp, color = Red) }
+                            }
+                        }
+                    }
+                }
+
+                if (showDlg) {
+                    AlertDialog(
+                        onDismissRequest = { showDlg = false },
+                        title = { Text(if (editIdx < 0) "新增密碼" else "編輯密碼") },
+                        text = {
+                            Column {
+                                VaultTextField("名稱(例:Gmail)", fTitle) { fTitle = it }
+                                Spacer(Modifier.height(8.dp))
+                                VaultTextField("帳號", fUser) { fUser = it }
+                                Spacer(Modifier.height(8.dp))
+                                VaultTextField("密碼", fPass) { fPass = it }
+                                Spacer(Modifier.height(8.dp))
+                                VaultTextField("備註(選填)", fNote) { fNote = it }
+                            }
+                        },
+                        confirmButton = {
+                            TextButton(onClick = {
+                                val ne = VaultEntry(fTitle.trim(), fUser.trim(), fPass, fNote.trim())
+                                val list = if (editIdx < 0) entries + ne else entries.mapIndexed { idx, old -> if (idx == editIdx) ne else old }
+                                persist(list); showDlg = false
+                            }) { Text("儲存") }
+                        },
+                        dismissButton = { TextButton(onClick = { showDlg = false }) { Text("取消") } }
+                    )
+                }
+            }
         }
     }
 }
