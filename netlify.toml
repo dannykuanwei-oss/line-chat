@@ -1,0 +1,6 @@
+# 《密碼守門員》網站（scam-guard/website）的 Netlify 設定
+# 靜態網站，不需要建置指令；擴充功能 zip 已經事先用 scam-guard/build.sh 產生並提交。
+[build]
+  base = "scam-guard/website"
+  publish = "."
+  command = ""

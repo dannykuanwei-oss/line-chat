@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>防詐守門員 - 授權同意</title>
+<link rel="stylesheet" href="ui.css">
+</head>
+<body>
+  <main class="page">
+    <img src="icons/icon128.png" width="72" height="72" alt="">
+    <h1>防詐守門員</h1>
+    <p class="lead">啟用前，請先看完這個擴充功能會做什麼，再按同意。</p>
+
+    <section>
+      <h2>✅ 它會做的事</h2>
+      <ul>
+        <li>當你<b>點進網頁上的密碼欄位</b>時，跳出提醒，請你確認網址。</li>
+        <li>檢查網址有沒有可疑的地方（例如假冒銀行、LINE、沒有加密等），有的話會特別警告。</li>
+        <li>記住你選擇「信任」的網站（白名單），以後就不再提醒。</li>
+        <li>記錄每次提醒的<b>網域名稱、風險等級和你的選擇</b>，讓你在「安全警報中心」查看（可在設定中關閉）。</li>
+        <li>讓《防詐守門員》網站（dannykuanwei-oss.github.io/line-chat）讀取與管理上面這些設定，其他網站都不行。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>🚫 它不會做的事</h2>
+      <ul>
+        <li><b>不會</b>讀取、記錄或儲存你輸入的密碼和任何文字。</li>
+        <li><b>不會</b>把你的瀏覽紀錄或資料傳到任何伺服器，所有判斷都在你的電腦上完成。</li>
+        <li><b>不會</b>修改網頁內容或攔截你的連線。</li>
+      </ul>
+    </section>
+
+    <section>
+      <h2>🔑 需要的權限</h2>
+      <ul>
+        <li><b>讀取你造訪的網站</b>：才能知道你是不是點了密碼欄位、以及目前的網址。</li>
+        <li><b>儲存空間</b>：只用來存你的設定和信任網站清單，存在你自己的電腦上。</li>
+      </ul>
+    </section>
+
+    <label class="agree">
+      <input type="checkbox" id="agree">
+      <span>我已閱讀並同意以上說明，授權「防詐守門員」在我的瀏覽器上運作。</span>
+    </label>
+    <button id="ok" class="primary" disabled>同意並啟用</button>
+    <p id="done" class="done" hidden>✅ 已啟用！下次你要在網頁上輸入密碼時，就會看到提醒。<br><button id="back" class="primary back-btn">回到防詐守門員網站</button></p>
+    <p class="small">之後隨時可以點瀏覽器右上角的擴充功能圖示，關閉提醒或撤回授權。</p>
+  </main>
+  <script src="welcome.js"></script>
+</body>
+</html>

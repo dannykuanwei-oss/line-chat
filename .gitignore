@@ -1,3 +1,12 @@
 node_modules/
 data.json
 *.zip
+!scam-guard/website/password-gatekeeper-extension.zip
+!docs/password-gatekeeper-extension.zip
+scam-guard/tests/screenshots/
+
+# Android 建置產物
+scam-guard/android/.gradle/
+scam-guard/android/build/
+scam-guard/android/app/build/
+scam-guard/android/local.properties

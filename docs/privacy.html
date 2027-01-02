@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>隱私權政策 - 防詐守門員</title>
+<meta name="description" content="《防詐守門員》網站與瀏覽器擴充功能的隱私權政策。">
+<link rel="icon" href="icon128.png">
+<link rel="stylesheet" href="css/app.css">
+<style>
+  .doc { max-width: 760px; margin: 0 auto; padding: 24px 16px 48px; }
+  .doc h1 { margin-top: 8px; }
+  .doc h2 { margin-top: 28px; font-size: 20px; }
+  .doc li { margin: 6px 0; }
+  .doc .muted { color: var(--muted); }
+  .doc table { width: 100%; border-collapse: collapse; margin: 8px 0; font-size: 15px; }
+  .doc th, .doc td { border: 1px solid var(--line); padding: 8px; text-align: left; vertical-align: top; }
+  .doc th { background: var(--soft); }
+  .doc .table-wrap { overflow-x: auto; }
+</style>
+</head>
+<body>
+<main class="doc">
+  <p><a href="./">← 回到防詐守門員</a></p>
+  <h1>隱私權政策</h1>
+  <p class="muted">適用於：《防詐守門員》網站（dannykuanwei-oss.github.io/line-chat）與《防詐守門員》瀏覽器擴充功能。最後更新：2026 年 12 月 3 日。</p>
+
+  <h2>一句話說明</h2>
+  <p><b>我們不讀取、不儲存、不上傳你的密碼。</b>所有判斷都在你自己的電腦或手機上完成，我們沒有伺服器，也不會收集、販賣或分享你的任何資料。</p>
+
+  <h2>擴充功能會做什麼</h2>
+  <ul>
+    <li>當你在網頁上<b>點進密碼欄位</b>時，擴充功能會讀取<b>目前網頁的網址</b>，在你的電腦上判斷它是否可疑（例如是否假冒銀行或知名網站），並跳出提醒。</li>
+    <li>擴充功能<b>不會讀取你輸入的內容</b>，包括密碼、帳號、信用卡號，也不會讀取網頁上的其他文字。</li>
+    <li>網址不會被傳送到任何地方。</li>
+  </ul>
+
+  <h2>會存在你電腦上的資料</h2>
+  <p>以下資料只存在你自己的瀏覽器裡（擴充功能的 <code>chrome.storage.local</code>，或網站的 <code>localStorage</code>），<b>不會上傳</b>：</p>
+  <div class="table-wrap">
+  <table>
+    <tr><th>資料</th><th>內容</th><th>用途</th></tr>
+    <tr><td>設定</td><td>是否同意授權、提醒開關、提醒時機</td><td>記住你的選擇</td></tr>
+    <tr><td>白名單</td><td>你自己加入的網域名稱（例如 myschool.edu.tw）</td><td>判斷網址是否在假冒你信任的網站</td></tr>
+    <tr><td>安全警報</td><td>跳出提醒的<b>網域名稱</b>、風險等級、判斷理由、你的選擇、時間（最多 200 筆）</td><td>讓你在「安全警報中心」回顧；可隨時清除或關閉</td></tr>
+    <tr><td>防詐紀錄（網站）</td><td>你在網站上檢查過的網址（去掉 ? 後面的參數）和結果</td><td>讓你在「防詐紀錄」回顧；可隨時清除或關閉</td></tr>
+  </table>
+  </div>
+
+  <h2>網站和擴充功能之間</h2>
+  <p>擴充功能<b>只接受</b>《防詐守門員》網站（dannykuanwei-oss.github.io/line-chat）傳來的訊息，用來讓你在網站上查看、修改上面這些設定、白名單和警報。其他任何網站都不能讀取或修改它們。</p>
+
+  <h2>Gmail 掃描（選用）</h2>
+  <ul>
+    <li>只有在你<b>自己按下「連結 Gmail」</b>並在 Google 的畫面同意後才會啟用，而且只要求<b>唯讀</b>權限（<code>gmail.readonly</code>），不能寄信、刪信或修改。</li>
+    <li>郵件內容只在你的瀏覽器記憶體中分析，用來找出可疑連結和詐騙字眼。<b>不會儲存郵件正文，也不會上傳。</b>關閉網頁後就消失。</li>
+    <li>Google 給的登入權杖只放在記憶體中，不會存起來；你可以隨時按「中斷連線」撤銷。</li>
+    <li>本網站使用 Google API 取得的資料，遵守 <a href="https://developers.google.com/terms/api-services-user-data-policy" target="_blank" rel="noopener">Google API Services User Data Policy</a>，包括其中的「有限使用（Limited Use）」規定：資料只用於在你的畫面上顯示掃描結果，不會轉移給任何人，也不會用於廣告。</li>
+  </ul>
+
+  <h2>我們不會做的事</h2>
+  <ul>
+    <li>不收集、不儲存、不傳送密碼或任何你輸入的內容。</li>
+    <li>不追蹤你的瀏覽紀錄，沒有廣告、沒有分析追蹤程式。</li>
+    <li>不販賣、不出租、不分享任何資料給第三方。</li>
+  </ul>
+
+  <h2>如何刪除資料</h2>
+  <ul>
+    <li>網站：到「安全設定」按「清除本網站的所有資料」。</li>
+    <li>擴充功能：白名單可在網站的「網站白名單」移除，安全警報可在「安全警報中心」清除；直接移除擴充功能，所有資料都會一起刪除。在小視窗按「撤回授權並停用」則會停止所有提醒。</li>
+  </ul>
+
+  <h2>兒童</h2>
+  <p>本服務適合所有年齡使用，因為我們不收集任何個人資料。</p>
+
+  <h2>政策變更與聯絡方式</h2>
+  <p>如果這份政策有變更，會更新在這個頁面並修改上方日期。有任何問題，請到 <a href="https://github.com/dannykuanwei-oss/line-chat/issues" target="_blank" rel="noopener">GitHub 專案的 Issues 頁面</a> 留言。</p>
+</main>
+</body>
+</html>
